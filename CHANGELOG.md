@@ -4,6 +4,13 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Mac's sanctum no longer stores the absolute project path** ([#34](https://github.com/zarlor/suno-band-manager/issues/34), reported by @menoncello). First Breath and every template upgrade used to replace `{project-root}` with the full path of the checkout, writing it into `CREED.md`, `HOW-I-REMEMBER.md`, `BOND.md` and `PULSE.md`. A sanctum used from another git worktree or another machine then pointed at a folder that existed in only one of them. Now the access boundaries list project-relative paths (`_bmad/memory/suno-agent-band-manager/`, `_bmad/config*`), the same form the `docs/` entries already used. The commands keep the `{project-root}` placeholder, which Mac resolves when he runs them, as he already does for `{skill-root}`. This is the default, with no setting to turn on.
+  - **Existing sanctums:** Mac's next waking offers a template upgrade that swaps the absolute paths out. Sections you haven't edited update safely, and your own lines are kept.
+
 ## [4.1.0] - 2026-11-14
 
 A minor release with two parts: a standards pass, and a fresh round of Suno v6 research.

@@ -46,8 +46,10 @@ def legacy_of(project):
 
 IDENTITY = ["PERSONA.md", "CREED.md", "BOND.md", "HOW-I-REMEMBER.md", "CAPABILITIES.md"]
 # The tokens the scaffold fills in; none may survive in what it writes.
+# `{project-root}` is not a seed token: the sanctum keeps it for Mac to resolve
+# at run time, so no file holds one machine's absolute path (issue #34).
 TOKENS = ("{user_name}", "{user_slug}", "{communication_language}", "{birth_date}", "{project_root}",
-          "{project-root}", "{dominion}", "{songbook_folder}", "{band_profiles_folder}")
+          "{dominion}", "{songbook_folder}", "{band_profiles_folder}")
 
 
 class InitSanctumTests(TempDirMixin, unittest.TestCase):
@@ -88,7 +90,8 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
             text = data.decode("utf-8")
             for token in TOKENS:
                 self.assertNotIn(token, text, f"{token} left in {rel}")
-        self.assertIn(str(self.project), (sanctum / "HOW-I-REMEMBER.md").read_text(encoding="utf-8"))
+            self.assertNotIn(str(self.project), text, f"absolute project path in {rel}")
+        self.assertIn("{project-root}", (sanctum / "HOW-I-REMEMBER.md").read_text(encoding="utf-8"))
         creed = (sanctum / "CREED.md").read_text(encoding="utf-8")
         self.assertIn("- `docs/songbook/` — written by the song flows", creed)
         self.assertIn("- `docs/band-profiles/` — band profiles", creed)
@@ -175,7 +178,8 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         dominion = creed.split("## Dominion (Access Boundaries)", 1)[1].split("\n## ", 1)[0]
         for sub in ("### Read Access", "### Write Access", "### The Write Rule", "### Deny Zones", "### Notes"):
             self.assertIn(sub, dominion)
-        self.assertIn(f"`{self.project}/_bmad/memory/suno-agent-band-manager/` — own memory", dominion)
+        self.assertIn("`{project-root}/_bmad/memory/suno-agent-band-manager/` — own memory", dominion)
+        self.assertNotIn(str(self.project), creed)
         # The template's own `# ` title is not part of the Dominion.
         self.assertNotIn("# Synthetic Boundaries", creed)
 
@@ -308,6 +312,10 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
             self.assertTrue(text.strip(), name)
             for token in TOKENS:
                 self.assertNotIn(token, text, f"{token} left in {name}")
+            self.assertNotIn(str(self.project), text, f"absolute project path in {name}")
+        creed = (sanctum / "CREED.md").read_text(encoding="utf-8")
+        self.assertIn("- `_bmad/memory/suno-agent-band-manager/` — own memory", creed)
+        self.assertIn("- `_bmad/config*` — module config files", creed)
         self.assertTrue(any((sanctum / "memory" / "disciplines").iterdir()))
 
 

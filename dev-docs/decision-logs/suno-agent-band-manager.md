@@ -659,3 +659,32 @@ was retired in favour of `bmad setup suno`, with the module record in
 - **Skill record.** `bmod.toml` names `bmod-suno` as the module and requires the
   style prompt builder, lyric transformer and feedback elicitor.
 - **Script calls** in the skill docs use `uv run {skill-root}/scripts/<name>.py`.
+
+## 2026-11-28 — Sanctum paths: project-relative by default (issue #34)
+
+**Context.** `_sanctum_seed.template_variables` replaced `{project-root}` with the
+absolute checkout path, so every sanctum file that names a path or a command
+(`CREED.md` Dominion and Capture order, `HOW-I-REMEMBER.md`, `BOND.md`,
+`PULSE.md`) held one machine's path. `upgrade_sanctum.py` renders through the
+same map, so an update wrote it back in. Reported by an outside user who runs
+the repo from several git worktrees.
+
+**Decision.** `{project-root}` is no longer a seed variable.
+
+- Dominion entries are project-relative (`_bmad/memory/suno-agent-band-manager/`,
+  `_bmad/config*`), matching the `docs/` entries. `validate_path.py` already
+  matched relative entries and stripped a leading `{project-root}/`, so it is
+  unchanged and old absolute-path creeds still validate.
+- Commands keep the literal `{project-root}` placeholder. Mac resolves it at run
+  time (SKILL.md Conventions: the nearest folder holding `_bmad/`), the same as
+  `{skill-root}`.
+- Rejected: substituting `.`, the reporter's local workaround. It depends on the
+  shell's working directory, which an agent session moves. The placeholder
+  doesn't.
+- Rejected: a setup option. Nothing needs the absolute form, so relative is the
+  only behavior.
+
+**Existing sanctums.** The old absolute text is the recorded base, so the change
+reaches them as safe `update-section` changes at the next waking, and an owner's
+own lines are merged in. `test_sanctum_seeded_with_absolute_paths_upgrades_to_relative_safely`
+covers it.

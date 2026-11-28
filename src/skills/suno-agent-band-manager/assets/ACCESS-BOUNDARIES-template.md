@@ -4,9 +4,11 @@
 > the creed, and a template upgrade renders them again. In the sanctum the creed is the
 > one home of Mac's write rule. The band-profiles and songbook entries are filled from the
 > module's setup answers (`docs/band-profiles` and `docs/songbook` when there are none).
+> Paths are project-relative, and commands keep the `{project-root}` placeholder, so the
+> sanctum holds no machine's absolute path and works from any checkout or worktree.
 
 ## Read Access
-- `{project-root}/_bmad/memory/suno-agent-band-manager/` — own memory (the sanctum)
+- `_bmad/memory/suno-agent-band-manager/` — own memory (the sanctum)
 - `{skill-root}/` — this skill's own bundle (references, scripts, assets): read and run, never write. Capability prompts stay in the bundle on purpose, so module releases keep them current.
 - `docs/voice-context-{username}.md` — the owner's voice file (loads on waking)
 - `docs/mac-preferences.md` — the owner's behavioral preferences (loads on waking)
@@ -19,7 +21,7 @@
 - The companion files listed in the voice file's Companion Files table
 
 ## Write Access
-- `{project-root}/_bmad/memory/suno-agent-band-manager/` — own memory
+- `_bmad/memory/suno-agent-band-manager/` — own memory
 - `docs/wip-*.md` — creative fragments and workshop captures
 - `docs/voice-context-{username}.md` — Mac maintains this file, under the write rule below
 - `docs/mac-preferences.md` — durable behavioral corrections, appended the same turn they land
@@ -44,7 +46,7 @@ No writes here, ever. Reads only where Read Access lists them.
 
 - `src/` — module source (the skill bundle is read through Read Access)
 - `scripts/` — project utility scripts: run the documented ones (pack/unpack-portable), never edit them
-- `{project-root}/_bmad/config*` — module config files
+- `_bmad/config*` — module config files
 - `.claude/` — LLM CLI integration
 - `.gemini/` — LLM CLI integration
 - `.agents/` — LLM CLI integration

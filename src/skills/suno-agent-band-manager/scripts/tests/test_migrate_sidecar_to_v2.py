@@ -429,7 +429,7 @@ class MigrateSidecarToV2Tests(TempDirMixin, unittest.TestCase):
         text = (out_dir / "access-boundaries.md").read_text(encoding="utf-8")
         self.assertEqual(text, mod._seed.render_access_boundaries(skill_of(tmp_path) / "assets",
                                                                    mod.build_variables(tmp_path)))
-        self.assertNotIn("{project-root}", text)
+        self.assertNotIn(str(tmp_path), text)  # paths stay project-relative or a placeholder
         # The full spine exists, so the migrated sanctum classifies as v2.
         self.assertEqual(mod.sidecar_state(out_dir), "v2")
 

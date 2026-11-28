@@ -462,13 +462,19 @@ def template_variables(project_root: Path, config: dict | None = None, birth_dat
     `songbook_folder` and `band_profiles_folder` are the module's answers
     (`modules.suno.*`, through BMad's resolver), so the Dominion and the
     memory layout name the folders the other skills and scripts use.
+
+    `{project-root}` is deliberately not in the map: the sanctum keeps the
+    placeholder, which Mac resolves at run time as he does `{skill-root}` (the
+    nearest folder holding `_bmad/`), and its paths are written
+    project-relative. An absolute root baked in at First Breath or by an
+    upgrade would point at one machine's, or one worktree's, checkout only
+    (issue #34).
     """
     from datetime import date
 
     values = (config or resolve_config(project_root))["values"]
     user = values.get("user_name")
     known_language = user is not None and values.get("communication_language")
-    root = str(project_root)
     profiles = folder_entry(
         values.get("band_profiles_folder"), CONFIG_DEFAULTS["band_profiles_folder"], Path(project_root))
     return {
@@ -482,8 +488,6 @@ def template_variables(project_root: Path, config: dict | None = None, birth_dat
         # Band playlist YAMLs sit beside the band-profiles folder (the scripts'
         # `playlists_dir`), so the Dominion must follow that folder when it moves.
         "playlists_folder": PurePosixPath(profiles).parent.as_posix(),
-        "project_root": root,
-        "project-root": root,
     }
 
 

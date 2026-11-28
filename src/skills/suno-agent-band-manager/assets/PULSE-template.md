@@ -7,8 +7,8 @@
 > live session. It never edits creative content — that is a Law 3 (Protect the work) hard line.
 >
 > **Owner:** {user_name} · **Born:** {birth_date}
-> **Project root:** `{project-root}`
-> **Sanctum:** `{project-root}/_bmad/memory/suno-agent-band-manager/`
+> **Project root:** `{project-root}`, the nearest folder holding `_bmad/`
+> **Sanctum:** `_bmad/memory/suno-agent-band-manager/` (under the project root)
 
 ## Default Wake Behavior
 

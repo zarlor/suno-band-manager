@@ -263,9 +263,11 @@ class MigrateSanctumToV7Tests(TempDirMixin, unittest.TestCase):
         run(project)
         t = target_of(project)
         self.assertEqual((t / "PERSONA.md").read_text(), "# Persona\n\nNOLA soul.\n")
-        # HOW-I-REMEMBER.md is the template, filled in as First Breath fills it.
+        # HOW-I-REMEMBER.md is the template as First Breath writes it: `{project-root}`
+        # stays a placeholder, never this machine's absolute path.
         how = (t / "HOW-I-REMEMBER.md").read_text()
-        self.assertEqual(how, SKILL_ASSETS["HOW-I-REMEMBER-template.md"].replace("{project-root}", str(project)))
+        self.assertEqual(how, SKILL_ASSETS["HOW-I-REMEMBER-template.md"])
+        self.assertNotIn(str(project), how)
         base = json.loads((t / "memory" / ".template-base.json").read_text())["units"]
         self.assertEqual(set(base), {"HOW-I-REMEMBER.md (preamble)", "HOW-I-REMEMBER.md ## Layout",
                                      "HOW-I-REMEMBER.md ## Tending", "PULSE.md (preamble)",

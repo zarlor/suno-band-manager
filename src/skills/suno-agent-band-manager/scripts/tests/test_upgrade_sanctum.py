@@ -105,6 +105,34 @@ class TestUpgradeSanctum(TempDirMixin, unittest.TestCase):
         self.assertEqual((report["status"], report["sidecar_format"]), ("dry-run", "v7"))
         self.assertEqual([c["id"] for c in report["changes"]], [])
 
+    def test_sanctum_seeded_with_absolute_paths_upgrades_to_relative_safely(self):
+        """Issue #34: a sanctum from before the fix holds the absolute project root
+        wherever `{project-root}` was. The upgrade takes it to the new text as a
+        safe change, and an owner's line beside it is kept."""
+        root, sanctum, _ = _born(self.tmp_path / "old", skill=SKILL_DIR)
+        fresh = {p.name: p.read_text(encoding="utf-8") for p in sanctum.glob("*.md")}
+        absolute = str(root)
+        for path in sanctum.glob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            old = text.replace("{project-root}", absolute).replace("- `_bmad/", f"- `{absolute}/_bmad/")
+            if old != text:
+                path.write_text(old, encoding="utf-8")
+        init._seed.record_seeded_base(sanctum, date.today().isoformat())  # what the old seed recorded
+        _replace_in(sanctum / "CREED.md", "## Principles\n", "## Principles\n\n- **Sam's own line.**\n")
+        report = mod.plan(root, sanctum, SKILL_DIR)
+        self.assertTrue(report["changes"])
+        self.assertTrue(all(c["safe"] for c in report["changes"]), [(c["id"], c["kind"]) for c in report["changes"]])
+        mod.apply_changes(sanctum, report, {"safe"})
+        for path in sanctum.glob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(absolute, text, path.name)
+            if path.name != "CREED.md":
+                self.assertEqual(text, fresh[path.name], path.name)
+        creed = (sanctum / "CREED.md").read_text(encoding="utf-8")
+        self.assertIn("- **Sam's own line.**", creed)
+        self.assertIn("- `_bmad/memory/suno-agent-band-manager/` — own memory", creed)
+        self.assertEqual(mod.plan(root, sanctum, SKILL_DIR)["changes"], [])
+
     def test_dry_run_writes_nothing(self):
         (self.sanctum / "memory" / ".template-base.json").unlink()  # an older sanctum: no base on record
         _replace_in(self.sanctum / "CREED.md", "hand over no package", "improvise a package")

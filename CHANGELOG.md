@@ -4,12 +4,21 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [Unreleased]
+## [4.1.1] - 2026-11-28
+
+A patch with one fix: Mac's sanctum no longer stores your project's absolute path, so it works from any git worktree or machine. It still runs on the early BMad v7 build; the next major release waits for BMad v7 to go stable.
 
 ### Fixed
 
 - **Mac's sanctum no longer stores the absolute project path** ([#34](https://github.com/zarlor/suno-band-manager/issues/34), reported by @menoncello). First Breath and every template upgrade used to replace `{project-root}` with the full path of the checkout, writing it into `CREED.md`, `HOW-I-REMEMBER.md`, `BOND.md` and `PULSE.md`. A sanctum used from another git worktree or another machine then pointed at a folder that existed in only one of them. Now the access boundaries list project-relative paths (`_bmad/memory/suno-agent-band-manager/`, `_bmad/config*`), the same form the `docs/` entries already used. The commands keep the `{project-root}` placeholder, which Mac resolves when he runs them, as he already does for `{skill-root}`. This is the default, with no setting to turn on.
   - **Existing sanctums:** Mac's next waking offers a template upgrade that swaps the absolute paths out. Sections you haven't edited update safely, and your own lines are kept.
+
+1,849 tests pass.
+
+### Upgrade at a glance (existing installs)
+
+1. **Update the module:** `git pull` (rerun `./link-skills.sh` only if you link by hand), or `npx skills update`.
+2. **Wake Mac and take the template upgrade he offers.** Every change in it is safe: it replaces the absolute project path in his creed, memory guide, bond and Pulse files. If you patched `_sanctum_seed.py` locally to get relative paths, drop the patch.
 
 ## [4.1.0] - 2026-11-14
 

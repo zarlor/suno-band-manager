@@ -4,9 +4,24 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [Unreleased]
+## [5.0.0] - 2026-11-30
 
-Work toward 5.0.0, the major release that moves the module onto BMad v7.0.1.
+The major release held for BMad v7's stable release. It moves the module onto BMad **7.0.1** and adds **Send to Suno**: Mac sends a pipeline-built package through your own Suno MCP connection, checks what landed, and downloads a keeper with your yes. It also brings Mac onto BMad's stock memory-agent shape and adds the late-November Suno research.
+
+1,887 tests pass, and a clean install (skills CLI into an empty project, BMad setup, a new Mac's First Breath scaffold, and a headless package build) ran end to end.
+
+### Breaking
+
+- **BMad 7.0.1 or later is required** (was the 6.13.0-next pre-release). Run `bmad update` first.
+- **Mac's menu gains [SS] Send to Suno as item 3**, so the items after Refine Song move down one number. Menu codes are unchanged.
+- **Two sanctum seed files are renamed** in Mac's skill: `assets/ACCESS-BOUNDARIES-template.md` → `ACCESS-BOUNDARIES-seed.md` and `assets/MEMORY-template.md` → `MEMORY-seed.md`. This only matters if you customized those files in your own copy.
+
+### Upgrade at a glance (existing installs)
+
+1. **Update BMad to 7.0.1 or later:** `bmad update`.
+2. **Update the module:** `npx skills update`, or `git pull` (rerun `./link-skills.sh` only if you link by hand), or your plugin marketplace's update.
+3. **Wake Mac and take the template upgrade he offers.** It quotes the script paths in his creed, memory guide, bond and Pulse files, and adds the band audio folder to his write access for Send to Suno. Sections you haven't edited update safely; your own lines are kept.
+4. **Optional, for Send to Suno:** connect your own Suno account (INSTALLATION.md, "Suno MCP (Optional)"), then start a new session so the tools load.
 
 ### Added
 

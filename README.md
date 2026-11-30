@@ -130,15 +130,23 @@ These are all optional — the full song creation and refinement workflow works 
 
 ## Installation
 
-**Two setups.** The standard is to install it **as a BMad module**: BMad's `bmad` skill asks your setup answers once (plan, mode, folders) and every skill reads them, teams and individuals can layer their own overrides, `bmad` explains the module and suggests next steps from its help files, and it handles updates. The skills also run **standalone**, on their default answers, without BMad. Either setup installs from a clone, with `npx skills`, or as a plugin:
+**Quickest: one command.** The module runs on its own, no BMad needed:
 
-| | As a BMad module (standard) | Standalone |
+```bash
+npx skills add zarlor/suno-band-manager
+```
+
+Then activate Mac with your LLM CLI's skill invocation (e.g. `/suno-agent-band-manager` in Claude Code). Tell him your Suno plan (Free, Pro or Premier) and how you like to work, and he remembers them; until you do, every skill assumes the Free plan. This route doesn't bring the top-level `scripts/` folder; see [INSTALLATION.md](INSTALLATION.md) "Multi-Machine Sync" if you need it.
+
+**Optional: add BMad** when you want more than that. BMad's `bmad` skill saves your setup answers once for every skill, lets you and your team customize the module (`bmad-customize`, team and personal overrides), explains the module and suggests next steps, and manages updates. Add it any time; nothing moves. Details below, under "Add BMad (optional)".
+
+| | Standalone | With BMad |
 |---|---|---|
-| From a clone | Clone, `./link-skills.sh`, install the `bmad` skill, `bmad setup suno` | Clone, `./link-skills.sh` |
-| `npx skills` | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, `npx skills add zarlor/suno-band-manager`, `bmad setup suno` | `npx skills add zarlor/suno-band-manager` |
-| Plugin (Claude Code, Codex) | The `suno-band-manager` plugin plus BMad's `bmad-core-tools` plugin, then `bmad setup suno` | The `suno-band-manager` plugin |
+| `npx skills` | `npx skills add zarlor/suno-band-manager` | That, plus `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, then `bmad setup suno` |
+| From a clone | Clone, `./link-skills.sh` | That, plus the `bmad` skill and `bmad setup suno` |
+| Plugin (Claude Code, Codex) | The `suno-band-manager` plugin | That, plus BMad's `bmad-core-tools` plugin, then `bmad setup suno` |
 
-The full comparison, with what each setup gives you, is in [INSTALLATION.md → Choose your setup](INSTALLATION.md#choose-your-setup).
+The full comparison is in [INSTALLATION.md → Choose your setup](INSTALLATION.md#choose-your-setup). For per-tool notes, the pipeline guard and troubleshooting, see [INSTALLATION.md](INSTALLATION.md).
 
 ### From a clone (any supported LLM CLI)
 
@@ -150,7 +158,7 @@ cd suno-band-manager
 
 The link script creates symlinks in `.claude/skills/`, `.agents/skills/` and `.gemini/skills/` — `.agents/skills/` is the portable [Agent Skills](https://agentskills.io) standard supported by Claude Code, Gemini CLI, Codex CLI, GitHub Copilot, Windsurf, and OpenCode. It links the six skills and the `bmod-suno` module record. A clone also gives you the top-level `scripts/` folder that multi-machine sync needs.
 
-### Configure with BMad (standard setup; standalone skips this)
+### Add BMad (optional)
 
 Setup belongs to BMad's `bmad` skill. Install it if your project doesn't have it yet:
 
@@ -179,18 +187,6 @@ The answers go to `_bmad/config.toml` under `[modules.suno]`. Team overrides go 
 
 Then activate Mac using your LLM CLI's skill invocation (e.g., `/suno-agent-band-manager` in Claude Code). Mac learns the rest — your name, how you like to work, your bands — as you go.
 
-### Without a clone (`npx skills`)
-
-BMad v7 installs modules with the `skills` CLI. To install the module straight from GitHub:
-
-```bash
-npx skills add zarlor/suno-band-manager
-```
-
-As a BMad module, install the `bmad` skill first (above), select the six `suno-*` skills and `bmod-suno`, then run `bmad setup suno`. Standalone, select the six `suno-*` skills and skip setup. This route doesn't bring the top-level `scripts/` folder; see [INSTALLATION.md](INSTALLATION.md) "Multi-Machine Sync" if you need it.
-
-For per-tool notes, the pipeline guard, and troubleshooting, see [INSTALLATION.md](INSTALLATION.md).
-
 ### As a plugin (Claude Code, Codex)
 
 The repository is also a plugin marketplace, the way BMad ships its own modules. In Claude Code (2.1.275 or later):
@@ -200,10 +196,6 @@ The repository is also a plugin marketplace, the way BMad ships its own modules.
 ```
 
 In Codex: `codex plugin marketplace add zarlor/suno-band-manager`, then install `suno-band-manager` (the Codex manifest is untested so far). For the BMad module setup, also install BMad's `bmad-core-tools` plugin from `bmad-code-org/bmad-plugins` and run `bmad setup suno`. Use one installation method per skill, and update plugins through the marketplace. Details in [INSTALLATION.md → Installation as a plugin](INSTALLATION.md#installation-as-a-plugin-claude-code-codex).
-
-### Standalone, without BMad
-
-The standard install is as a BMad module, above. The skills also run on their own: install them (clone and `./link-skills.sh`, or `npx skills add zarlor/suno-band-manager`) and skip the `bmad` skill. Every skill then uses the defaults in the setup table, and Mac keeps his memory in `_bmad/memory/suno-agent-band-manager/` all the same (that folder alone doesn't need BMad). Tell Mac your plan and preferred mode in conversation and he remembers them. What you give up: saved setup answers, team and personal overrides (`bmad-customize`), and module help and updates through `bmad`. You can add BMad later and run `bmad setup suno`; nothing needs moving.
 
 ### Start using Mac
 

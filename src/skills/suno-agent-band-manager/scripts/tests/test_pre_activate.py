@@ -725,7 +725,7 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
 
         resolved, warning = mod.resolve_customization(tmp_path, skill)
         self.assertEqual(resolved["icon"], "HORN")
-        self.assertIn("resolve_customization", warning)
+        self.assertIsNone(warning)  # standalone is normal, not a fault
 
         scripts = tmp_path / "_bmad" / "scripts"
         scripts.mkdir(parents=True)
@@ -738,12 +738,40 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(resolved["icon"], "HORN")
         self.assertIn("could not be resolved", warning)
 
-    def test_no_bmad_means_empty_customization_with_a_reason(self):
+    def test_standalone_means_shipped_customization_and_no_warning(self):
+        """No BMad here: the shipped defaults apply, and nothing about BMad is warned."""
         tmp_path = self.tmp_path
         payload = json.loads(_run_main([str(tmp_path)]))
         self.assertEqual(payload["customization"], {"icon": mod.shipped_icon(SKILL_DIR), "activation_steps_prepend": [],
                                                     "activation_steps_append": [], "persistent_facts": []})
-        self.assertTrue(any("resolve_customization" in w for w in payload["warnings"]))
+        self.assertFalse(any("BMad" in w or "bmad setup" in w or "resolve_" in w for w in payload["warnings"]),
+                         payload["warnings"])
+
+    def test_standalone_is_a_plain_state_field(self):
+        """`bmad` is false without BMad's resolver and true with it, on the JSON and the wake."""
+        tmp_path = self.tmp_path
+        payload = json.loads(_run_main([str(tmp_path)]))
+        self.assertIs(payload["bmad"], False)
+        self.assertEqual(payload["config"]["suno_tier"], None)
+        self.assertEqual(payload["config"]["default_mode"], "demo")
+        state = _state_of(_run_main([str(tmp_path), "--wake"]))
+        self.assertIs(state["bmad"], False)
+        scripts = tmp_path / "_bmad" / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "resolve_config.py").write_text("import json\nprint(json.dumps({'modules.suno': {'suno_tier': 'pro'}}))\n")
+        payload = json.loads(_run_main([str(tmp_path)]))
+        self.assertIs(payload["bmad"], True)
+        self.assertEqual(payload["config"]["suno_tier"], "pro")
+
+    def test_standalone_scaffold_wakes_with_the_menu_and_no_bmad_warning(self):
+        """A standalone first run: the sanctum is born, the menu prints, and no warning names BMad."""
+        tmp_path = self.tmp_path
+        out = _run_main([str(tmp_path), "--wake", "--scaffold"])
+        state = _state_of(out)
+        self.assertEqual(state["mode"], "FIRST_BREATH")
+        self.assertIs(state["bmad"], False)
+        self.assertIn("===== MENU =====", out)
+        self.assertFalse(any("BMad" in w or "bmad setup" in w for w in state["warnings"]), state["warnings"])
 
     # --- wake state keys the activation prompt branches on --------------------
 

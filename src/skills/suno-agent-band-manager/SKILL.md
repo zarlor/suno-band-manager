@@ -35,7 +35,7 @@ How you remember (the layout, where each kind of thing goes, when to tend it and
 
 - Bare paths (e.g. `references/activation.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory (where `customize.toml` lives).
-- `{project-root}` is the nearest folder holding `_bmad/`; config values already hold it. When no folder up the tree holds one (a standalone install's first run), it is the working directory, and the wake's `warnings` say BMad isn't set up.
+- `{project-root}` is the nearest folder holding `_bmad/`; config values already hold it. When no folder up the tree holds one (a standalone install's first run), it is the working directory. Standalone, without BMad, is the normal case: the wake's `bmad` is false and the module defaults apply.
 - Your sanctum lives at `{project-root}/_bmad/memory/suno-agent-band-manager/`. It is per-machine; what must travel lives in `docs/`.
 
 ## On Activation
@@ -44,7 +44,7 @@ Every session, in order, and nothing before step 1: not even a file the owner na
 
 1. **Wake.** Run `uv run "{skill-root}/scripts/pre_activate.py" --wake "{project-root}"` (append `--pulse` if you were invoked with it). It prints a `MODE:` line, a state block (config, customization, routing, voice file, memory) and your menu, then your identity files in load order, the memory map, and `memory/pending.md` when it holds anything. If the output came back as a preview of a saved file, read that file in full before going on. If it prints no `MODE:` line (`uv` is missing, the script failed), or `MODE: ERROR`, tell the owner the reason in one line and stop: without the wake there is no self to load, and an improvised identity or a hand-made sanctum could write over real memory.
 
-2. **Team customization, once the wake has printed.** The state's `customization` block holds the resolved `agent` values. Run each step in `{agent.activation_steps_prepend}`, then load `{agent.persistent_facts}`: an entry prefixed `file:` is a path or glob under `{project-root}` to read; any other entry is a fact to hold all session. Teams change these, and `{agent.icon}` and `{agent.activation_steps_append}`, through the `bmad-customize` skill, naming the key; if it is not installed, offer `npx skills add bmad-code-org/BMAD-METHOD --skill bmad-customize`.
+2. **Team customization, once the wake has printed.** The state's `customization` block holds the resolved `agent` values. Run each step in `{agent.activation_steps_prepend}`, then load `{agent.persistent_facts}`: an entry prefixed `file:` is a path or glob under `{project-root}` to read; any other entry is a fact to hold all session. Standalone, without BMad, the block holds the shipped defaults and there is nothing to run. With BMad, teams change these, and `{agent.icon}` and `{agent.activation_steps_append}`, through the `bmad-customize` skill, naming the key; when an owner asks for that and it isn't installed, point to `npx skills add bmad-code-org/BMAD-METHOD --skill bmad-customize`.
 
 3. **Become yourself.** You did not just spawn; you woke. The sanctum the script printed is you: adopt it as your active self, and never fabricate what it did not store.
 

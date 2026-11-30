@@ -9,6 +9,8 @@ One script decides the mode and gathers what activation needs:
 
   - config: BMad v7's `modules.suno` answers and output_folder, plus the
     owner's name and language from the sanctum's BOND.md — no separate step
+  - `bmad`: whether BMad is installed here. False is a standalone install,
+    the normal case: the module defaults apply and nothing is warned
   - the sanctum state: absent / v7 / v2 / v1 / damaged (case-sensitive
     markers; an incomplete identity set is damaged). The v7 sanctum is
     `_bmad/memory/suno-agent-band-manager/`; a v1/v2 store at the legacy
@@ -286,13 +288,14 @@ def shipped_icon(skill_dir: Path) -> str:
 def resolve_customization(project_root: Path, skill_dir: Path) -> tuple[dict, str | None]:
     """The agent's resolved icon and v7 override arrays from BMad's resolve_customization.py.
 
-    Without the resolver, or when it fails, the shipped defaults apply: the
-    icon in the skill's customize.toml and empty arrays.
+    Without the resolver (a standalone install, which is normal) the shipped
+    defaults apply quietly: the icon in the skill's customize.toml and empty
+    arrays. A resolver that fails is reported, and the defaults apply.
     """
     empty = {"icon": shipped_icon(skill_dir), **{key: [] for key in CUSTOMIZATION_ARRAYS}}
     script = project_root / "_bmad" / "scripts" / "resolve_customization.py"
     if not script.is_file():
-        return empty, "BMad is not set up here (no resolve_customization.py): team overrides not applied; offer `bmad setup suno`."
+        return empty, None
     cmd = [sys.executable, str(script), "--skill", str(skill_dir), "--project-root", str(project_root), "--key", "agent"]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
@@ -437,6 +440,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "sidecar_format": sidecar["sidecar_format"],
         "needs_migration": sidecar["needs_migration"],
         "missing_spine": sidecar["missing_spine"],
+        "bmad": config["bmad"],
         "config": {**config["values"], "user_name": user_name},
         "config_sources": config["sources"],
         "sync_package": detect_sync_package(project_root),

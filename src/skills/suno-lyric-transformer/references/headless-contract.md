@@ -49,7 +49,7 @@ Record each one you apply in `decision_log`.
 
 ## Transform Return
 
-**The reply is the JSON object alone:** no text before or after it and no code fence, so a script can parse it. Anything worth saying goes in a field: `caveats` qualify the lyrics, `warnings` carry only setup notices (BMad not set up, one entry; a missing profile goes in `decision_log`), `decision_log` the calls made.
+**The reply is the JSON object alone:** no text before or after it and no code fence, so a script can parse it. Anything worth saying goes in a field: `caveats` qualify the lyrics, `warnings` carry only setup notices (a config resolver that failed, one entry; a standalone install without BMad is normal and needs none; a missing profile goes in `decision_log`), `decision_log` the calls made.
 
 Copy `transformation_summary` as is from `assemble_summary.py`'s JSON, run on the exact lyrics you return (after the last edit; its `character_count` equals their length); don't compute any of it. Each `changes[].lines` is the `location.transformed_lines` that `spacing_check.py` reported for that edit (1-based lines of `transformed_lyrics`, tags and blanks counted), and an ST entry's lines are the `line` values of its `added_tag_lines`: never a count by hand. `transformed_lyrics` carries no trailing newline (the scripts count it that way). `cliche_report.flagged` is `cliche_detector.py`'s `metrics.total_cliches_found` (`cliche_report` is `null` when CD didn't run), and `validation_result` is the final `validate_lyrics.py` run's `status` and `findings`.
 
@@ -58,7 +58,7 @@ Copy `transformation_summary` as is from `assemble_summary.py`'s JSON, run on th
   "status": "complete | complete_with_caveats | blocked",
   "reason": "one line, only when blocked",
   "caveats": ["degraded: syllable_counter.py failed, counts are estimates"],
-  "warnings": ["BMad not set up here: config defaults used; run bmad setup suno"],
+  "warnings": [],
   "transformed_lyrics": "complete lyrics with metatags, writer's spacing intact",
   "flat_copy_lyrics": "only when needed: a paste aid, not the canonical lyrics",
   "transformation_summary": {

@@ -38,7 +38,7 @@ No greeting, no soft gates, no handoff checkpoint: the input is taken as confirm
 Scratch files go in the run's fresh `mktemp -d` folder. Each skill's whole JSON return is written there before you go on, and every value the package or the envelope carries is read from those files, never from a draft or from memory.
 
 1. **suno-style-prompt-builder, headless — always.** Pass the builder's own field names:
-   - `band_profile`, `tier` (always; the builder returns `blocked` with `missing: ["tier"]` without one), `model`, `genre_mood` (the input's), `reference_tracks`, `vocal_direction`, `instrumental`, `working_title`;
+   - `band_profile`, `tier` (always; without one the builder falls back to Free, which may not be the owner's plan), `model`, `genre_mood` (the input's), `reference_tracks`, `vocal_direction`, `instrumental`, `working_title`;
    - `requests`: the direction and specific asks ("acoustic only");
    - `creativity_mode`: the input's value, `balanced` when it gives none;
    - `exclusions`: only the caller's own "no X" asks and `memory/work/default-exclusions.md`. Leave the field out when there are none; an empty list is not the same thing. The builder reads the profile's `exclusion_defaults` itself and keeps those this prompt pulls toward;

@@ -431,6 +431,24 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         cfg = mod.resolve_config(self.tmp_path)
         self.assertEqual((cfg["values"]["user_name"], cfg["owner_candidate"]), ("Mary Jane", None))
 
+    def test_standalone_config_takes_defaults_without_a_warning(self):
+        """No BMad: module defaults, `bmad` false, and no warning about BMad."""
+        cfg = mod.resolve_config(self.tmp_path)
+        self.assertIs(cfg["bmad"], False)
+        self.assertEqual(cfg["values"]["default_mode"], "demo")
+        self.assertIsNone(cfg["values"]["suno_tier"])
+        self.assertFalse(any("BMad" in w or "bmad setup" in w for w in cfg["warnings"]), cfg["warnings"])
+        # A `_bmad/` holding only Mac's memory is still standalone.
+        mod.sanctum_dir(self.tmp_path).mkdir(parents=True)
+        self.assertIs(mod.resolve_config(self.tmp_path)["bmad"], False)
+
+    def test_bmad_without_suno_answers_still_says_so(self):
+        """BMad installed but `bmad setup suno` not run: the note BMad users rely on stays."""
+        install_resolver(self.tmp_path)
+        cfg = mod.resolve_config(self.tmp_path)
+        self.assertIs(cfg["bmad"], True)
+        self.assertTrue(any("No suno answers" in w for w in cfg["warnings"]), cfg["warnings"])
+
     def test_broken_config_is_reported_not_called_unset(self):
         (self.tmp_path / "_bmad").mkdir()
         (self.tmp_path / "_bmad" / "config.toml").write_text("[modules.suno\nbad")

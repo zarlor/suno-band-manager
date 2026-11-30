@@ -8,7 +8,7 @@ The workspace, `{workspace}`, is `{workflow.workspace_output_path}` with `{outpu
 
 If the workspace holds a `.memlog.md`, read it once at intake and treat settled placements as the standing record: raise any conflict with a prior call before changing it. Otherwise run `uv run "{project-root}/_bmad/scripts/memlog.py" init --workspace {workspace} --field topic="{album} sequencing"`.
 
-If `{project-root}/_bmad/scripts/memlog.py` doesn't exist (BMad isn't set up here), keep the same record by hand: create `{workspace}/.memlog.md`, append each entry below to it as one dated line that starts with its type, and say once that setting up BMad (the `bmad` skill) restores the tool.
+If `{project-root}/_bmad/scripts/memlog.py` doesn't exist (a standalone install, without BMad), keep the same record by hand: create `{workspace}/.memlog.md` and append each entry below to it as one dated line that starts with its type. The record is the same either way, so there is nothing to mention.
 
 ## Logging
 

@@ -1,6 +1,6 @@
 # Suno Agent — Mac, the Band Manager
 
-> **Created with the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD/).** A BMad module, built and reviewed with BMad's Toolsmith and measured with `bmad-eval` — see [Credits](#credits).
+> **Runs on its own: one `npx skills add` and you're making music.** [BMad](https://github.com/bmad-code-org/BMAD-METHOD/) is an optional add-on (see [Add BMad (optional)](#add-bmad-optional) for why you might want it). Created with the BMad Method: built and reviewed with BMad's Toolsmith and measured with `bmad-eval` — see [Credits](#credits).
 
 An AI-powered music production assistant that helps you create professional Suno-ready song packages through guided creative conversation. Mac orchestrates five specialized skills into a seamless workflow: from initial inspiration to a complete package — style prompt, lyrics, and parameter recommendations — that you can paste directly into Suno.
 
@@ -44,7 +44,7 @@ For detailed documentation on all features, interaction modes, band profiles, th
 
 ## Architecture
 
-Mac is an orchestrating agent that coordinates five specialized skills — three pre-generation, two post-generation. A sixth folder, `bmod-suno`, is the module record that BMad's `bmad setup` reads:
+Mac is an orchestrating agent that coordinates five specialized skills — three pre-generation, two post-generation. A sixth folder, `bmod-suno`, is the module record that BMad's `bmad setup` reads when you add BMad (standalone, nothing reads it):
 
 ```mermaid
 graph TD
@@ -72,9 +72,9 @@ The orchestrating agent and each skill have their own documentation:
 | [**Lyric Transformer**](src/skills/suno-lyric-transformer/SKILL.md) | Poem/text to Suno-ready structured lyrics with metatags and cliché detection | `validate_lyrics.py`, `cliche_detector.py`, `syllable_counter.py`, `analyze_input.py`, `section_length_checker.py`, `lyrics_diff.py`, `spacing_check.py` (the writer's spacing survives verbatim), `validate_options.py`, `assemble_summary.py` |
 | [**Feedback Elicitor**](src/skills/suno-feedback-elicitor/SKILL.md) | Post-generation feedback triage and guided refinement with musical vocabulary translation. Also hosts the audio-analysis toolkit and multi-machine audio verification scripts | `parse_feedback.py`, `map_adjustments.py`, `feedback_log.py`, `analyze_audio.py`, `audio_deep_analysis.py`, `chord_progression.py`, `tempo_detail.py`, `beat_grid.py`, `vocal_placement.py`, `section_map.py`, `audio_files_manifest.py`, `verify_audio_files.py` |
 | [**Playlist Sequencer**](src/skills/suno-playlist-sequencer/SKILL.md) | Album-craft track ordering: energy arcs, key moves, locked arcs, encore design | `playlist_sequencing_data.py`, `batch_full_analysis.py`, `validate_sequence.py` |
-| **Module record** (`src/skills/bmod-suno/`) | BMad v7 record: `bmod.toml` (module code `suno`, version, update source, the five setup questions), `roster.toml` (Mac), `help/` (what `bmad` tells users about the module), `retired.toml` (retires `suno-setup`) | — |
+| **Module record** (`src/skills/bmod-suno/`) | BMad v7 record, used only when BMad is installed: `bmod.toml` (module code `suno`, version, update source, the five setup questions), `roster.toml` (Mac), `help/` (what `bmad` tells users about the module), `retired.toml` (retires `suno-setup`) | — |
 
-Each skill (not the module record) can be invoked directly for standalone use — see the linked `SKILL.md` files (each routes to its references, including its headless contract) and [USAGE.md](USAGE.md).
+Each skill (not the module record) can also be invoked directly, with or without BMad — see the linked `SKILL.md` files (each routes to its references, including its headless contract) and [USAGE.md](USAGE.md).
 
 ### Per-band playlist sequencing methodology
 
@@ -91,7 +91,8 @@ For multi-machine projects, `audio_files_manifest.py` generates a small `docs/au
 
 - **An LLM CLI with skill support** — Claude Code, Gemini CLI, Codex CLI, GitHub Copilot, Windsurf, or OpenCode
 - **[`uv`](https://docs.astral.sh/uv/)** — the module's Python scripts run via `uv run`, which reads each script's [PEP 723](https://peps.python.org/pep-0723/) inline metadata and auto-provisions dependencies (no virtualenv or manual `pip install`). Install with `curl -LsSf https://astral.sh/uv/install.sh | sh` or `pip install uv`. Dependency-free scripts can fall back to plain `python3` (3.11+) if needed.
-- **Suno account** (free tier works; Pro/Premier unlocks additional features). The module targets Suno's **v6 family** (v6, v6-wild, v6-mini).
+- **Suno account** (free tier works; Pro/Premier unlocks additional features). The module targets Suno's **v6 family** (v6, v6-wild, v6-mini). Until you tell Mac your plan, every skill assumes Free (no sliders, no Exclude Styles); Mac remembers what you tell him.
+- **BMad Method v7: optional.** Nothing in the module needs it. Add it for setup answers saved once and read by every skill, team and personal overrides (`bmad-customize`), `bmad` explaining the module and suggesting next steps, and managed updates that clean up retired skills. Requires BMad's `bmad` skill 7.0.1 or later; BMad v6 (6.12 and earlier) is not supported from module 4.0.0. See [Add BMad (optional)](#add-bmad-optional).
 
 ### Requirements at a glance
 
@@ -102,7 +103,6 @@ For multi-machine projects, `audio_files_manifest.py` generates a small `docs/au
 | Python — audio analysis | **3.12+** | Required by librosa 1.0; `uv run` downloads a suitable Python on its own if your system one is older |
 | Audio libraries | `librosa` ≥ 1.0, `numpy` ≥ 2.1, `pyloudnorm` ≥ 0.2 | Optional — only for the audio-analysis and playlist-sequencing scripts; auto-provisioned by `uv run` |
 | Optional heavy tools | PyTorch ≥ 2.1 with `beat-this` ≥ 1.1 (`beat_grid.py`) `demucs` ≥ 4.0.1 (`vocal_placement.py`), or `demucs` plus `faster-whisper` ≥ 1.1 (`section_map.py`) | Opt-in only — nothing else pulls them in. First run provisions 1–3 GB plus the model weights; a CUDA GPU helps (Demucs on CPU takes minutes per track) |
-- **BMad Method v7** (the standard setup) — BMad's `bmad` skill, version 6.13.0-next or later (v7 is published under that version string; this release is built on that early v7 build), sets the module's answers (`bmad setup suno`), checks for updates, and answers "what next?" questions. The skills also run without it, on their default answers — see [Standalone, without BMad](#standalone-without-bmad). BMad v6 (6.12 and earlier) is not supported from module 4.0.0
 
 ### Optional: Audio Analysis
 
@@ -122,7 +122,7 @@ This unlocks:
 - **Auto-refreshed Markdown summaries** — each script writes a human-readable companion doc (per-band for playlist sequencing, catalog-wide for the others) that auto-refreshes between AUTOGEN markers; hand-curated content outside the markers is preserved
 - **Multi-machine audio file verification** — `audio_files_manifest.py` + `verify_audio_files.py` close the audio-drift gap when MP3s are too large to ship in the portable sync archive
 
-Three further tools are opt-in because they need PyTorch: **`beat_grid.py`** (Beat This! neural beat and downbeat tracking — a second opinion on tempo and bar grouping), **`vocal_placement.py`** (Demucs stem separation — how loud the voice sits against the band), and **`section_map.py`** (Demucs plus Whisper — lines a render up with its lyrics to show when each tagged section lands and how it sounds). Run them through `uv run` like the others; the first run provisions PyTorch and downloads the model weights. Turn on **PyTorch audio tools** with `bmad setup suno` and the other audio scripts take their tempo from Beat This! instead of librosa; leave it off and they stay librosa-only.
+Three further tools are opt-in because they need PyTorch: **`beat_grid.py`** (Beat This! neural beat and downbeat tracking — a second opinion on tempo and bar grouping), **`vocal_placement.py`** (Demucs stem separation — how loud the voice sits against the band), and **`section_map.py`** (Demucs plus Whisper — lines a render up with its lyrics to show when each tagged section lands and how it sounds). Run them through `uv run` like the others; the first run provisions PyTorch and downloads the model weights. Pass `--tempo-source beat-this` to any audio script to take its tempo from Beat This! for that run; with BMad, turning on **PyTorch audio tools** in `bmad setup suno` makes that the default. Otherwise they stay librosa-only.
 
 First run provisions PyTorch (about 3 GB with the CUDA build) and downloads the model weights (the Beat This! checkpoint; about 80 MB for Demucs htdemucs). **GPU:** on Linux and WSL, PyPI's current PyTorch build targets CUDA 13, which needs NVIDIA driver 580 or newer; with an older driver (or no NVIDIA GPU) the tools fall back to CPU automatically. Native Windows gets PyPI's CPU-only PyTorch build (use WSL for the GPU), and Apple Silicon Macs run on CPU. **Intel Macs are not supported** for these tools: PyTorch's last Intel-Mac build predates numpy 2, which librosa 1.0 requires. On CPU, Beat This! takes a few seconds per track; Demucs takes minutes. Demucs's first run may print an "unauthenticated requests to the HF Hub" warning — harmless.
 
@@ -183,9 +183,9 @@ It asks six questions:
 | `band_profiles_folder` | a folder path (holds `{project-root}`) | `{project-root}/docs/band-profiles` |
 | `songbook_folder` | a folder path (holds `{project-root}`) | `{project-root}/docs/songbook` |
 
-The answers go to `_bmad/config.toml` under `[modules.suno]`. Team overrides go in `_bmad/custom/config.toml` and personal ones in `_bmad/custom/config.user.toml`. Skipping setup is fine: every skill falls back to the defaults above.
+The answers go to `_bmad/config.toml` under `[modules.suno]`. Team overrides go in `_bmad/custom/config.toml` and personal ones in `_bmad/custom/config.user.toml`. Without BMad, or before setup runs, every skill uses the defaults above, and the plan and mode you tell Mac are kept in his memory.
 
-Then activate Mac using your LLM CLI's skill invocation (e.g., `/suno-agent-band-manager` in Claude Code). Mac learns the rest — your name, how you like to work, your bands — as you go.
+Then activate Mac as usual. Mac learns the rest — your name, how you like to work, your bands — as you go.
 
 ### As a plugin (Claude Code, Codex)
 
@@ -195,11 +195,11 @@ The repository is also a plugin marketplace, the way BMad ships its own modules.
 /plugin install suno-band-manager --marketplace zarlor/suno-band-manager
 ```
 
-In Codex: `codex plugin marketplace add zarlor/suno-band-manager`, then install `suno-band-manager` (the Codex manifest is untested so far). For the BMad module setup, also install BMad's `bmad-core-tools` plugin from `bmad-code-org/bmad-plugins` and run `bmad setup suno`. Use one installation method per skill, and update plugins through the marketplace. Details in [INSTALLATION.md → Installation as a plugin](INSTALLATION.md#installation-as-a-plugin-claude-code-codex).
+In Codex: `codex plugin marketplace add zarlor/suno-band-manager`, then install `suno-band-manager` (the Codex manifest is untested so far). The plugin alone runs the module. To add BMad (optional), also install BMad's `bmad-core-tools` plugin from `bmad-code-org/bmad-plugins` and run `bmad setup suno`. Use one installation method per skill, and update plugins through the marketplace. Details in [INSTALLATION.md → Installation as a plugin](INSTALLATION.md#installation-as-a-plugin-claude-code-codex).
 
 ### Start using Mac
 
-On first activation, Mac will greet you and confirm your setup. Day-to-day preferences are changeable anytime through conversation — just tell Mac "I upgraded to Pro" or "make Studio my default mode." Ask Mac to "set up the pipeline guard" to make sure no Suno package is assembled without the production skills.
+On first activation Mac asks what to call you and, if he doesn't know it yet, which Suno plan you're on; until you say, every skill builds for Free. Day-to-day preferences are changeable anytime through conversation — just tell Mac "I upgraded to Pro" or "make Studio my default mode." Ask Mac to "set up the pipeline guard" to make sure no Suno package is assembled without the production skills.
 
 ## Updating
 
@@ -213,13 +213,13 @@ git pull
 
 Your symlinks point into `src/skills/`, so changes are picked up immediately. Rerun `./link-skills.sh` when a release adds or retires a skill; it also removes links to skills that are gone. If you installed with `npx skills`, run `npx skills update` instead, or ask `bmad` to update.
 
-Then run setup again:
+With BMad, run setup again:
 
 ```
 bmad setup suno
 ```
 
-It asks only the questions you haven't answered yet and keeps the rest, and it offers to remove retired skills. To change an answer, run it and say which one (for example, "set suno_tier to pro"). Your preferences, band profiles, songbook, and memory are all preserved.
+It asks only the questions you haven't answered yet and keeps the rest, and it offers to remove retired skills. To change an answer, run it and say which one (for example, "set suno_tier to pro"). Your preferences, band profiles, songbook, and memory are all preserved. Standalone, there is no setup step: updating the skills is the whole update.
 
 **Mac's memory after an update.** When a release changes the text Mac's memory is built from (his creed, disciplines and other identity files), his next waking checks his memory against it. Text you never touched updates on its own; your additions and the module's changes merge when they sit in different places; and where both changed the same text, Mac rebuilds it in the new format with every line of yours carried in (rules stay in place, stories move to the incident files, a preference that became a setting becomes that setting) and shows you what went where. A script checks each of your lines landed before anything is written, the previous text is kept in his `raw/` folder, and every file is backed up first. Want a section left exactly as you have it? Tell Mac to keep it; it stays until the module changes that text again.
 
@@ -227,7 +227,7 @@ Keep `uv` current too (`uv self update`). After an update that raises an audio d
 
 ### Upgrading from module 3.x (BMad v6)
 
-Module 4.0.0 drops BMad v6 support. Install the `bmad` skill (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`), pull the module, rerun `./link-skills.sh` (it drops the old `suno-setup` link), and run `bmad setup suno`. The old `_bmad/config.yaml` answers are not read any more, so answer the setup questions again. `bmad` offers to remove the retired `suno-setup` skill and other v6 leftovers. On his first waking after the upgrade, Mac converts his memory from `_bmad/_memory/band-manager-sidecar/` to the BMad v7 sanctum at `_bmad/memory/suno-agent-band-manager/`: backup first, the plan shown before anything is written, and the old folder kept until you say to remove it.
+Module 4.0.0 drops BMad v6 support. To run standalone, update the skills and skip the BMad steps; tell Mac your plan and mode again, since the old `_bmad/config.yaml` isn't read. To stay on BMad, install the `bmad` skill (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`), pull the module, rerun `./link-skills.sh` (it drops the old `suno-setup` link), and run `bmad setup suno`. The old `_bmad/config.yaml` answers are not read any more, so answer the setup questions again. `bmad` offers to remove the retired `suno-setup` skill and other v6 leftovers. On his first waking after the upgrade, Mac converts his memory from `_bmad/_memory/band-manager-sidecar/` to the BMad v7 sanctum at `_bmad/memory/suno-agent-band-manager/`: backup first, the plan shown before anything is written, and the old folder kept until you say to remove it.
 
 ## Multi-LLM Compatibility
 
@@ -336,7 +336,7 @@ dev-docs/                      # Development records: decision-logs/ (frozen), m
                                # (provenance for the skills' references) and reference-archive/
 ```
 
-BMad installs each skill folder on its own, so every skill whose scripts need the shared helpers carries a vendored copy in `scripts/_shared/` (among them `bmad_config.py`, which reads the `[modules.suno]` answers from BMad's TOML config layers). The canonical copies live in `src/_shared/`, outside `src/skills/`, because BMad's validator requires every folder under `src/skills/` to be a skill or a module record. Edit `src/_shared/` and run `uv run dev-tools/sync-shared.py`; a test fails if a copy drifts.
+Every installer (`npx skills`, BMad, the plugin) installs each skill folder on its own, so every skill whose scripts need the shared helpers carries a vendored copy in `scripts/_shared/` (among them `bmad_config.py`, which reads the `[modules.suno]` answers through BMad's resolver when BMad is installed, and gives none otherwise). The canonical copies live in `src/_shared/`, outside `src/skills/`, because BMad's validator requires every folder under `src/skills/` to be a skill or a module record. Edit `src/_shared/` and run `uv run dev-tools/sync-shared.py`; a test fails if a copy drifts.
 
 ## License
 
@@ -344,4 +344,4 @@ MIT — see [LICENSE](LICENSE) for details.
 
 ## Credits
 
-Created with the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD/) — Build More, Architect Dreams. Mac's agent architecture, skill structure, and module system are powered by BMad's framework and its Toolsmith (`bmad-toolsmith`) and `bmad-eval` tools. The skills run on their defaults without BMad, but the module owes its DNA to BMad's approach to outcome-driven AI agent design.
+Created with the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD/) — Build More, Architect Dreams. Mac's agent architecture, skill structure, and module system are powered by BMad's framework and its Toolsmith (`bmad-toolsmith`) and `bmad-eval` tools. The module runs standalone, with BMad as an optional add-on, but it owes its DNA to BMad's approach to outcome-driven AI agent design.

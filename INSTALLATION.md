@@ -6,27 +6,29 @@ Mac follows the [Agent Skills](https://agentskills.io) open standard. The same S
 
 ## Choose your setup
 
-The module installs one of two ways. **As a BMad module is the standard** and the one this project uses; **standalone** works too.
+**Standalone is the standard.** The six `suno-*` skills run on their own: install them and talk to Mac. **BMad is an optional add-on** you can add any time, with nothing to move.
 
-| | As a BMad module (standard) | Standalone |
+| | Standalone (standard) | With BMad (optional) |
 |---|---|---|
-| What you install | The six `suno-*` skills, `bmod-suno` (the module record) and BMad's `bmad` skill | The six `suno-*` skills (add `bmod-suno` too if you might add BMad later) |
-| Setup answers (plan, mode, folders, audio tools) | Asked once by `bmad setup suno`, saved to `_bmad/config.toml`, read by every skill | Every skill uses its defaults (see [Configuration](#configuration)); tell Mac your plan and mode in conversation and he remembers them |
-| Team and personal overrides | `_bmad/custom/config.toml` (shared) and `config.user.toml` (personal); per-skill behaviour through `bmad-customize` | Not available; each skill's `customize.toml` defaults apply |
-| Help and next steps | Ask `bmad` "what can the suno module do?" or "what next?"; it answers from the module's help files | Ask Mac or read [USAGE.md](USAGE.md) |
-| Updates | `bmad` checks for module updates and installs them; retired skills are cleaned up | `git pull` and rerun `./link-skills.sh`, `npx skills update`, or your plugin marketplace's update |
-| Mac's memory | `_bmad/memory/suno-agent-band-manager/` | The same folder; it doesn't need BMad |
-| Switching later | — | Install the `bmad` skill and run `bmad setup suno`; nothing moves |
+| What you install | The six `suno-*` skills (`bmod-suno`, the module record, comes along and is ignored until you add BMad) | The same, plus BMad's `bmad` skill |
+| Setup answers (plan, mode, folders, audio tools) | Every skill uses its defaults (see [Configuration](#configuration)); tell Mac your plan and mode in conversation and he remembers them | Asked once by `bmad setup suno`, saved to `_bmad/config.toml`, read by every skill |
+| Team and personal overrides | Each skill's `customize.toml` defaults apply | `_bmad/custom/config.toml` (shared) and `config.user.toml` (personal); per-skill behaviour through `bmad-customize` |
+| Help and next steps | Ask Mac or read [USAGE.md](USAGE.md) | Also ask `bmad` "what can the suno module do?" or "what next?"; it answers from the module's help files |
+| Updates | `git pull` and rerun `./link-skills.sh`, `npx skills update`, or your plugin marketplace's update | `bmad` checks for module updates and installs them; retired skills are cleaned up |
+| Mac's memory | `_bmad/memory/suno-agent-band-manager/` (Mac creates it; it doesn't need BMad) | The same folder |
+| Switching later | Install the `bmad` skill and run `bmad setup suno`; nothing moves | — |
 
-**Advantages of installing with BMad:** your answers are asked once and every skill reads the same values; teams can share settings while each person keeps their own overrides; `bmad` explains the module and suggests the next step from its help files; and updates (including skills a release retires) are handled for you. The module was created with BMad and is tested as a BMad module.
+**The one thing to know standalone:** until you tell Mac your Suno plan, every skill assumes the Free plan, so packages come without sliders or Exclude Styles. Say "I'm on Pro" (or Premier) once; Mac asks on your first session and remembers the answer.
 
-**Install methods** — each works for either setup:
+**Why add BMad:** your setup answers are saved once and every skill reads the same values; teams share settings while each person keeps their own overrides, and `bmad-customize` changes a skill's behaviour per project; `bmad` explains the module and suggests the next step from its help files; and updates, including cleanup of skills a release retires, are managed for you.
 
-| Method | As a BMad module | Standalone |
+**Install methods**, each for either setup:
+
+| Method | Standalone | Add BMad (optional) |
 |---|---|---|
-| From a clone (recommended; brings the multi-machine sync scripts and the standing-order files) | Steps 1–4 below | Steps 1, 2 and 4 below (skip step 3) |
-| `npx skills` (no clone) | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, then `npx skills add zarlor/suno-band-manager`, then `bmad setup suno` | `npx skills add zarlor/suno-band-manager` only |
-| Plugin marketplace (Claude Code, Codex) | Install the `suno-band-manager` plugin and BMad (`bmad-core-tools` from `bmad-code-org/bmad-plugins`), then `bmad setup suno` — see [Installation as a plugin](#installation-as-a-plugin-claude-code-codex) | The `suno-band-manager` plugin only |
+| `npx skills` (no clone) | `npx skills add zarlor/suno-band-manager` | Also `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, then `bmad setup suno` |
+| From a clone (brings the multi-machine sync scripts and the standing-order files) | Steps 1, 2 and 4 below | Also step 3 |
+| Plugin marketplace (Claude Code, Codex) | The `suno-band-manager` plugin | Also BMad (`bmad-core-tools` from `bmad-code-org/bmad-plugins`), then `bmad setup suno` — see [Installation as a plugin](#installation-as-a-plugin-claude-code-codex) |
 
 ---
 
@@ -53,13 +55,13 @@ cd suno-band-manager
 ./link-skills.ps1
 ```
 
-This links the six Suno skills and `bmod-suno`, the module record BMad's setup reads, into `.claude/skills/`, `.agents/skills/` and `.gemini/skills/`. The `.agents/skills/` path is the portable standard scanned by most LLM CLI tools. The script also removes links to skills that no longer exist (such as the retired `suno-setup`).
+This links the six Suno skills and `bmod-suno` (the module record, read only by BMad's setup if you add BMad) into `.claude/skills/`, `.agents/skills/` and `.gemini/skills/`. The `.agents/skills/` path is the portable standard scanned by most LLM CLI tools. The script also removes links to skills that no longer exist (such as the retired `suno-setup`).
 
 > **Windows note:** Symlinks require either Developer Mode (Settings → Update & Security → For developers → Developer Mode) or running PowerShell as Administrator. The script will print a clear error if neither is enabled.
 
-### 3. Configure with BMad (standard setup; skip for standalone)
+### 3. Optional: add BMad
 
-Install BMad's `bmad` skill if the project doesn't have it (BMad v7; the skill's version string is 6.13.0-next or later):
+Skip this step for the standard standalone setup; every skill runs on its defaults and Mac remembers your plan and mode. Add BMad when you want setup answers saved once for every skill, team and personal overrides (`bmad-customize`), `bmad`'s help and next-step suggestions, and managed updates. Install BMad's `bmad` skill (BMad v7, 7.0.1 or later):
 
 ```bash
 npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools
@@ -71,11 +73,11 @@ Then ask it, in your LLM CLI:
 bmad setup suno
 ```
 
-It asks the questions described under [Configuration](#configuration) and writes the answers to `_bmad/config.toml`. Standalone: skip this step, and every skill runs on the default answers. You can come back to it any time.
+It asks the questions described under [Configuration](#configuration) and writes the answers to `_bmad/config.toml`. You can come back to this step any time.
 
 ### 4. First run
 
-Activate Mac using your tool's skill invocation. Mac doesn't open with a form; he learns your name, how you like to work and your bands as you go.
+Activate Mac using your tool's skill invocation. Mac doesn't open with a form; he learns your name, how you like to work and your bands as you go. On the first session he asks which Suno plan you're on, if he doesn't know it yet.
 
 **Claude Code:**
 ```
@@ -96,18 +98,21 @@ Tell Mac what kind of song you want. See the [Usage Guide](USAGE.md) for all fea
 
 ## Installation without a clone (`npx skills`)
 
-BMad v7 installs modules with the `skills` CLI instead of the old `npx bmad-method install` installer. To install the module straight from GitHub:
+To install the module straight from GitHub:
 
 ```bash
-npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools   # BMad module setup: if the project doesn't have BMad's bmad skill yet
 npx skills add zarlor/suno-band-manager
 ```
 
-**As a BMad module:** select the six `suno-*` skills and `bmod-suno` (the module record; `bmad setup` can't find the module without it), then ask `bmad setup suno`.
+**Standalone (standard):** that's all. Select the six `suno-*` skills (adding `bmod-suno` costs nothing and lets you add BMad later). This route installs the skills only. The top-level `scripts/` folder (multi-machine sync) and the `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` standing orders don't come with it; see [Multi-Machine Sync](#multi-machine-sync-optional) and [Pipeline Guard](#pipeline-guard-recommended).
 
-**Standalone:** skip the first command and select the six `suno-*` skills (adding `bmod-suno` costs nothing and lets you add BMad later). This route installs the skills only. The top-level `scripts/` folder (multi-machine sync) and the `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` standing orders don't come with it; see [Multi-Machine Sync](#multi-machine-sync-optional) and [Pipeline Guard](#pipeline-guard-recommended).
+**Optional: add BMad.** BMad v7 installs with the same `skills` CLI:
 
-BMad v6 installs (6.12 and earlier, `npx bmad-method install`) are not supported from module 4.0.0.
+```bash
+npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools
+```
+
+Keep `bmod-suno` selected (`bmad setup` can't find the module without it), then ask `bmad setup suno`. BMad v6 installs (6.12 and earlier, `npx bmad-method install`) are not supported from module 4.0.0.
 
 ---
 
@@ -131,18 +136,18 @@ codex plugin marketplace add zarlor/suno-band-manager
 
 Then install the `suno-band-manager` plugin. The Codex manifest follows BMad's own plugin format but hasn't been tested against Codex yet; if it gives you trouble, use `npx skills` instead.
 
-**As a BMad module:** also install BMad. Through its marketplace, add `bmad-code-org/bmad-plugins` and install `bmad-core-tools`, which includes the `bmad` hub (or use `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`). Then ask `bmad setup suno`. **Standalone:** the plugin alone is enough.
+**Standalone (standard):** the plugin alone is enough. **Optional: add BMad** for the reasons under [Choose your setup](#choose-your-setup): through its marketplace, add `bmad-code-org/bmad-plugins` and install `bmad-core-tools`, which includes the `bmad` hub (or use `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`). Then ask `bmad setup suno`.
 
 **Notes:**
 - Use one installation method per skill. Installing the module both as a plugin and with `npx skills` gives you duplicate commands.
-- Update through your marketplace's update flow, then run `bmad setup`. Its update check looks at this repository and may suggest `npx skills update`; for a plugin install, use the marketplace instead.
+- Update through your marketplace's update flow; with BMad, then run `bmad setup`. Its update check looks at this repository and may suggest `npx skills update`; for a plugin install, use the marketplace instead.
 - Like `npx skills`, a plugin install doesn't put the top-level `scripts/` folder (multi-machine sync) or the `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` standing orders in your project.
 
 ---
 
 ## Configuration
 
-`bmad setup suno` asks these questions in order:
+Standalone, every skill uses the defaults below, and Mac keeps the plan and mode you tell him in his memory. With BMad, `bmad setup suno` asks these questions in order:
 
 | Key | Values | Default | What it decides |
 |---|---|---|---|
@@ -171,9 +176,9 @@ To override them without touching that file, put a `[modules.suno]` table in `_b
 
 **Your name and language** are not config keys. Mac takes them from his memory (the Owner Summary in `_bmad/memory/suno-agent-band-manager/BOND.md`), or, before that exists, from your `docs/voice-context-<name>.md` file; if neither exists he asks. The other skills reply in the language you write in.
 
-**Without BMad (standalone):** with BMad not set up (no `_bmad/scripts/resolve_config.py`), every skill uses the defaults in the table above. That holds even after Mac creates `_bmad/memory/` for his memory; that folder alone doesn't need BMad. The standard install is still the BMad module; adding BMad later and running `bmad setup suno` needs no other change. Mac mentions once that `bmad setup suno` sets the tier, mode and folders, and carries on. Tier and mode preferences you give Mac in conversation ("I'm on Pro", "switch to Studio mode") are saved to his memory either way.
+**Standalone (no `_bmad/scripts/resolve_config.py`):** every skill uses the defaults in the table above, without warnings; that's the normal setup. It holds even after Mac creates `_bmad/memory/` for his memory; that folder alone doesn't need BMad. The plan is the one exception to "defaults are fine": until you tell Mac yours, every skill assumes Free (no sliders, no Exclude Styles). Mac asks during your first session, and tier and mode preferences you give him in conversation ("I'm on Pro", "switch to Studio mode") are saved to his memory (`memory/owner/preferences.md`); the other skills read the plan from there when you use them directly. A single audio-script run takes `--tempo-source beat-this` in place of `pytorch_audio_tools`. Adding BMad later and running `bmad setup suno` needs no other change.
 
-**Help:** ask `bmad` what to do next, or about the module ("what can the suno module do?"); it answers from the module's help files in `src/skills/bmod-suno/help/`.
+**Help:** ask Mac, or with BMad ask `bmad` what to do next, or about the module ("what can the suno module do?"); it answers from the module's help files in `src/skills/bmod-suno/help/`.
 
 ---
 
@@ -319,7 +324,7 @@ git pull
 
 Symlinks point into `src/skills/`, so changes are picked up immediately. When a release adds or retires a skill, rerun `./link-skills.sh` (or `./link-skills.ps1`); it links new skills and removes links to retired ones. If you installed with `npx skills`, run `npx skills update` instead, or ask `bmad` to update.
 
-Then run `bmad setup suno`. It asks any new questions, keeps your existing answers, and offers to delete skills the module has retired.
+Standalone, that is the whole update. With BMad, then run `bmad setup suno`: it asks any new questions, keeps your existing answers, and offers to delete skills the module has retired.
 
 **Mac's memory after an update.** When a release changes the text Mac's memory is built from (his creed, disciplines and other identity files), his next waking checks his memory against it. Text you never touched updates on its own; your additions and the module's changes merge when they sit in different places; and where both changed the same text, Mac rebuilds it in the new format with every line of yours carried in (rules stay in place, stories move to the incident files, a preference that became a setting becomes that setting) and shows you what went where. A script checks each of your lines landed before anything is written, the previous text is kept in his `raw/` folder, and every file is backed up first. Want a section left exactly as you have it? Tell Mac to keep it; it stays until the module changes that text again.
 
@@ -327,7 +332,7 @@ Keep `uv` current as well (`uv self update`). The first audio-script run after a
 
 ### Upgrading from module 3.x (BMad v6)
 
-Module 4.0.0 drops BMad v6 support and the `suno-setup` skill.
+Module 4.0.0 drops BMad v6 support and the `suno-setup` skill. **Standalone:** do step 2 and skip the BMad steps; the old `_bmad/config.yaml` isn't read, so tell Mac your plan and mode again. **With BMad:**
 
 1. Install BMad's `bmad` skill: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`.
 2. `git pull`, then rerun `./link-skills.sh` (or `./link-skills.ps1`). It removes the dangling `suno-setup` links and links `bmod-suno`.
@@ -400,7 +405,7 @@ pip install librosa numpy pyloudnorm
 
 Three opt-in scripts in the Feedback Elicitor need PyTorch: `beat_grid.py` (Beat This! beat tracking), `vocal_placement.py` (Demucs vocal placement), and `section_map.py` (Demucs plus faster-whisper: maps a render's sections against its lyrics). Through `uv run`, the first run provisions PyTorch (1–3 GB) and downloads the model weights; nothing else in the module pulls them in. **GPU:** on Linux and WSL, PyPI's current PyTorch build targets CUDA 13, which needs NVIDIA driver 580 or newer; with an older driver (or no NVIDIA GPU) the tools fall back to CPU automatically. Native Windows gets PyPI's CPU-only PyTorch build (use WSL for the GPU), and Apple Silicon Macs run on CPU. **Intel Macs are not supported** for these tools: PyTorch's last Intel-Mac build predates numpy 2, which librosa 1.0 requires. On CPU, Beat This! takes a few seconds per track; Demucs takes minutes. Demucs's first run may print an "unauthenticated requests to the HF Hub" warning — harmless. `section_map.py` also downloads a Whisper model on first run (medium, about 1.5 GB). Whisper runs on CPU, because its GPU build needs CUDA 12 libraries that PyTorch's CUDA 13 build doesn't ship; expect about a minute per song.
 
-**Using Beat This! for tempo everywhere:** turn on **PyTorch audio tools** with `bmad setup suno` (config key `pytorch_audio_tools`). The audio scripts then take tempo and beats from Beat This! instead of librosa. With it off, they keep using librosa and never download PyTorch. Any of them also accepts `--tempo-source librosa|beat-this` for a single run.
+**Using Beat This! for tempo everywhere:** with BMad, turn on **PyTorch audio tools** with `bmad setup suno` (config key `pytorch_audio_tools`); standalone, pass `--tempo-source beat-this` per run (below). The audio scripts then take tempo and beats from Beat This! instead of librosa. With it off, they keep using librosa and never download PyTorch. Any of them also accepts `--tempo-source librosa|beat-this` for a single run.
 
 Without `uv` and without these deps, the audio scripts return JSON with install instructions (exit code 2). The full song creation and refinement workflow works without audio analysis.
 
@@ -414,7 +419,9 @@ Without `uv` and without these deps, the audio scripts return JSON with install 
 
 **Python scripts fail:** The module's scripts run via `uv run`, which reads each script's PEP 723 inline metadata and auto-provisions dependencies (`pyyaml`, and optionally `librosa`/`numpy`). If `uv` is missing, install it (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `pip install uv`). Most scripts are dependency-free and also run under plain Python 3.11+ (`python3 scripts/<name>.py`); scripts that need `pyyaml` require either `uv` or a manual `pip install pyyaml`. The one exception is the `pipeline_guard.py` Stop-hook command, which is invoked directly with `python3` (a hot path — kept off `uv` to avoid per-call startup latency).
 
-**Mac says the module has no answers yet:** `bmad setup suno` hasn't been run in this project. Run it, or ignore the note: every skill uses the defaults.
+**Mac says the module has no answers yet:** BMad is installed but `bmad setup suno` hasn't been run in this project. Run it, or ignore the note: every skill uses the defaults. (Standalone, without BMad, there is no such note.)
+
+**Packages come without sliders or Exclude Styles:** the skills don't know your plan yet and assume Free. Tell Mac "I'm on Pro" (or Premier); he remembers it, and the other skills read it from his memory.
 
 **`bmad setup suno` reports an unknown module:** BMad can't see the `bmod-suno` record. Rerun `./link-skills.sh`, or, for an `npx skills` install, add `bmod-suno` with `npx skills add zarlor/suno-band-manager --skill bmod-suno`.
 

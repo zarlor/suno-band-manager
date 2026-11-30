@@ -71,7 +71,7 @@ Load the sanctum's `memory/disciplines/package-assembly.md` first; it says where
 The Style Prompt Builder runs first and the Lyric Transformer second, because the transformer's `section_cues` input is taken from the builder's style prompt. When no lyrics are transformed, the builder runs alone.
 
 1. **`suno-style-prompt-builder --headless`, always.** Pass the builder's own field names:
-   - `band_profile`, `tier` (on every call: with no tier resolved it returns `blocked` with `missing: ["tier"]`), `model`, `genre_mood`, `reference_tracks`, `vocal_direction`, `instrumental`, `working_title`;
+   - `band_profile`, `tier` (on every call: without one it falls back to Free, which may not be the owner's plan), `model`, `genre_mood`, `reference_tracks`, `vocal_direction`, `instrumental`, `working_title`;
    - `requests`: the direction and specific asks ("acoustic only");
    - `creativity_mode`: Demo → `balanced`; Jam → `experimental`; Studio → the owner's choice, `balanced` when they have none;
    - `exclusions`: only the owner's own "no X" asks and `memory/work/default-exclusions.md`. The builder reads the profile's `exclusion_defaults` itself and keeps those this prompt pulls toward;

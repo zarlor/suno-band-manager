@@ -30,7 +30,7 @@ Headless skips the reference-decomposition confirmation; record the skip in `dec
 | `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml`. A file that is missing or won't parse as YAML is a `warnings` entry: build from `genre_mood` and the other inputs, or return `blocked` when they leave nothing to build from |
 | `genre_mood` | Required when there's no profile |
 | `model` | Default: the profile's `model_preference` if it names a current model, else v6 (v6-mini on Free). A retired model gets built for v6, logged |
-| `tier` | `free` / `pro` / `premier`. Default: the profile's `tier`, else `{suno_tier}`. With none of the three, return `blocked` with `missing: ["tier"]`: the tier rules can't run without it and `--emit` refuses |
+| `tier` | `free` / `pro` / `premier`. Default: the profile's `tier`, else `{suno_tier}`, else the plan Mac recorded in `{project-root}/_bmad/memory/suno-agent-band-manager/memory/owner/preferences.md`, else `free`, with a `warnings` entry saying the package was built for Free. Pass `tier` to the validator either way: `--emit` refuses without it |
 | `creativity_mode` | `conservative` / `balanced` (default) / `experimental`. Any other value is built as `balanced`, logged in `decisions[]` |
 | `reference_tracks`, `vocal_direction`, `requests` | Song direction; decompose references into descriptors, and list every artist, band, album or song name they give in the package's `reference_names`, which the validator checks against both prompts and the excludes |
 | `exclusions` | The user's "no X" asks: each goes to Exclude Styles, with a positive in the prompt |
@@ -122,7 +122,7 @@ Fields run in the order the caller presents them: Voice → Lyrics → Style →
 ```
 
 - The Controls panel order, top to bottom, is Vocal Gender, Duration, Max Mode, Weirdness, Style Influence, Audio Influence (only with a Voice, Persona or audio attached), Variety, Personalize. Exclude Styles is the panel's first row.
-- `vocal_gender` is lower-case `"male"`, `"female"` or `""`. `exclusions_removed` lists excludes a refine dropped (`[]` in a build). `warnings` carries anything the caller should know that isn't a decision: a refine run without the current `exclusion_prompt`, BMad not set up here (one entry), a missing profile.
+- `vocal_gender` is lower-case `"male"`, `"female"` or `""`. `exclusions_removed` lists excludes a refine dropped (`[]` in a build). `warnings` carries anything the caller should know that isn't a decision: a refine run without the current `exclusion_prompt`, a tier taken as Free because none was given, a missing profile.
 - `reference_names` holds each artist, band, album or song name the request gave, and is `[]` when it gave none. The validator matches only the names listed there, so a name left out is a name it can't catch.
 - `voice_note` is `""` when nothing is attached. It never tells the user to change a Voice's Skill Level, which is fixed at recording (a Voice not set to Professional is re-recorded, not adjusted). It also carries Persona and Custom Model handling.
 - `sliders.reasoning` values are always strings: `""` for a slider that is `null` (no audio, so no `audio_influence`).
@@ -132,7 +132,7 @@ Fields run in the order the caller presents them: Voice → Lyrics → Style →
 
 ## Blocked output
 
-When required inputs are missing (no profile and no `genre_mood`, or no resolvable `tier`), return `status: "blocked"` with the missing fields, a one-line reason, and any `decisions[]` so far:
+When required inputs are missing (no profile and no `genre_mood`), return `status: "blocked"` with the missing fields, a one-line reason, and any `decisions[]` so far:
 
 ```json
 {"status": "blocked", "missing": ["genre_mood"], "reason": "No band profile and no genre_mood given.", "decisions": []}

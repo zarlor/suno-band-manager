@@ -27,6 +27,9 @@ The very first time you invoke Mac, he runs through a setup flow to learn how yo
 1. Mac checks whether his sanctum, `_bmad/memory/suno-agent-band-manager/`, exists.
 2. If it does not exist, his wake script (`pre_activate.py --scaffold`) creates it from the templates.
 3. Mac asks what to call you — your answer sets your name and the language he talks in — and then walks you through the first song.
+4. If he doesn't know your Suno plan yet, he asks which one you're on (Free, Pro or Premier) and saves it to his memory. Until you say, every skill assumes Free: packages come without sliders or Exclude Styles.
+
+None of this needs BMad: the module runs standalone. If BMad isn't installed, Mac may mention once, in this first session, that it's an optional add-on and what it adds; he doesn't bring it up again.
 
 If that first session gets cut short, the next one picks up where it stopped: Mac asks only for what he hasn't learned yet.
 
@@ -479,7 +482,7 @@ Mac handles a slider tweak or a word swap on the spot. Anything that changes the
 **If you are starting fresh:**
 Select **RS** from the menu or say "I want to refine a song." Mac looks the song up in your songbook first and asks only what he can't find. You don't need to download the take to refine it -- only when a measurement would settle the question, and Mac will say it costs a download.
 
-**What comes back.** A refinement opens with a What Changed list. By default you then get only the fields that changed; set `refinement_output` to `full` (`bmad setup suno`) to get the whole copy-paste package every time.
+**What comes back.** A refinement opens with a What Changed list. By default you then get only the fields that changed; ask Mac for the full package every time (he remembers it), or with BMad set `refinement_output` to `full` (`bmad setup suno`).
 
 **What plays isn't always what was asked for.** The style text on a Suno song page shows what you typed (or Suno's rewrite of it), not what actually landed. Mac goes by the audio and your ear. If a take is nearly right but its ending, final chorus or vocal level lets it down, Mac can suggest repairs to try before a full re-roll: Extend from before the last section, Fade Out, and a few others.
 
@@ -599,7 +602,7 @@ Mac orchestrates five specialized skills. You can use them directly through Mac'
 - `/suno-feedback-elicitor` -- Diagnose a take directly (adjustment recommendations, no rebuild)
 - `/suno-playlist-sequencer` -- Sequence a band's playlist directly
 
-To set or change the module's answers (Suno tier, default mode, PyTorch audio tools, folders), ask BMad's `bmad` skill: `bmad setup suno`. Install it first if needed: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`.
+Standalone, tell Mac your Suno plan and default mode and he remembers them; the skills you invoke directly read the plan from his memory, and until it's known they assume Free. **Optional: BMad.** If you want setup answers (plan, default mode, PyTorch audio tools, folders) saved once and read by every skill, team and personal overrides through `bmad-customize`, `bmad`'s help and next-step suggestions, and managed updates, add BMad (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`) and run `bmad setup suno`.
 
 **Other LLM CLIs:** Skills in `.agents/skills/` are auto-discovered. Use your tool's native skill activation (e.g., `@skill-name` in Windsurf, `$skill-name` in Codex, or by description match in Gemini CLI).
 
@@ -643,7 +646,7 @@ Note: FR and WF are mutually exclusive.
 ### Audio Analysis with External Tools
 
 For detailed audio analysis of Suno output, three complementary tools are available:
-- **librosa scripts** (included in the Feedback Elicitor) — programmatic BPM, key detection, loudness (LUFS / loudness range), tempo stability, and energy arc analysis. Optional PyTorch tools add a second opinion on tempo (`beat_grid.py`, Beat This!), vocal placement against the band (`vocal_placement.py`, Demucs), and a section map that lines a render up with its lyrics (`section_map.py`, Demucs + Whisper) to show when each tagged section lands and how it sounds. Turn on **PyTorch audio tools** with `bmad setup suno` and the other scripts take their tempo from Beat This! instead of librosa. Run `analyze_audio.py` on a directory of MP3s for batch analysis, or `audio_deep_analysis.py` on individual tracks for deep dives. Requires Python 3 with librosa and numpy.
+- **librosa scripts** (included in the Feedback Elicitor) — programmatic BPM, key detection, loudness (LUFS / loudness range), tempo stability, and energy arc analysis. Optional PyTorch tools add a second opinion on tempo (`beat_grid.py`, Beat This!), vocal placement against the band (`vocal_placement.py`, Demucs), and a section map that lines a render up with its lyrics (`section_map.py`, Demucs + Whisper) to show when each tagged section lands and how it sounds. Pass `--tempo-source beat-this` to take a run's tempo from Beat This! instead of librosa; with BMad, turning on **PyTorch audio tools** (`bmad setup suno`) makes it the default. Run `analyze_audio.py` on a directory of MP3s for batch analysis, or `audio_deep_analysis.py` on individual tracks for deep dives. Requires Python 3 with librosa and numpy.
 - **Gemini 3.1 Pro** — upload MP3 to Google AI Studio for AI-powered instrument identification, genre classification, and style prompt accuracy feedback. A two-pass workflow is mandatory for fusion genres.
 - **ChatGPT** — upload MP3 for "blind" analysis (without the style prompt) to get unbiased genre and instrument identification. Useful for catching cases where the style prompt intent diverges from what Suno actually produced.
 
@@ -856,4 +859,4 @@ If you are not sure what to do:
 
 ---
 
-Created with the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD/). The suno module is a BMad module, built and reviewed with BMad's Toolsmith and measured with `bmad-eval`.
+Created with the [BMad Method](https://github.com/bmad-code-org/BMAD-METHOD/). The suno module runs standalone and works as a BMad module when BMad is installed; it was built and reviewed with BMad's Toolsmith and measured with `bmad-eval`.

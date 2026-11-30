@@ -42,7 +42,7 @@ Load the sanctum's `memory/disciplines/package-assembly.md`: re-running the pipe
 
 Offer each rebuild the recommendations call for ("Want me to rebuild the style prompt with these changes?"):
 
-- **Style prompt or exclusion changes** → `suno-style-prompt-builder --headless:refine`, passing the Feedback Elicitor's `adjustment_recommendations` straight through (the builder accepts that shape), with the `tier` (the builder returns `blocked` with `missing: ["tier"]` when none resolves).
+- **Style prompt or exclusion changes** → `suno-style-prompt-builder --headless:refine`, passing the Feedback Elicitor's `adjustment_recommendations` straight through (the builder accepts that shape), with the `tier` (without one the builder falls back to Free, which may not be the owner's plan).
 - **Lyric changes** → `suno-lyric-transformer --headless:refine` with the current lyrics as `source_lyrics`, the adjustments, and `song_path` when the song has a songbook entry (the transformer then appends its decision log beside it and won't undo a logged intentional keep).
 - **Both** → run them in parallel when independent; when a lyric change shapes the style (a new bridge needs a musical transition), run lyrics first.
 - **Slider or setting changes only** → no skill re-run; present them as a short note.
@@ -52,7 +52,7 @@ Offer each rebuild the recommendations call for ("Want me to rebuild the style p
 
 ## Step 4: Present the Update
 
-Present the update as the discipline's "Presenting a refinement" says for the owner's `refinement_output` setting (`changes`: only what changed; `full`: the whole package again), under a "What Changed" list:
+Present the update as the discipline's "Presenting a refinement" says for the owner's `refinement_output` setting (`changes`: only what changed; `full`: the whole package again; a choice the owner gave you, kept in `memory/owner/preferences.md`, wins over config — standalone, that is where it lives), under a "What Changed" list:
 
 ```
 ## {band-name} Refinement Update

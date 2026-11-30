@@ -25,7 +25,7 @@ No handoff checkpoints, no "want me to rebuild…?" offers, no conversational lo
 
 Invoke the suno-feedback-elicitor skill headless with the feedback and context; it returns `adjustment_recommendations`. Route them on:
 
-- style prompt or exclusion changes → the suno-style-prompt-builder skill, `--headless:refine`, passing the recommendations straight through, with the resolved `tier` (the builder returns `blocked` with `missing: ["tier"]` without one);
+- style prompt or exclusion changes → the suno-style-prompt-builder skill, `--headless:refine`, passing the recommendations straight through, with the resolved `tier` (without one the builder falls back to Free, which may not be the owner's plan);
 - lyric changes → the suno-lyric-transformer skill, `--headless:refine`, with the current lyrics as `source_lyrics` and `song_path` when the song has a songbook entry;
 - slider or setting changes → no skill re-run; they go into the delta as they are.
 

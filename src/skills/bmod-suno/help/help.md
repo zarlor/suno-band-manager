@@ -1,6 +1,6 @@
 # Suno Band Manager knowledge
 
-This document covers the skills of the `suno` module: what each one gives the user, when to recommend it, and what to offer next. The module turns a user's creative ideas (a poem, a feeling, a genre mashup) into Suno-ready song packages: a style prompt, structured lyrics and generation settings, built around reusable band identities. By design the skills also run where BMad is not set up, on their built-in defaults; this is a deliberate exception to offering setup first. So recommend the skill the request needs even before `bmad setup suno` has run, and mention that setup is what makes the user's plan, folders and mode stick.
+This document covers the skills of the `suno` module: what each one gives the user, when to recommend it, and what to offer next. The module turns a user's creative ideas (a poem, a feeling, a genre mashup) into Suno-ready song packages: a style prompt, structured lyrics and generation settings, built around reusable band identities. The module is standalone-first: every skill runs without BMad on its built-in defaults, and the user's Suno plan and mode live in Mac's memory once they tell him. BMad is the optional add-on, so this is a deliberate exception to offering setup first: recommend the skill the request needs even before `bmad setup suno` has run. When setup hasn't run, mention once what it adds: the plan, mode and folders saved once and read by every skill, instead of told to Mac.
 
 ## The skills
 

@@ -18,7 +18,7 @@ The outcome: after authoritative data changed in one file (a song title or statu
 | Song status (WIP/published) | Songbook entry | Voice context (WIP sections, catalog), sanctum `memory/work/current.md` and `parked.md`, per-band playlist YAML, WIP files (marked COMPLETED) |
 | Playlist order & track numbers | **Per-band playlist YAML** (`{band-slug}-playlist.yaml` in the folder that holds `{band_profiles_folder}`, `docs/` by default) | Playlist ordering doc (derived narrative companion), voice context (catalog section), songbook placement notes, position references in the sanctum's `memory/` files, script-generated sequencing companion and archive (their paths come from the sequencer's `artifacts` block; they're slugged from the playlist's `album:`) |
 | Band profile (genre, vocal, name) | Band profile YAML (`{band_profiles_folder}/*.yaml`) | Voice context, songbook entries referencing profile values, sanctum `memory/bands/active.md`. The band profile YAML carries no `playlist:` block — playlist data lives in the per-band playlist YAML, whose format the suno-band-profile-manager skill owns. |
-| Tier/preferences | Sanctum `memory/owner/preferences.md` / config (the `modules.suno` answers, which `bmad setup suno` shows and changes) | Voice context (Suno Setup section), band profile tier field |
+| Tier/preferences | Sanctum `memory/owner/preferences.md` / config (with BMad, the `modules.suno` answers, which `bmad setup suno` shows and changes) | Voice context (Suno Setup section), band profile tier field |
 | Voice file location | The file itself (`docs/voice-context-*.md`) | Pre-activate expectations, the sanctum's `memory/` files that name it |
 
 ## Find the stale references

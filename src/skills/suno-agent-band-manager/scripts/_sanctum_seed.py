@@ -296,12 +296,14 @@ def resolve_bmad_config(project_root: Path) -> tuple[dict, list[str]]:
     """`core.output_folder` and `modules.suno` from BMad's resolve_config.py.
 
     Returns (values, warnings). Merging the config layers is the resolver's
-    job; a missing or failing resolver is reported, never papered over.
+    job; a failing resolver is reported, never papered over. No resolver is a
+    standalone install, the normal case without BMad: the module defaults
+    apply and nothing is warned (`bmad_present` exposes the state).
     """
     root = Path(project_root)
     script = root.joinpath(*RESOLVER_REL)
     if not script.is_file():
-        return {}, ["BMad is not set up here (no _bmad/scripts/resolve_config.py): offer `bmad setup suno`; module defaults apply."]
+        return {}, []
     cmd = [sys.executable, str(script), "--project-root", str(root), "--key", "core.output_folder", "--key", "modules.suno"]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
@@ -321,6 +323,11 @@ def resolve_bmad_config(project_root: Path) -> tuple[dict, list[str]]:
         "No suno answers in BMad's config: the module defaults apply. `bmad setup suno` asks the questions."
     ]
     return values, warnings_out
+
+
+def bmad_present(project_root: Path) -> bool:
+    """True when BMad's config resolver is installed here; False is a standalone install."""
+    return Path(project_root).joinpath(*RESOLVER_REL).is_file()
 
 
 def owner_from_bond(sanctum: Path) -> dict:
@@ -377,8 +384,9 @@ def owner_not_met(project_root: Path, sanctum: Path) -> bool:
 def resolve_config(project_root: Path, sanctum: Path | None = None) -> dict:
     """Resolve Mac's config. Never raises; missing pieces fall back to defaults.
 
-    Module answers and output_folder come from BMad's resolve_config.py; the
-    owner's name and language from the sanctum's BOND.md, then defaults (greet
+    Module answers and output_folder come from BMad's resolve_config.py when
+    BMad is installed (`bmad` in the result says whether it is; standalone,
+    the module defaults apply without a warning); the owner's name and language from the sanctum's BOND.md, then defaults (greet
     generically, English). A lone voice file names the owner only for a
     memory that has already met its owner but holds no readable name line (an
     older or hand-edited bond, a born sanctum that lost BOND.md, an old store
@@ -427,7 +435,7 @@ def resolve_config(project_root: Path, sanctum: Path | None = None) -> dict:
             "user_name not known yet (BOND.md has no name, no single voice file): ask what to call the owner."
         )
     return {"values": values, "sources": sources or ["defaults"], "warnings": warnings_out,
-            "owner_candidate": candidate}
+            "owner_candidate": candidate, "bmad": bmad_present(project_root)}
 
 
 def normalize_username(name: str) -> str:

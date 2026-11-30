@@ -253,6 +253,17 @@ def detect_triggers(text: str, instrumental: bool = False) -> list[dict]:
             "data": {"words": gravity},
         })
 
+    # v6-build-core.md, "Describe the band's part": recording-texture words bring tape hiss and noise.
+    hiss = sorted({w for w in HISS_TEXTURE_WORDS if re.search(_word_re(w), lowered)})
+    if hiss:
+        findings.append({
+            "severity": "low",
+            "category": "texture",
+            "issue": f"Texture word(s) {hiss}: on v6 these bring hiss, crackle or noise (COMMUNITY, 2026-11).",
+            "fix": "Keep them only if the noise is wanted; otherwise name the production you mean ('warm, saturated mix', 'vintage drum sound').",
+            "data": {"words": hiss},
+        })
+
     # Exclamation marks push delivery toward shouting/screaming.
     if SHOUT_TRIGGER_CHAR in text:
         findings.append({
@@ -513,6 +524,8 @@ def validate_wild_card_model(model: str, wild_model: str) -> list[dict]:
 
 
 # v6-build-core.md, "Describe the band's part, not song-wide gravity words".
+# Recording-texture words that bring hiss, crackle or tape noise on v6 (COMMUNITY, 2026-11).
+HISS_TEXTURE_WORDS = ("lo-fi", "lofi", "tape", "cassette", "vinyl", "analog", "analogue")
 GRAVITY_WORDS = ("heavy", "doom", "crushing", "massive", "epic", "cinematic", "industrial")
 # "heavy swamp metal", "doom metal": the word is part of the lane's name, not song-wide gravity.
 GRAVITY_GENRE_NOUNS = "metal|rock|blues|swamp metal|sludge|stoner|psych|grunge|hardcore|punk|doom"

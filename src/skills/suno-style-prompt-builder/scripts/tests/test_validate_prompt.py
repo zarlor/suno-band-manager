@@ -541,6 +541,23 @@ class TestCrowdNoiseWords(unittest.TestCase):
         self.assertFalse([f for f in findings if f["category"] == "trigger"])
 
 
+class TestHissTextureWords(unittest.TestCase):
+    def test_texture_words_flagged_low(self):
+        findings = validate_prompt.validate_style_prompt("indie folk, lo-fi tape warmth, vinyl crackle, analog synth pad")
+        hiss = [f for f in findings if f["category"] == "texture"]
+        self.assertEqual(len(hiss), 1)
+        self.assertEqual(hiss[0]["severity"], "low")
+        self.assertEqual(set(hiss[0]["data"]["words"]), {"lo-fi", "tape", "vinyl", "analog"})
+
+    def test_no_texture_words_no_finding(self):
+        findings = validate_prompt.validate_style_prompt("indie folk, warm acoustic guitar, close-mic'd vocal")
+        self.assertFalse([f for f in findings if f["category"] == "texture"])
+
+    def test_substring_not_flagged(self):
+        findings = validate_prompt.validate_style_prompt("folk rock, tapestry of guitars, analogy in the lyrics")
+        self.assertFalse([f for f in findings if f["category"] == "texture"])
+
+
 class TestGenreWordBoundary(unittest.TestCase):
     def test_substring_does_not_count_as_genre(self):
         """'soulful' is not 'soul' and 'synthetic' is not 'synth'."""

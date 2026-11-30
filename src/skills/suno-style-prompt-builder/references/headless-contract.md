@@ -53,7 +53,7 @@ Headless skips the reference-decomposition confirmation; record the skip in `dec
 - **Validate as the Validate and Present step (Step 5) says, in every mode,** with one addition: each finding carries an `id`, and a medium finding you keep needs a `decisions[]` entry `{"finding": "<id>", "call": ..., "reason": ...}`; an entry with no call or no reason judges nothing.
 - **Leave headroom:** aim the primary at about 850–950 characters on a 1,000 limit, so a refine has room to add without cutting.
 - **Read the references one file per call** (they don't fit one shell output together). When you expect the package to pass, validate straight with `--emit`: a refusal prints the same report, so a separate plain run first is optional.
-- **The last step is `--emit`:** pipe the complete success package (everything below except `validation`) to `uv run {skill-root}/scripts/validate_prompt.py --stdin --emit <<'PKG'` … `PKG`.
+- **The last step is `--emit`:** pipe the complete success package (everything below except `validation`) to `uv run "{skill-root}/scripts/validate_prompt.py" --stdin --emit <<'PKG'` … `PKG`.
   - Exit 0 prints the finished return: your package with the validator's report as `validation` and the script's character counts (`style_prompt_chars`, `style_prompt_limit`, `wild_card.style_prompt_chars`), so never count characters or write `validation` yourself.
   - Exit 1 (`emit_refused`) names the findings still standing (a critical or high one, or a medium one with no `decisions[]` entry): fix or judge them and emit again.
   - If the script can't run at all, do the safety tables' hand checks and say so in `validation`.

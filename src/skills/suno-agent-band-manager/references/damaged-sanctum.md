@@ -6,7 +6,7 @@
 
 The keys named below are in the wake's state block; a warning line names an old store when there is one. `{skill-root}` is this skill's folder and `{project-root}` the project root. Which case it is shows in `legacy_store`:
 
-- **`legacy_store` is null: a v7 sanctum that lost identity files.** Tell the owner plainly which are missing and offer to restore only those. `uv run {skill-root}/scripts/upgrade_sanctum.py --project-root "{project-root}"` shows what it would create; `--apply safe` writes the missing files from the templates and leaves the surviving ones untouched. Then run the wake again and follow the mode it prints.
+- **`legacy_store` is null: a v7 sanctum that lost identity files.** Tell the owner plainly which are missing and offer to restore only those. `uv run "{skill-root}/scripts/upgrade_sanctum.py" --project-root "{project-root}"` shows what it would create; `--apply safe` writes the missing files from the templates and leaves the surviving ones untouched. Then run the wake again and follow the mode it prints.
 
   When nothing recognizable survives, the sanctum is truly lost; say so honestly. With the owner's say-so, move the directory aside and wake again, which takes the FIRST_BREATH route. The partnership can rebuild the memory from the voice file, the songbook and the owner.
 

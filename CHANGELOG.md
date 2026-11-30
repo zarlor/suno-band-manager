@@ -4,6 +4,32 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [Unreleased]
+
+Work toward 5.0.0, the major release that moves the module onto BMad v7.0.1.
+
+### Added
+
+- **Suno updates from 2026-11-13 to 11-29** in the reference docs:
+  - the Suno MCP leaving early access (open to all plans, Free included, plus ChatGPT and Gemini setup);
+  - Bridge, Visuals and the Platinum plan;
+  - one user's report of the MCP's field limits and silent truncation;
+  - late-song degradation counts, onset and workarounds, including planning a long, dense song's ending as its own generation;
+  - Exclude over "no X";
+  - genre and texture words that bring stock sounds (strings, hiss, crowds, a boogie shuffle);
+  - section cues, instrumental breaks and the outro written as a musical action;
+  - Variety, My Taste, Max Mode and the fidelity Cover recipe;
+  - default voices, a Persona or Voice carrying its source song's melody, and accent drift;
+  - Covers, splicing, stems, Replace Section and Remaster;
+  - the artist-name filter as a word match, and fixes for lyric and upload false flags;
+  - genre notes (metal, odd meters, solo instruments, classical, one Baroque Cover outcome).
+- **Prompt validator:** flags texture words that bring hiss on v6 (`lo-fi`, `tape`, `cassette`, `vinyl`, `analog`) at low severity.
+- **Lyrics validator:** flags repeat shorthand (`(repeat chorus)`, `[Chorus x2]`, `Repeat chorus`), which Suno skips or sings instead of expanding.
+
+### Changed
+
+- **Every `{skill-root}` and `{project-root}` path in a `uv run` command is now in double quotes**, as BMad v7.0.1's path rules ask, so a project path with spaces doesn't split. This touches each skill's `SKILL.md` and references, and Mac's sanctum templates, so Mac's next waking offers a template upgrade.
+
 ## [4.1.1] - 2026-11-28
 
 A patch with one fix: Mac's sanctum no longer stores your project's absolute path, so it works from any git worktree or machine. It still runs on the early BMad v7 build; the next major release waits for BMad v7 to go stable.

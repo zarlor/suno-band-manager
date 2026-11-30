@@ -10,7 +10,7 @@ The owner has tried a package on Suno and is back with a take. This is the one p
 
 **From this session** (create-song ran earlier): the package, model, settings, band profile and intent are already in context.
 
-**Starting fresh:** look the song up before asking for technical details. `memory/catalog/recently-published.md` lists the latest; for anything else run `uv run {skill-root}/scripts/songbook_catalog.py "{project-root}" --title "<words they used>"` (or `--band <slug> --since <date>` for "the one from last week"). Confirm: "Is this the one you're refining? {title / style prompt preview}". If nothing matches, ask what they generated and with which prompts.
+**Starting fresh:** look the song up before asking for technical details. `memory/catalog/recently-published.md` lists the latest; for anything else run `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}" --title "<words they used>"` (or `--band <slug> --since <date>` for "the one from last week"). Confirm: "Is this the one you're refining? {title / style prompt preview}". If nothing matches, ask what they generated and with which prompts.
 
 **Minimal context path:** If the user can't give details ("I just hit Create"), work with what they have: infer the model from the tier (its default model, unless the package ran on another; `references/SUNO-REFERENCE.md` → "Model Comparison" has the line-up), don't ask about sliders on Free, and accept a plain reaction — "I pasted X and got Y, but it sounds too Z" is enough. The Feedback Elicitor handles vague feedback.
 
@@ -63,7 +63,7 @@ Then: "Give this version a spin on Suno — listen in the browser, and come back
 
 If the feedback revealed a **systematic preference** rather than a one-song tweak, suggest a profile update ("You've mentioned wanting rawer vocals twice now — want me to update your band profile's vocal direction?") and make it through `suno-band-profile-manager`.
 
-**Published songs:** a refinement that edits a song already in the songbook is a published-attribute change. Its cross-file updates (playlist YAML, voice file, songbook Settings block) go in the same write batch — the sanctum `CREED.md` "Sync at the point of change" principle — and a rename runs `references/reconcile.md` in that batch. Afterwards, `uv run {skill-root}/scripts/validate_sanctum.py "{project-root}" --format json` is the backstop. A refinement of the current, not-yet-saved iteration has nothing to sync.
+**Published songs:** a refinement that edits a song already in the songbook is a published-attribute change. Its cross-file updates (playlist YAML, voice file, songbook Settings block) go in the same write batch — the sanctum `CREED.md` "Sync at the point of change" principle — and a rename runs `references/reconcile.md` in that batch. Afterwards, `uv run "{skill-root}/scripts/validate_sanctum.py" "{project-root}" --format json` is the backstop. A refinement of the current, not-yet-saved iteration has nothing to sync.
 
 **A keeper downloaded or published:** load `references/post-publish.md`.
 

@@ -1,6 +1,6 @@
 # Playlist Sequencing Methodology
 
-How to judge a playlist and recommend an order: the variables, the seam-by-seam transition discipline, the rules that bind any placement (spacing, cause and effect, locked arcs), the review gates and the thematic read. The whole-album shape is in `references/album-craft.md`, for full sequences. `{docs}` is the folder holding `{band_profiles_folder}` (default `{project-root}/docs`); the playlist is `{docs}/{band-slug}-playlist.yaml`. The script JSON these sections read is documented in `uv run {skill-root}/scripts/playlist_sequencing_data.py --help`; it is the input to these decisions and never makes them. One song's deeper audio read (sections, vocal placement, beat grid) belongs to the `suno-feedback-elicitor` skill: invoke it.
+How to judge a playlist and recommend an order: the variables, the seam-by-seam transition discipline, the rules that bind any placement (spacing, cause and effect, locked arcs), the review gates and the thematic read. The whole-album shape is in `references/album-craft.md`, for full sequences. `{docs}` is the folder holding `{band_profiles_folder}` (default `{project-root}/docs`); the playlist is `{docs}/{band-slug}-playlist.yaml`. The script JSON these sections read is documented in `uv run "{skill-root}/scripts/playlist_sequencing_data.py" --help`; it is the input to these decisions and never makes them. One song's deeper audio read (sections, vocal placement, beat grid) belongs to the `suno-feedback-elicitor` skill: invoke it.
 
 **Contents:** Scaling the Job · Variables · Transition Discipline · Similar Songs Need Distance · Cause and Effect at the Seam · Locked Arcs · Process for Reviewing a Playlist · Thematic Verification
 
@@ -57,13 +57,13 @@ When one song is the cause of another (an overload and the shutdown it causes, a
 
 A locked arc is a run of two or more tracks the writer positioned to read as a unit: a love → loss → grief → healing run, a three-act story, a musical movement that depends on adjacency. The block may move as a unit; the songs inside it keep their order and stay together. Surface the arcs before proposing any reorder. If a reorder needs to break one, stop and ask, because the arc's emotional logic is the writer's call, not yours (headless: decline the break and log it).
 
-Arcs come from the playlist YAML's optional `locked_arcs:`, from the user, or in headless runs from `--locked`. `uv run {skill-root}/scripts/validate_sequence.py {docs}/{band-slug}-playlist.yaml` reports each one as intact, split, or out of order; pass `--locked "A > B"` for arcs the user names that aren't in the YAML yet.
+Arcs come from the playlist YAML's optional `locked_arcs:`, from the user, or in headless runs from `--locked`. `uv run "{skill-root}/scripts/validate_sequence.py" {docs}/{band-slug}-playlist.yaml` reports each one as intact, split, or out of order; pass `--locked "A > B"` for arcs the user names that aren't in the YAML yet.
 
 ## Process for Reviewing a Playlist
 
 Three gates run in order. The checks between them are independent.
 
-1. **Surface locked arcs**: run `uv run {skill-root}/scripts/validate_sequence.py {docs}/{band-slug}-playlist.yaml` on the current order (with `--locked` for any arc the user named that isn't in the YAML) and state the arcs up front.
+1. **Surface locked arcs**: run `uv run "{skill-root}/scripts/validate_sequence.py" {docs}/{band-slug}-playlist.yaml` on the current order (with `--locked` for any arc the user named that isn't in the YAML) and state the arcs up front.
 2. **Settle felt BPM and read the theme, before drafting any option.**
    - Felt BPM: for each track with `felt_bpm_check`, ask the user when uncertain, and record the answer as `felt_bpm:`.
    - Thematic read: for every song involved (the one being placed and every neighbor in play), read its entry before any thematic claim, per "Thematic Verification" below. Scale the read to the job:

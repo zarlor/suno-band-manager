@@ -63,7 +63,7 @@ From Library or Create view, click the three-dot menu (...) on any song → sele
 
 ### Replace Section (Inpainting)
 
-The most important editing feature. Regenerates a selected portion while preserving the rest. Suno uses surrounding audio context to blend new content seamlessly.
+The most important editing feature. Regenerates a selected portion while preserving the rest. Suno uses surrounding audio context to blend new content seamlessly. On v6 it keeps the context but can rewrite the chords under the span (COMMUNITY, 14 for and 5 against, late 2026-11); when replacing lyrics, match the new line's syllable count to the old (3 users).
 
 **How to use:**
 1. Highlight a region on the waveform (see Tips below for the 15-20 second sweet spot)
@@ -251,7 +251,11 @@ MusicTech's 6/10 review of the Studio 1.x beta (2026-01-13) reported smeared tra
 
 ### Watch: Studio V1 is said to close in December (SECONDHAND, user-relayed, 2026-11)
 
-A user relays that Studio V1 closes in December. Suno's release notes through 2026-11-13 announce no deprecation, so don't state it as fact. If a Premier owner asks, say what is reported and have them check [Suno's release notes](https://suno.com/release-notes).
+A user relays that Studio V1 closes in December, and by late November another says "I heard they took out v1". Suno's release notes through 2026-11-29 announce no deprecation, though the [Studio 2.0 help article](https://help.suno.com/en/articles/13670529) still reads *"We expect to deprecate Studio 1.x in early September 2026"*, and v1 projects open in 2.0. So don't state a closing date as fact.
+
+### Watch: a chat agent that sets controls (COMMUNITY, 4 users, late 2026-11)
+
+Users describe a chat agent in Studio that steers the controls for them. Suno has published nothing beyond the 2026-10-29 Chat post. If a Premier owner asks, say what is reported. If a Premier owner asks, say what is reported and have them check [Suno's release notes](https://suno.com/release-notes).
 
 ### "Tighter timing, clip stretching and fade curves" — 2026-10-08 (Improvement / Bug Fix; Studio, Performance, Web)
 
@@ -289,7 +293,7 @@ A user relays that Studio V1 closes in December. Suno's release notes through 20
 
 AI-powered separation of a mixed track into individual component tracks. Suno exports individual generation layers directly rather than performing post-hoc source separation, yielding cleaner results than third-party tools like LALAL.AI or Demucs.
 
-**Users on v6 mostly disagree** (COMMUNITY, 2026-11): 21 call Suno's stem separation weak, 4 report the opposite. One user describes it as "regenerating new stems" (ANECDOTAL). Have the owner listen to a stem set against the mix before planning a DAW workflow around it.
+**Users on v6 mostly disagree** (COMMUNITY, 2026-11): 21 call Suno's stem separation weak, 4 report the opposite. One user describes it as "regenerating new stems" (ANECDOTAL). Late in the month that is the common read of Studio stems: regenerated, not separated — *"It changes notes, timing and structure"* (COMMUNITY, 20 users with problems against 16 using them). Have the owner listen to a stem set against the mix before planning a DAW workflow around it. On Premier, Studio's Export → Multitrack is the route users take for files beyond the download cap (11 users).
 
 ### Three Modes (current — replaces the old 2-stem / 12-stem framing)
 
@@ -376,7 +380,7 @@ Click three-dot menu on any clip → Create → **Remaster**.
 - **Stacking** (remastering remastered tracks): Helpful for instrumentals and ambient/cinematic music. Hurts lead vocal clarity, emotional phrasing, and lyrical intelligibility.
 - **Genre softening**: Aggressive styles (metal, punk) may lose their edge after remastering. Minor tonal drift after multiple passes.
 - **One pass is usually sufficient.** 'Always trust the version that resonates' — don't chase fidelity at the expense of emotional feel.
-- **On v6, Remaster is reported to make songs worse** (COMMUNITY, five or more users, 2026-10-12 to 10-14): added artifacts or noise, a washed-out sound, or lost crispness — "Every combination of remaster options made it sound worse." One user says it was never good in any version, and one says the mobile apps don't show the strength options. The suggested replacement is a **Cover with the same Voice**, but the settings offered conflict (Weirdness 20–30, Style Influence 0, Audio Influence 15–30 with an empty style box, versus Max Mode on, Weirdness 20, Style Influence 20–40, Audio Influence 80), and others say a Cover changes too much. Treat Remaster as the last thing to try on a v6 take, not the first.
+- **On v6, Remaster is reported to make songs worse** (COMMUNITY, five or more users, 2026-10-12 to 10-14): added artifacts or noise, a washed-out sound, or lost crispness — "Every combination of remaster options made it sound worse." One user says it was never good in any version, and one says the mobile apps don't show the strength options. The suggested replacement is a **Cover with the same Voice**, but the settings offered conflict (Weirdness 20–30, Style Influence 0, Audio Influence 15–30 with an empty style box, versus Max Mode on, Weirdness 20, Style Influence 20–40, Audio Influence 80), and others say a Cover changes too much. Treat Remaster as the last thing to try on a v6 take, not the first. Late in 2026-11 the count was 9 against 3, with a Cover again the suggested replacement (COMMUNITY).
 
 Sources: [Suno Remaster Guide — Jack Righteous](https://jackrighteous.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-ai-remaster-guide-v4)
 
@@ -425,7 +429,12 @@ Recreates an existing song in a new musical style while preserving melody and st
 
 **Compatible inputs:** Suno-generated songs, uploaded audio (demos, voice memos, loops), instrumentals, vocal tracks.
 
-**How close a Cover stays, on v6** (COMMUNITY, 2026-11): users disagree — 19 report that a Cover reinterprets the source, 12 that it follows it closely. Expect either, and check the take against the source. Starting from audio and Covering it steers better than text alone for 45 users, against 9 who report otherwise.
+**How close a Cover stays, on v6** (COMMUNITY, 2026-11): users disagree — 19 report that a Cover reinterprets the source, 12 that it follows it closely. Expect either, and check the take against the source. Starting from audio and Covering it steers better than text alone for 45 users, against 9 who report otherwise; late in the month it was the most-reported working method of all (46 users, about 35 first-hand), failing on two-part songs and when the lyrics are given separately.
+
+- **Splice, then Cover the composite** (COMMUNITY, 27 users, late 2026-11): join the best sections of several takes, upload the join and Cover it, which hides the seams.
+- **Fidelity Cover** (COMMUNITY, 12 users, 6 first-hand): Weirdness 0, Style Influence 100, Audio Influence 100, Variety off, style box emptied, no Persona. Near-identical, *"not perfect… but I can live with it"*.
+- **Covers stopping at about one minute or drifting into a drone** since about 11-24 (3 users): matching the Cover's length and model to the source's fixed it for one.
+- **A Persona or Voice made from a full song** carries that song's melody into new songs; generate without it, then Cover with it (8 users).
 
 Covers have been documented as **not eligible for commercial use**, even of your own songs. That was not re-checked against the September 2026 terms, so have the owner check Suno's current terms before a commercial release, and prefer a fresh generation.
 

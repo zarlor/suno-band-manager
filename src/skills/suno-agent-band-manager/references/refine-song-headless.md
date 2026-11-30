@@ -21,7 +21,7 @@ No handoff checkpoints, no "want me to rebuild…?" offers, no conversational lo
 **Process.** `references/headless.md` has already resolved a missing tier. Resolve `song_ref`:
 
 - It names a file that exists (a path ending `.md`) → read that songbook entry directly for the style prompt, lyrics and settings; it is also the `song_path`.
-- Otherwise it is a title → `uv run {skill-root}/scripts/songbook_catalog.py "{project-root}" --title "<song_ref>" --full-prompts --format json`, which matches any title containing the text. One match is the song: its row carries the style prompt and settings, and its `path` is the entry to read for the lyrics and to pass as `song_path`. Several matches → `status: blocked`, listing each match's `band`, `title` and `path` in `warnings`: nobody is there to choose between them. No match → use `original_style_prompt` / `original_lyrics` when the caller gave them, else `blocked`.
+- Otherwise it is a title → `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}" --title "<song_ref>" --full-prompts --format json`, which matches any title containing the text. One match is the song: its row carries the style prompt and settings, and its `path` is the entry to read for the lyrics and to pass as `song_path`. Several matches → `status: blocked`, listing each match's `band`, `title` and `path` in `warnings`: nobody is there to choose between them. No match → use `original_style_prompt` / `original_lyrics` when the caller gave them, else `blocked`.
 
 Invoke the suno-feedback-elicitor skill headless with the feedback and context; it returns `adjustment_recommendations`. Route them on:
 

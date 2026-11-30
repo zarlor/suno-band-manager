@@ -12,7 +12,7 @@ A module update ships new template and discipline text; it never reaches the san
 
 ## Steps
 
-1. **Plan.** `uv run {skill-root}/scripts/upgrade_sanctum.py --project-root "{project-root}" --format json`. Each change's `id` names its unit (`CREED.md#standing-orders` for a section, `raw/#create-folder` for a whole file or folder) and stays the same from plan to plan, so an id from this plan is still that unit after other changes were applied. An id the script no longer has comes back in `unknown_ids` with exit 1: plan again rather than guessing which change it was.
+1. **Plan.** `uv run "{skill-root}/scripts/upgrade_sanctum.py" --project-root "{project-root}" --format json`. Each change's `id` names its unit (`CREED.md#standing-orders` for a section, `raw/#create-folder` for a whole file or folder) and stays the same from plan to plan, so an id from this plan is still that unit after other changes were applied. An id the script no longer has comes back in `unknown_ids` with exit 1: plan again rather than guessing which change it was.
    - `notes` says an identity file carries a template heading twice, or is not valid UTF-8 → that file was not compared. Tell the owner, merge the duplicate sections with them, and plan again.
    - `status: "not-applicable"` with a `legacy_store` → an old store that was never converted sits beside an unfinished sanctum. Apply nothing and follow `references/damaged-sanctum.md`.
 

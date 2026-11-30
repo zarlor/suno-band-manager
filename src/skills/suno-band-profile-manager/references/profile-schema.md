@@ -91,7 +91,7 @@ generation_history: []             # per-generation snapshots, max 10 (appends t
 
 ## Tier gates
 
-The plan decides which fields a profile may carry. Feature facts (credits, downloads, stems, Studio) come from `uv run {skill-root}/scripts/tier_features.py <tier>`; this table is only their field consequences.
+The plan decides which fields a profile may carry. Feature facts (credits, downloads, stems, Studio) come from `uv run "{skill-root}/scripts/tier_features.py" <tier>`; this table is only their field consequences.
 
 | Tier | `model_preference` | Fields that apply |
 |---|---|---|

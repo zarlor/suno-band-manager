@@ -73,7 +73,7 @@ The Style Prompt Builder runs first and the Lyric Transformer second, because th
 
    The wild card is on by default. It returns its success JSON: the style prompt and character count, exclusions with rationales, model, vocal gender, the v6 options and sliders with reasoning, a title suggestion, the wild card, the validation report, `handoff_notes`, and `reference_names` (the names the request gave; not a field to paste).
 
-   Route each `handoff_notes` item to the song's WIP file before presenting: `uv run {skill-root}/scripts/capture_wip.py "{project-root}" --title "<working title>" --source "style builder" --label "Builder notes"`, the notes on stdin through a quoted heredoc. They are mid-build ideas the owner shouldn't lose.
+   Route each `handoff_notes` item to the song's WIP file before presenting: `uv run "{skill-root}/scripts/capture_wip.py" "{project-root}" --title "<working title>" --source "style builder" --label "Builder notes"`, the notes on stdin through a quoted heredoc. They are mid-build ideas the owner shouldn't lose.
 
 2. **`suno-lyric-transformer --headless`, when there is source text to place.** Pass:
    - `text`, `band_profile` (for the writer-voice constraints), `direction`, `language` when it isn't English, and `song_path` when the song already has a songbook entry;

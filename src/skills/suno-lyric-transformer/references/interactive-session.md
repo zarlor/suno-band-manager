@@ -16,7 +16,7 @@ Read at the start of an interactive run. Headless runs return JSON instead (`ref
 
 **Quick win.** If they already said what they want ("just tag the structure, keep my words"), map it to codes (ST + WF), confirm in one line, and go.
 
-**Otherwise lead with the recommendation** for this input, one line of rationale each, plain-English outcome first with the code in parentheses: "even out line lengths so Suno doesn't rush them (RA)". Show the full menu from `uv run {skill-root}/scripts/validate_options.py --list` only when they want to adjust.
+**Otherwise lead with the recommendation** for this input, one line of rationale each, plain-English outcome first with the code in parentheses: "even out line lengths so Suno doesn't rush them (RA)". Show the full menu from `uv run "{skill-root}/scripts/validate_options.py" --list` only when they want to adjust.
 
 **Before CE or CC,** show the current stanzas against the proposed sections and the character-budget impact.
 
@@ -39,7 +39,7 @@ Read at the start of an interactive run. Headless runs return JSON instead (`ref
 - Kept: {list}
 ````
 
-**Flat copy, only when needed.** If Suno's field needs a flattened version (say spacing pushes it over the budget), add it after the canonical block under its own heading. Use the `flat_copy` from `uv run {skill-root}/scripts/spacing_check.py --original <source> --transformed <draft> --flatten` and say plainly: "The spaced version above is your lyrics. This copy only drops the spacing so it fits." Never swap it in silently.
+**Flat copy, only when needed.** If Suno's field needs a flattened version (say spacing pushes it over the budget), add it after the canonical block under its own heading. Use the `flat_copy` from `uv run "{skill-root}/scripts/spacing_check.py" --original <source> --transformed <draft> --flatten` and say plainly: "The spaced version above is your lyrics. This copy only drops the spacing so it fits." Never swap it in silently.
 
 **Diff and undo.** Present the `lyrics_diff.py` output annotated with the code that caused each change. Tell the user they can reverse any one transformation by code or by effect ("undo the rhyme changes", "drop RA"). To do it cleanly, re-apply the remaining codes to the **original** text, not the current draft, so the unwanted transform's ripples come out too.
 

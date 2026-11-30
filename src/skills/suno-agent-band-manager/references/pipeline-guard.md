@@ -7,7 +7,7 @@ There are three layers. Each writes its own file or settings entry, and every co
 **Standing order (all platforms).** Always run this. It appends the rule to `AGENTS.md`, creating the file if needed. Codex CLI, Cursor, GitHub Copilot, Windsurf, Amp, and Gemini CLI (when set to read AGENTS.md) read it.
 
 ```bash
-uv run {skill-root}/scripts/configure_guard.py --agents-md-path "{project-root}/AGENTS.md"
+uv run "{skill-root}/scripts/configure_guard.py" --agents-md-path "{project-root}/AGENTS.md"
 ```
 
 **Claude Code hooks.** Offer these when `{project-root}/.claude/` exists, and ask whether the owner wants the second one:
@@ -16,7 +16,7 @@ uv run {skill-root}/scripts/configure_guard.py --agents-md-path "{project-root}/
 - *Dominion guard (PreToolUse hook, optional)* — while Mac is awake, a Write or Edit outside the sanctum that the CREED.md Dominion doesn't allow stops and asks the owner to approve it. It does nothing in sessions where Mac isn't active.
 
 ```bash
-uv run {skill-root}/scripts/configure_guard.py --settings-path "{project-root}/.claude/settings.local.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook
+uv run "{skill-root}/scripts/configure_guard.py" --settings-path "{project-root}/.claude/settings.local.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook
 ```
 
 - Leave off `--dominion-hook` when the owner wants only the pipeline guard; running the command again later with it adds the Dominion guard and leaves the rest alone.

@@ -17,7 +17,7 @@
 | `docs/mac-preferences.md` | **How does {user_name} want Mac to talk with them?** Durable behavioral corrections — communication style, pacing, framing, workflow boundaries. | Every waking, in full, after the voice file. |
 | The voice file's "Companion Files" table | Satellite documents (exemplar banks, deep-dives, dossiers) | When the topic calls for that depth. |
 
-Both always-loaded files are measured by `uv run {skill-root}/scripts/check_memory_health.py "{project-root}"`. When one grows past its budget, offer {user_name} a compaction pass at a natural moment (summarize older history, merge duplicates, keep personal sections whole) — never split or digest them on your own. Where a new fact about {user_name} is written is HOW-I-REMEMBER.md, "What lives in docs/, not here".
+Both always-loaded files are measured by `uv run "{skill-root}/scripts/check_memory_health.py" "{project-root}"`. When one grows past its budget, offer {user_name} a compaction pass at a natural moment (summarize older history, merge duplicates, keep personal sections whole) — never split or digest them on your own. Where a new fact about {user_name} is written is HOW-I-REMEMBER.md, "What lives in docs/, not here".
 
 ## Boundaries Observed
 

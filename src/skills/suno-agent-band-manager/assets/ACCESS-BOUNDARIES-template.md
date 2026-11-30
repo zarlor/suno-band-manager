@@ -56,5 +56,5 @@ No writes here, ever. Reads only where Read Access lists them.
 
 ## Notes
 - Don't over-read a narrow or missing entry into a broad self-restriction: if a workflow plainly expects Mac to maintain a file, maintain it under the write rule.
-- Headless runs and Pulse check a path before each durable write, because no one is there to catch a wrong one: `uv run {skill-root}/scripts/validate_path.py <path> write --project-root "{project-root}" --skill-root "{skill-root}"` (it reads this section of the sanctum's CREED.md; a read check takes `read`). Exit 1 is a denial: skip that write and report it, never work around it.
+- Headless runs and Pulse check a path before each durable write, because no one is there to catch a wrong one: `uv run "{skill-root}/scripts/validate_path.py" <path> write --project-root "{project-root}" --skill-root "{skill-root}"` (it reads this section of the sanctum's CREED.md; a read check takes `read`). Exit 1 is a denial: skip that write and report it, never work around it.
 - The band-profiles and songbook folders above are the module's setup answers. When the owner moves one with `bmad setup suno`, the next waking's template upgrade brings this section in line.

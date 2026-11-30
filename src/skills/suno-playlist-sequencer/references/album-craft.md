@@ -22,7 +22,7 @@ The script's `runs[]` lists same-key runs longer than two and tempo-bucket runs 
 
 ## Catalog pass
 
-When energy shape informs the arc, run `uv run {skill-root}/scripts/batch_full_analysis.py --audio-dir <audio_dir> --project-root {project-root}` for energy shifts, section boundaries and dynamic character. `<audio_dir>` is the `audio_dir` the sequencing run reported, the folder the playlist's files resolved to; that is `{docs}/audio/{band-slug}` only when the folder exists and neither `--audio-dir` nor the YAML's `audio_dir:` overrides it.
+When energy shape informs the arc, run `uv run "{skill-root}/scripts/batch_full_analysis.py" --audio-dir <audio_dir> --project-root "{project-root}"` for energy shifts, section boundaries and dynamic character. `<audio_dir>` is the `audio_dir` the sequencing run reported, the folder the playlist's files resolved to; that is `{docs}/audio/{band-slug}` only when the folder exists and neither `--audio-dir` nor the YAML's `audio_dir:` overrides it.
 
 - A `partial` status lists `failed[]`; name them.
 - Exit 1 or 2 leaves no catalog data: say so (headless: log it), and shape the arc from the sequencing data's energy levels and intro and outro percentages alone.

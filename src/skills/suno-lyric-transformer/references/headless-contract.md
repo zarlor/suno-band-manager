@@ -17,7 +17,7 @@ Read this when the skill runs with `--headless` / `-H`. The Band Manager agent c
 | Field | Notes |
 |---|---|
 | `text` | The source. Required except for refine |
-| `options` | Codes, e.g. `["ST", "RA", "CD"]`. When given they win over `creativity_mode`. Check them with `uv run {skill-root}/scripts/validate_options.py "<codes>"` before starting |
+| `options` | Codes, e.g. `["ST", "RA", "CD"]`. When given they win over `creativity_mode`. Check them with `uv run "{skill-root}/scripts/validate_options.py" "<codes>"` before starting |
 | `creativity_mode` | `conservative` / `balanced` (default) / `experimental`; sets the default codes when `options` is absent (below). Any other value runs as `balanced`, recorded in `decision_log` |
 | `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml` |
 | `direction` | Genre, mood, energy |
@@ -27,7 +27,7 @@ Read this when the skill runs with `--headless` / `-H`. The Band Manager agent c
 
 ## The Writer's Spacing
 
-No user is there to catch a slip, so `transformed_lyrics` carries the writer's indentation, internal spacing, line breaks and blank lines verbatim; only tags, blank lines at section breaks and the edits reported in `changes` are added. Before returning, `spacing_check.py` must show no high findings, and every line edit it lists must appear in `changes`. If Suno's lyrics field needs a flat copy (for example, spacing pushes the text over the budget), return it in `flat_copy_lyrics`, taken from the `flat_copy` of `uv run {skill-root}/scripts/spacing_check.py --original <source> --transformed <lyrics> --flatten`, and add a caveat. `transformed_lyrics` stays the spaced, canonical version.
+No user is there to catch a slip, so `transformed_lyrics` carries the writer's indentation, internal spacing, line breaks and blank lines verbatim; only tags, blank lines at section breaks and the edits reported in `changes` are added. Before returning, `spacing_check.py` must show no high findings, and every line edit it lists must appear in `changes`. If Suno's lyrics field needs a flat copy (for example, spacing pushes the text over the budget), return it in `flat_copy_lyrics`, taken from the `flat_copy` of `uv run "{skill-root}/scripts/spacing_check.py" --original <source> --transformed <lyrics> --flatten`, and add a caveat. `transformed_lyrics` stays the spaced, canonical version.
 
 ## Defaults That Replace Questions
 

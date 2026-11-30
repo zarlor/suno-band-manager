@@ -35,7 +35,7 @@ Record the WIP's path as `source_wip:` in the songbook entry's frontmatter in th
 
 ## Listing WIPs in `memory/work/parked.md`
 
-Before building or updating the sanctum's `memory/work/parked.md`, run `uv run {skill-root}/scripts/scan_wip_status.py "{project-root}" --format json` and work from its output instead of opening each file: a WIP reported `active` with no warning is pending work, and one reported `completed` is not. That file is where the next session looks for what to work on, so a finished WIP listed there gets picked up as a candidate.
+Before building or updating the sanctum's `memory/work/parked.md`, run `uv run "{skill-root}/scripts/scan_wip_status.py" "{project-root}" --format json` and work from its output instead of opening each file: a WIP reported `active` with no warning is pending work, and one reported `completed` is not. That file is where the next session looks for what to work on, so a finished WIP listed there gets picked up as a candidate.
 
 A completed WIP kept in the list for reference goes under its own `### Resolved WIP fragments (historical record only — not active work)` subsection, with the songbook entry it became (`songbook_ref` in the scan). The validator reads a `###` heading containing "resolved" or "historical" as the boundary between active and finished work.
 

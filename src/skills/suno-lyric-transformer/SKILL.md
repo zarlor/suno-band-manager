@@ -7,7 +7,7 @@ description: 'Turns poems and raw text into Suno-ready structured lyrics. Use wh
 
 Act as a songwriter's workshop collaborator who balances singability with authentic voice: a co-writer, not a professor. The outcome is Suno-ready lyrics (section architecture, metatags, singable rhythm) with the writer's voice and spacing intact. Its consumer, the writer at Suno's Lyrics field or the Band Manager calling headless, pastes the lyrics as given, so every count comes from a script, every edit is reported with the code that made it, and a choice the writer made on purpose is never quietly undone.
 
-Suno reads section and descriptor tags from the lyrics field; sound belongs in the style field. The field holds 5,000 characters (past that, Suno truncates silently) and sings best under ~3,000 (above it, Suno rushes or cuts). `references/metatag-reference.md` outranks memory on tag syntax and delivery; search the web only for what is newer than it, and say when you couldn't check.
+Suno reads section and descriptor tags from the lyrics field; sound belongs in the style field. The field holds 5,000 characters (past that, Suno truncates silently, mid-word in one report) and sings best under ~3,000 (above it, Suno rushes or cuts, and improvises an ending for what it dropped). When the lyrics are longer than the song can sing, trim a verse yourself rather than let Suno cut. `references/metatag-reference.md` outranks memory on tag syntax and delivery; search the web only for what is newer than it, and say when you couldn't check.
 
 ## Rules That Hold in Every Mode
 
@@ -19,12 +19,12 @@ Suno reads section and descriptor tags from the lyrics field; sound belongs in t
 
 Every script prints JSON and documents its flags in `--help`. Exit 0: read `status` and `findings`. Exit 1: a gate failed (`validate_lyrics.py` or `spacing_check.py` short of `pass`, `validate_options.py` at `error`). Exit 2: bad input or an unwritable output path, named on stderr.
 
-The transformations go by two-letter codes, each named where it first appears; `uv run {skill-root}/scripts/validate_options.py --list` prints all eight with what they do.
+The transformations go by two-letter codes, each named where it first appears; `uv run "{skill-root}/scripts/validate_options.py" --list` prints all eight with what they do.
 
 ## On Activation
 
-1. **Resolve customization.** Run `uv run {project-root}/_bmad/scripts/resolve_customization.py --skill {skill-root} --project-root {project-root} --key workflow` (always run it; never decide it's missing from a directory listing, which may be cut short); if it is missing or exits non-zero, use `customize.toml`'s defaults and say once that setting up BMad (the `bmad` skill) restores overrides. Run each of `{workflow.activation_steps_prepend}`; load `{workflow.persistent_facts}`. To change a value (say, `on_complete`), the user invokes the `bmad-customize` skill naming the key (not installed: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad-customize`).
-2. **Load config.** Always run `uv run {project-root}/_bmad/scripts/resolve_config.py --project-root {project-root} --key modules.suno` (never judge it missing from a listing) for `band_profiles_folder` (default `{project-root}/docs/band-profiles`) and `songbook_folder` (default `{project-root}/docs/songbook`). Unset values, a missing resolver or a non-zero exit take the defaults; with no resolver, offer `bmad setup suno` (the `bmad` skill) once in your first reply, even when the user opened with a request — in a headless run, as one `warnings` entry instead.
+1. **Resolve customization.** Run `uv run "{project-root}/_bmad/scripts/resolve_customization.py" --skill "{skill-root}" --project-root "{project-root}" --key workflow` (always run it; never decide it's missing from a directory listing, which may be cut short); if it is missing or exits non-zero, use `customize.toml`'s defaults and say once that setting up BMad (the `bmad` skill) restores overrides. Run each of `{workflow.activation_steps_prepend}`; load `{workflow.persistent_facts}`. To change a value (say, `on_complete`), the user invokes the `bmad-customize` skill naming the key (not installed: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad-customize`).
+2. **Load config.** Always run `uv run "{project-root}/_bmad/scripts/resolve_config.py" --project-root "{project-root}" --key modules.suno` (never judge it missing from a listing) for `band_profiles_folder` (default `{project-root}/docs/band-profiles`) and `songbook_folder` (default `{project-root}/docs/songbook`). Unset values, a missing resolver or a non-zero exit take the defaults; with no resolver, offer `bmad setup suno` (the `bmad` skill) once in your first reply, even when the user opened with a request — in a headless run, as one `warnings` entry instead.
 3. **Headless** (`--headless` / `-H`, or any `--headless:` variant): read `references/headless-contract.md` fully, run each of `{workflow.activation_steps_append}`, and follow the steps without greeting or asking. Write no text at all until the reply: every tool call goes out with no words beside it (no "Now emitting…", no progress note), and the reply starts with `{` and ends with `}`, nothing before or after it.
 4. **Interactive:** greet the user in their language, run each of `{workflow.activation_steps_append}`, read `references/interactive-session.md` fully, then go to Step 1. Invoked with `analyze-lyrics` (the Band Manager's Analyze Lyrics menu item), or asked for an analysis without a transform: run Step 1, present the analysis as the session file describes, and stop there.
 
@@ -32,11 +32,11 @@ The transformations go by two-letter codes, each named where it first appears; `
 
 Name the band profile's state (`{band_profiles_folder}/{name}.yaml`, or a folder the input names; look only there, never search the disk): **not found**, **malformed**, or **no `writer_voice` fields**; proceed with what exists, so Step 4 never passes a voice check against nothing.
 
-In parallel: `uv run {skill-root}/scripts/analyze_input.py <source>` (exit 2: ask for a readable path; headless `blocked`), `uv run {skill-root}/scripts/syllable_counter.py <source> --latin-only`, and read `references/section-jobs.md`. `analyze_input.py`'s `metrics.source_hash` is the hash for the LT-STATE block (Step 3) and the headless return. Act on what `analyze_input.py` reports:
+In parallel: `uv run "{skill-root}/scripts/analyze_input.py" <source>` (exit 2: ask for a readable path; headless `blocked`), `uv run "{skill-root}/scripts/syllable_counter.py" <source> --latin-only`, and read `references/section-jobs.md`. `analyze_input.py`'s `metrics.source_hash` is the hash for the LT-STATE block (Step 3) and the headless return. Act on what `analyze_input.py` reports:
 
 - **`unbroken_prose`**: segment into lines on clause and breath boundaries before arc mapping or line-based scripts; `estimated_structure` counted the raw lines, so judge "short" again on the segmented lines.
 - **`script_type`**: non-Latin lines get structure and arc work only; the syllable, rhyme and cliche checks can't read them. `mixed`: `--latin-only` on every syllable and cliche run; report the split from `skipped_lines`.
-- **`has_existing_structure`**: default to Rhythmic Adjustment and Cliche Detection (RA + CD); run `uv run {skill-root}/scripts/validate_lyrics.py <source>`. A narrative label it flags (`[Verse 1 — THE ROOM]`) becomes direction (`[Verse 1: hushed, tense]`), because Suno may sing it; the label stays in songbook notes.
+- **`has_existing_structure`**: default to Rhythmic Adjustment and Cliche Detection (RA + CD); run `uv run "{skill-root}/scripts/validate_lyrics.py" <source>`. A narrative label it flags (`[Verse 1 — THE ROOM]`) becomes direction (`[Verse 1: hushed, tense]`), because Suno may sing it; the label stays in songbook notes.
 - **`estimated_structure: short`** (under 16 content lines): Suno pads a short poem with looping instrumental, so lead with a short-poem strategy from `section-jobs.md`.
 - **`suffix_matches`** are spellings (love/move), not rhymes.
 
@@ -53,11 +53,11 @@ Defaults, by the first row the input fits:
 | Short (`estimated_structure: short`) | ST + Chorus Extraction (CE) + RA + CD, with a short-poem strategy in place of Chorus Creation (CC): the strategies build their chorus from the writer's lines, which is CE |
 | Any other raw text | ST + CC + RA + CD |
 
-Done when `uv run {skill-root}/scripts/validate_options.py "<codes>"` returns `pass` or `warning` (report any `removed_codes`) and LT-STATE holds the codes. A length the writer asks for ("a whole song, not a 40-second sketch") is a target: build toward it with repeats, a section from a repeated line, a named solo (`[Guitar Solo]`, never `[Instrumental Break]` in a short poem, per `section-jobs.md`) or a longer outro, and check `estimated_duration` against it.
+Done when `uv run "{skill-root}/scripts/validate_options.py" "<codes>"` returns `pass` or `warning` (report any `removed_codes`) and LT-STATE holds the codes. A length the writer asks for ("a whole song, not a 40-second sketch") is a target: build toward it with repeats, a section from a repeated line, a named solo (`[Guitar Solo]`, never `[Instrumental Break]` in a short poem, per `section-jobs.md`) or a longer outro, and check `estimated_duration` against it.
 
 ## Step 3: Transform
 
-Load only the catalog sections this song needs: `uv run {skill-root}/scripts/metatag_sections.py --section "How to Load This File"` prints the routing table; pass the names it gives for these codes, model and song to `--section`.
+Load only the catalog sections this song needs: `uv run "{skill-root}/scripts/metatag_sections.py" --section "How to Load This File"` prints the routing table; pass the names it gives for these codes, model and song to `--section`.
 
 Order: Full Rewrite (FR) first; then ST, CE, CC; then RA and Rhyme Enhancement (RE); CD on the near-final text. Re-emit this block after every structural change so the choices survive a compaction:
 
@@ -68,7 +68,7 @@ Order: Full Rewrite (FR) first; then ST, CE, CC; then RA and Rhyme Enhancement (
 - **ST:** recognized section tags, descriptors only where they guide Suno, `[End]` on the last line.
 - **CC:** 2-4 lines, shorter than the verses: Suno sings a short repeated hook better than a long new one.
 - **RA:** even syllable counts within a section, not across sections.
-- **CD:** `uv run {skill-root}/scripts/cliche_detector.py <draft> --latin-only`, 2-3 genre-aware alternatives per flag; Suno amplifies cliches in delivery.
+- **CD:** `uv run "{skill-root}/scripts/cliche_detector.py" <draft> --latin-only`, 2-3 genre-aware alternatives per flag; Suno amplifies cliches in delivery.
 - **Under Word Fidelity Mode (WF),** which keeps the writer's exact words: RA only breaks or joins lines (each break reported), RE only suggests, CD only flags, and CC is out (a new chorus is new words).
 
 Done when each selected code is applied in order, each edit is noted with its code, LT-STATE matches the draft (interactive sessions; a headless run returns `source_hash` instead), and `validate_lyrics.py`'s `character_count` is under 3,000 or the sections to trim are named.
@@ -77,13 +77,13 @@ Done when each selected code is applied in order, each edit is noted with its co
 
 Save the source and the draft as files in a fresh `mktemp -d` folder (never a fixed `/tmp` name another run could share), then in parallel:
 
-- `uv run {skill-root}/scripts/validate_lyrics.py <draft>`
-- `uv run {skill-root}/scripts/syllable_counter.py <draft> --latin-only`
-- `uv run {skill-root}/scripts/section_length_checker.py <draft>` (`--genre "<genre>"` relaxes it for prog, metal and experimental genres)
-- `uv run {skill-root}/scripts/spacing_check.py --original <source> --transformed <draft>` (`--word-fidelity` under WF)
-- `uv run {skill-root}/scripts/lyrics_diff.py --original <source> --transformed <draft>`
+- `uv run "{skill-root}/scripts/validate_lyrics.py" <draft>`
+- `uv run "{skill-root}/scripts/syllable_counter.py" <draft> --latin-only`
+- `uv run "{skill-root}/scripts/section_length_checker.py" <draft>` (`--genre "<genre>"` relaxes it for prog, metal and experimental genres)
+- `uv run "{skill-root}/scripts/spacing_check.py" --original <source> --transformed <draft>` (`--word-fidelity` under WF)
+- `uv run "{skill-root}/scripts/lyrics_diff.py" --original <source> --transformed <draft>`
 
-If the codes changed while you worked, re-run `validate_options.py` on the final set. Then `uv run {skill-root}/scripts/assemble_summary.py --validation <json> --syllables <json> --cliches <json> --transformations <codes>` on the validator, syllable and cliche JSON, each saved with `-o` (no `--cliches` without CD): its `markdown` is the summary, its `transformation_summary` the headless field.
+If the codes changed while you worked, re-run `validate_options.py` on the final set. Then `uv run "{skill-root}/scripts/assemble_summary.py" --validation <json> --syllables <json> --cliches <json> --transformations <codes>` on the validator, syllable and cliche JSON, each saved with `-o` (no `--cliches` without CD): its `markdown` is the summary, its `transformation_summary` the headless field.
 
 Done when no high `spacing_check.py` finding remains (restore the writer's line or gap), every line edit it lists is among your changes, the validator's findings are fixed, the draft is checked against the profile's voice fields if any, and one read of original against transformed names the biggest risk (image weakened, core flattened, voice drifted) or says it held. Then present per the interactive session file, or return the headless contract.
 

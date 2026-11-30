@@ -22,7 +22,7 @@ When the input carries `feedback_type` / `dimensions` (parse-feedback returns th
 | `--iteration-log` | Optional | File path to the song's iteration log; a path that doesn't exist yet is a first round |
 | `--no-write` | Optional | Write nothing durable: no log round, no profile write, no audio archive or companion |
 
-Pass the flags straight to `uv run {skill-root}/scripts/parse_feedback.py` (it accepts and ignores `--headless` itself) — it does the flag-to-JSON translation and reads the lyrics file, so there is no mapping to do by hand. Feed its `parsed.context` fields at the top level of the JSON (or as `context`) plus your `dimensions` (and `tier` from `{suno_tier}`) to `uv run {skill-root}/scripts/map_adjustments.py --stdin`. A `warning` or `fail` status lists the `unmapped` dimensions: map each by judgment from the map reference you read and log it in `decision_log` with medium or low confidence.
+Pass the flags straight to `uv run "{skill-root}/scripts/parse_feedback.py"` (it accepts and ignores `--headless` itself) — it does the flag-to-JSON translation and reads the lyrics file, so there is no mapping to do by hand. Feed its `parsed.context` fields at the top level of the JSON (or as `context`) plus your `dimensions` (and `tier` from `{suno_tier}`) to `uv run "{skill-root}/scripts/map_adjustments.py" --stdin`. A `warning` or `fail` status lists the `unmapped` dimensions: map each by judgment from the map reference you read and log it in `decision_log` with medium or low confidence.
 
 - **`--iteration-log` names a log that isn't there yet** (`parsed.context.iteration_log_exists` is false): this is round 1, and the round is written to that path.
 - **`{suno_tier}` is unset:** send no `tier`. `map_adjustments.py` then returns the slider moves under `sliders.recommended` with `tier: "unknown"` instead of calling the user Free; give sliders and editor paths as conditional on the tier ("on Pro or Premier: …") and log the unknown tier in `decision_log`.
@@ -82,8 +82,8 @@ Pass the flags straight to `uv run {skill-root}/scripts/parse_feedback.py` (it a
 
 `--headless:audio` takes `--audio` (required: a render file, or a folder for a catalog run), `--lyrics` (optional: the lyrics the render came from, for the section map) and `--no-write`.
 
-1. Run `uv run {skill-root}/scripts/analyze_audio.py <audio>` (JSON is its default output). A single file archives to the per-song archive and leaves the catalog companion alone; a folder refreshes both (one band's folder, its own dated archive and companion).
-2. When `pytorch_audio_tools` is `on` and `--lyrics` is given with a single file, also run `uv run {skill-root}/scripts/section_map.py <audio> --lyrics <lyrics>`.
+1. Run `uv run "{skill-root}/scripts/analyze_audio.py" <audio>` (JSON is its default output). A single file archives to the per-song archive and leaves the catalog companion alone; a folder refreshes both (one band's folder, its own dated archive and companion).
+2. When `pytorch_audio_tools` is `on` and `--lyrics` is given with a single file, also run `uv run "{skill-root}/scripts/section_map.py" <audio> --lyrics <lyrics>`.
 3. With `--no-write`, pass `--no-archive` to each script, and `--no-companion` too to `analyze_audio.py` alone: no other script has that flag, and an unknown flag fails the run.
 
 Exit codes are the measurement's verdict: 0 is a reading (`pass`, or `partial` when some files failed); 1 means no reading (a wrong path, a file that couldn't be measured, or a malformed command), with the reason in the script's JSON (`error`, or per-file `findings` when every file failed) and on stderr; 2 means the dependencies couldn't be provisioned. Never report numbers from a run that exited non-zero.

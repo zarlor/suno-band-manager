@@ -1,6 +1,6 @@
 # Audio Analysis Scripts
 
-Objective measurements to set beside the user's ear. The ear still decides: every number here is evidence, not a verdict. Run each script as `uv run {skill-root}/scripts/<name>.py`; `--help` lists its flags, output fields and archive paths. Exit 1 is a failed measurement (a wrong path, an unreadable or too-short file, a malformed command): the reason is in the script's JSON (`error`, or per-file `findings` when every file failed) and on stderr. Exit 2 is a script that can't provision its dependencies, with install instructions in its JSON; the feedback workflow runs fully without any of them.
+Objective measurements to set beside the user's ear. The ear still decides: every number here is evidence, not a verdict. Run each script as `uv run "{skill-root}/scripts/<name>.py"`; `--help` lists its flags, output fields and archive paths. Exit 1 is a failed measurement (a wrong path, an unreadable or too-short file, a malformed command): the reason is in the script's JSON (`error`, or per-file `findings` when every file failed) and on stderr. Exit 2 is a script that can't provision its dependencies, with install instructions in its JSON; the feedback workflow runs fully without any of them.
 
 ## Analyze Audio route (measure only)
 

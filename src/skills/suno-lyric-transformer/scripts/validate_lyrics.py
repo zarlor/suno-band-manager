@@ -60,6 +60,14 @@ STYLE_CONTAMINATION_PATTERNS = [
 ]
 
 
+SECTION_WORDS = r"(?:the\s+)?(?:pre-?chorus|chorus|verse(?:\s+\d+)?|hook|refrain|bridge|outro|intro)"
+REPEAT_SHORTHAND = re.compile(
+    r"[\(\[]\s*repeat(?:\s+" + SECTION_WORDS + r")?(?:\s*[x×]?\s*\d+\s*[x×]?|\s+twice)?\s*[\)\]]"
+    r"|[\(\[]\s*" + SECTION_WORDS + r"\s*[x×]\s*\d+\s*[\)\]]"
+    r"|^\s*repeat\s+" + SECTION_WORDS + r"\b",
+    re.IGNORECASE)
+
+
 def _instrumental_section(tag_text: str) -> bool:
     """True when a section is instrumental by nature or says so in its cue."""
     return "instrumental" in tag_text.lower() or not is_sung_section(tag_text)
@@ -369,6 +377,18 @@ def validate_lyrics(text: str) -> list[dict]:
                 "location": {"line": last},
                 "issue": f"Whitespace or blank lines after [End] at line {last}.",
                 "fix": "End the lyrics block on [End] with nothing below it, not even a blank line."
+            })
+
+    # "(repeat chorus)", "[Chorus x2]", "repeat 2x": Suno sings what is on the page, so a
+    # shorthand repeat is skipped or sung as words (metatag-reference.md, "Suno v6").
+    for i, line in enumerate(lines, 1):
+        if REPEAT_SHORTHAND.search(line):
+            findings.append({
+                "severity": "medium",
+                "category": "structure",
+                "location": {"line": i},
+                "issue": f"Repeat shorthand at line {i}: '{line.strip()}'. Suno doesn't expand it; it skips the section or sings the words.",
+                "fix": "Write the repeated section out in full, with its own tag."
             })
 
     # Check for empty sections. Instrumental-by-nature sections ([Intro - guitar, instrumental],

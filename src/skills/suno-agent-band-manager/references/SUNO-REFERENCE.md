@@ -12,6 +12,7 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | What a plan includes, credits per Create, download allowances and what counts as one download, prices, slider and Controls availability by tier | Plan Comparison |
 | A claim is time-sensitive, or the owner asks what changed lately | The newest Platform Changes section, then older ones as the question reaches back |
 | A spoken piece (Speech), a Persona with a Voice, Custom Models on v6, the Exclude Styles cap | Platform Changes — 2026-10-03 |
+| Bridge, Visuals, the Platinum plan, the Suno MCP leaving early access, the v6.5 / "junco" model names | Platform Changes — 2026-11-29 |
 | MIDI upload in Create or the Suno MCP as launched, Studio Chat, Speech plans, how many people a Workspace or Custom Model can be shared with | Platform Changes — 2026-11-13 |
 | Publishing an album, sharing a Workspace or a Custom Model, Exclude or Remaster misbehaving on v6 | Platform Changes — 2026-10-15 · Platform Changes — 2026-10-28 |
 | The v6 Create screen layout, where section editing lives, what v6 added | Platform Changes — 2026-09-09 (v6) |
@@ -20,10 +21,10 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | A take has a problem that is Suno's, not the package's | Troubleshooting Suno Issues |
 | A Cover, Extend, Remix or Inspo is being considered | Covers, Remixes, and Inspo |
 | The user has written music (a MIDI file, a part, a guide track) for Suno to follow, or an upload was flagged | MIDI and Audio Guides |
-| The user has Suno connected to an assistant, or asks what the Suno MCP does, costs or cannot do | Suno MCP (beta) |
+| The user has Suno connected to an assistant, or asks what the Suno MCP does, costs or cannot do | Suno MCP |
 | Where a claim came from | Community Research Sources & Further Reading |
 
-> **Platform state as of 2026-11-13** (the date of the newest "Platform Changes" section; no model change announced since v6 launched; Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP beta 2026-10-28, MIDI upload in Create 2026-11-04 — see "Platform Changes — 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio 2.0** Premier-only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
+> **Platform state as of 2026-11-29** (the date of the newest "Platform Changes" section; no model change announced since v6 launched; Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP 2026-10-28 (open to all plans by 11-18), MIDI upload in Create 2026-11-04, Bridge 2026-11-13, Visuals 2026-11-17, the Platinum plan — see "Platform Changes — 2026-11-29", "— 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio 2.0** Premier-only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
 
 ---
 
@@ -103,7 +104,7 @@ A Style Persona and Lyricist are identity layers too, and stacking layers create
 | **Shareable Workspaces** (from 2026-10-15) | No | Yes (up to 10 collaborators) | Same as Pro |
 | **MIDI upload in Create** (from 2026-11-04) | No | Yes (Simple mode, v6-wild, desktop web) | Same as Pro |
 | **Speech (beta)** | Yes | Yes | Yes |
-| **Suno MCP (beta)** | Yes (early-access sign-up; songs use credits) | Same | Same |
+| **Suno MCP** (open to all plans from 2026-11-18) | Yes (songs use credits; *"Some features may require a paid subscription plan"*) | Same | Same |
 | **My Taste** | Yes (passive) | Yes (passive) | Yes (passive) |
 | **Stem separation** | No | Auto Split (up to 12), Split from Mix — credit costs are in the Studio & Editor reference, "Stems" | + Advanced Split (~100 instruments, Premier only) |
 | **Audio upload** | 8 min | 30 min | 30 min |
@@ -114,9 +115,11 @@ A Style Persona and Lyricist are identity layers too, and stacking layers create
 
 **Pricing display:** the pricing page shows $8 / $24 with a "Monthly / Annual save 20%" toggle, while press consistently reports $10 / $30 month-to-month. The likely reading is annual-vs-monthly, but two fetches on 2026-08-13 did not confirm it — quote the displayed figure and the toggle, don't assert a single monthly price. On 2026-11-13 the page newly shows $10 and $30 beside the yearly-billed $8 and $24 (OFFICIAL, [pricing](https://suno.com/pricing)).
 
+**Platinum, a fourth plan** (OFFICIAL, [pricing](https://suno.com/pricing), read 2026-11-29): $120 a month, or $100 a month billed $1,200 a year; 15,000 song credits, 120 downloads and 20,000 visual credits a month. It is the only plan that lists visual credits. The pricing page does not list its other features against the table above, so don't assume a Premier feature is or isn't in it beyond what the page states. Pro and Premier are unchanged (Pro $10, or $8 billed yearly; Premier $30, or $24 billed yearly). The Terms (last revised 2026-08-10) still name only Pro and Premier. Users quote "$1,200 a year" and "$120 a month" for the same plan: they are its two billing displays.
+
 **Credit model:** Every press of the Create button costs **10 credits** and produces **2 songs** (a pair to choose from — Suno always generates two takes for variety). This means: 50 credits/day = 5 Creates = 10 songs to evaluate. 2,500 credits/mo = 250 Creates = 500 songs. When budgeting credits for a session, count in **Creates (10 credits each)**, not individual songs. Replace Section and Extend also cost credits (amount varies by section length). On v6, Max Mode doubles the cost of a Create, and image or video inputs can cost more. **When daily credits run low:** Suno provides 50 bonus credits per day on all tiers, refreshing daily.
 
-**What counts as one download** (OFFICIAL, [What counts as one download?](https://help.suno.com/en/articles/13926145), edited 2026-09-09): *"One song counts as one download, regardless of how many files or formats you download for that song."* *"Once a song has counted toward your download allowance, you can download it again without using another download."* A song's stems are part of the same download. Suno states no time window for the re-download. So the allowance counts songs, not files: a second format, a repeat download or the stem set of a song already downloaded uses nothing further, while each different song uses one. A download made through the Suno MCP is covered under "Suno MCP (beta)".
+**What counts as one download** (OFFICIAL, [What counts as one download?](https://help.suno.com/en/articles/13926145), edited 2026-09-09): *"One song counts as one download, regardless of how many files or formats you download for that song."* *"Once a song has counted toward your download allowance, you can download it again without using another download."* A song's stems are part of the same download. Suno states no time window for the re-download. So the allowance counts songs, not files: a second format, a repeat download or the stem set of a song already downloaded uses nothing further, while each different song uses one. A download made through the Suno MCP is covered under "Suno MCP".
 
 Free-tier Controls panel (formerly "More Options") includes: Vocal Gender, Manual/Auto Lyrics mode, Song Title only.
 
@@ -138,13 +141,26 @@ Community testing (JG BeatsLab, March 2026) puts diminishing returns past ~70%, 
 
 ---
 
+## Platform Changes — 2026-11-29 (week-twelve check)
+
+Graded as elsewhere in this file. Sources: the 2026-11-29 research run (report and ledger under `_bmad-output/initiative-suno-v6-research/` in the module's own repository).
+
+- **No model change announced** (OFFICIAL, by absence): the newest model in the [release notes](https://suno.com/release-notes) is still v6 (09-09). The only release note in the window is Visuals (11-17). The Free plan's model is listed as **v6-mini** on the pricing page.
+- **Suno Bridge (beta), 2026-11-13** (OFFICIAL, [blog](https://suno.com/blog/introducing-bridge), [help](https://help.suno.com/en/articles/14695169), edited 11-13): *"a new standalone app that brings the power and inspiration of Suno into your music production software"*, *"compatible with Ableton Live 12 running on a Mac"* and *"included with all Premier subscriptions"*. It *"analyzes your project in order to generate tempo synced stems"*; *"Generations from Bridge use 10 Credits"*; it exposes Weirdness, Style Influence and Audio Influence and an Auto Insert toggle, and its output goes on an audio track. No release note covers it. **What users report** (COMMUNITY, 4 first-hand users, all problems): other sounds bleeding into a stem, no grip on 808 and bass after six tries, a bought preset loop flagged as a known recording, a permissions bug. Users ask for Logic and Windows.
+- **Visuals, 2026-11-17** (OFFICIAL, [blog](https://suno.com/blog/introducing-visuals), [FAQ](https://help.suno.com/en/articles/14661249)): video clips *"up to 15 seconds long"*, with lip sync, extended and combined in a Visuals editor. *"Visual credits are purchased separately from song credits"*, and bought visual credits *"don't expire"*; cost depends on duration and quality (Fast costs less than Standard). Clips carry embedded watermarks before they can be shared off-platform. The model is "H3 Move", based on MiniMax's H3 and hosted by Suno. **What users report** (COMMUNITY, 15+): credit costs per clip conflict between users; lip sync "pretty good" for three and ignoring the lyrics for one; camera prompts ignored; 720p output; the song must be published first; a user's own photo blocked as impersonation; song credits no longer pay for visuals, and the old cover-video generator is gone.
+- **Platinum plan** (OFFICIAL, [pricing](https://suno.com/pricing)): see "Plan Comparison". Pro and Premier are unchanged.
+- **Black Friday 2026** (OFFICIAL, [FAQ](https://help.suno.com/en/articles/14878337)): 30% off the first year of annual Pro, Premier and Platinum plans, through 2026-11-30; not on monthly plans or credit packs. History now, kept so a user's quoted discounted price makes sense.
+- **The Suno MCP left early access** (OFFICIAL, help pages edited 11-18 and 11-25): no "beta", "early access" or waitlist remains, the FAQ says it *"works with all Suno plans, including Free"*, and ChatGPT now connects through a Suno plugin, with Gemini supported. Suno published no announcement. See "Suno MCP".
+- **Studio 1.x** (OFFICIAL, [help](https://help.suno.com/en/articles/13670529)): the help page still reads *"We expect to deprecate Studio 1.x in early September 2026"*; users report v1 is gone (SECONDHAND). v1 projects open in 2.0.
+- **Watch items — user reports, not announcements** (low confidence): "v6.5", with the code names "chirp-junco" and "chirp-junco-wild", appears in the site's front-end code (COMMUNITY, 5 users), and "ibis" is guessed to be a 6.5-mini (SECONDHAND); **Spins**, a live mix feature on iOS, rolled out to some accounts only (COMMUNITY, 8 users, no Suno page); a chat agent in Studio that sets controls (4 users); share links that play non-users only about 10 seconds (6+ users; swapping "song" for "embed" in the URL works around it); a hiss episode from about 11-10 to 11-24 (4+ users). **For Mac:** state none of these as fact; if asked whether the model changed, say Suno has announced nothing and point to the release notes.
+
 ## Platform Changes — 2026-11-13 (week-ten check)
 
-Graded as elsewhere in this file; SECONDHAND marks a claim one user relays from someone else. What users report about the two new features is in "MIDI and Audio Guides" and "Suno MCP (beta)".
+Graded as elsewhere in this file; SECONDHAND marks a claim one user relays from someone else. What users report about the two new features is in "MIDI and Audio Guides" and "Suno MCP".
 
 - **No model change announced** (OFFICIAL, by absence): the release notes from 2026-10-28 to 11-13 are Suno MCP (10-28), a Studio update (10-29) and the Daily Song Challenge (11-06) — no new model, no deprecation. The Terms are unchanged (last revised 2026-08-10, effective 2026-09-03).
 - **MIDI upload in Create, 2026-11-04** (OFFICIAL, [blog](https://suno.com/blog/MIDI-in-create), [help](https://help.suno.com/en/articles/14594177)): a `.mid` or `.midi` file starts a song. *"At launch, MIDI uses Simple Create mode with v6-wild"*; it is *"available to all Pro and Premier subscribers"*, and *"MIDI upload is available on desktop web"*. *"Your MIDI shapes the bones of the song. Your prompt shapes everything else."* *"We plan to expand MIDI capabilities over time"*. No release note covers the launch. See "MIDI and Audio Guides".
-- **Suno MCP (beta), 2026-10-28** (OFFICIAL, [help](https://help.suno.com/en/categories/2817153-suno-mcp-beta), [suno.com/mcp](https://suno.com/mcp)): *"Connect Suno to Claude, ChatGPT, Claude Code and other MCP clients"*. *"Available on all Suno plans. Songs use your credits."* Access is by *"Sign up for early access"*. The server is `https://api.suno.com/mcp`, with an OAuth sign-in and no API key; in Claude Code, `claude mcp add --transport http suno https://api.suno.com/mcp`, then `/mcp`. See "Suno MCP (beta)".
+- **Suno MCP (beta), 2026-10-28** (OFFICIAL, [help](https://help.suno.com/en/categories/2817153-suno-mcp-beta), [suno.com/mcp](https://suno.com/mcp)): *"Connect Suno to Claude, ChatGPT, Claude Code and other MCP clients"*. *"Available on all Suno plans. Songs use your credits."* Access is by *"Sign up for early access"*. The server is `https://api.suno.com/mcp`, with an OAuth sign-in and no API key; in Claude Code, `claude mcp add --transport http suno https://api.suno.com/mcp`, then `/mcp`. See "Suno MCP" (the early-access gate is gone since 2026-11-18).
 - **Studio, 2026-10-29** (OFFICIAL, release note): Clip Settings sidebar, Clip Info panel, auto-stretch of added audio, fine pitch in semitones and cents, show/hide tracks, grid density — all Studio, so Premier only. **Studio Chat** got a blog post the same day: [Meet Chat: Our In-house Studio Assistant](https://suno.com/blog/studio-chat-assistant). See the Studio & Editor reference, "Studio updates since 2.0 shipped".
 - **Speech (beta) is on all plans** (OFFICIAL, [help](https://help.suno.com/en/articles/14617089)). Speech now has help articles (new 2026-11-06 to 11-07), which replaces the 2026-10-28 note that it had none.
 - **Shareable Workspaces** (OFFICIAL, [help](https://help.suno.com/en/articles/14616961)): up to 10 collaborators. Sharing one still takes Pro or Premier.
@@ -289,11 +305,11 @@ The profile-edit screen also exposes a **"Genre Overrides" free-text field** (ob
 
 Consequence for packages: vague prompts are no longer reproducible across accounts, detailed ones are — an argument for the fully-specified package, not against it. If a whole catalog starts sounding same-y and the My Taste controls don't help, one competing hypothesis with community support is **per-workspace accumulation** — a fresh workspace is reported to restore variety (mechanism unverified).
 
-### Ecosystem: still no public API *(2026-10-28: an official MCP connection now exists — see "Suno MCP (beta)")*
+### Ecosystem: still no public API *(2026-10-28: an official MCP connection now exists — see "Suno MCP")*
 
 Suno announced on 2026-07-01 that it is "exploring a developer API" beginning with a curated partner group, with an interest intake form. As of 2026-08-13 there is **no public launch date, pricing, portal, endpoint list, or documentation**. COMMUNITY. Every "Suno API" sold today is a third-party wrapper with no official standing — do not present one as a supported integration path.
 
-**Update, 2026-11-13 check:** the paragraph above is the 2026-08-13 state, kept as history. On 2026-10-28 Suno shipped the **Suno MCP (beta)**: an official server that MCP clients connect to with an OAuth sign-in on the user's own account and no API key (OFFICIAL). That is now the supported way for an assistant to act on a Suno account — see "Suno MCP (beta)". This check did not revisit the developer API or the third-party wrappers.
+**Update, 2026-11-13 check:** the paragraph above is the 2026-08-13 state, kept as history. On 2026-10-28 Suno shipped the **Suno MCP (beta)**: an official server that MCP clients connect to with an OAuth sign-in on the user's own account and no API key (OFFICIAL). That is now the supported way for an assistant to act on a Suno account — see "Suno MCP". This check did not revisit the developer API or the third-party wrappers.
 
 ---
 
@@ -455,22 +471,27 @@ Suno's support, as one user relays it (SECONDHAND): *"There's no way to manually
 
 ---
 
-## Suno MCP (beta)
+## Suno MCP
 
-An official connection that lets an MCP client (an AI assistant) act on a Suno account, launched 2026-10-28. **The user connects their own Suno account from their own client.** Suno publishes no tool list, parameter schema, limits or download rule, and users saw the surface change twice between 2026-10-28 and 11-13. So read the tools and their parameters from the connected server, and treat every user-reported line below as a dated snapshot, not as documentation.
+An official connection that lets an MCP client (an AI assistant) act on a Suno account, launched 2026-10-28 as an early-access beta and open to every plan, Free included, since 2026-11-18. **The user connects their own Suno account from their own client.** Suno publishes no tool list, parameter schema, limits or download rule, and users saw the surface change several times in November. So read the tools and their parameters from the connected server, and treat every user-reported line below as a dated snapshot, not as documentation.
 
 ### What Suno states (OFFICIAL)
 
-Sources: [Suno MCP (Beta) help articles](https://help.suno.com/en/categories/2817153-suno-mcp-beta), [suno.com/mcp](https://suno.com/mcp), the 2026-10-28 release note.
+Sources: ["What is Suno MCP ?"](https://help.suno.com/en/articles/14551361) (edited 2026-11-18), [Suno MCP: FAQ](https://help.suno.com/en/articles/14486145) (edited 2026-11-18), ["How do I connect…"](https://help.suno.com/en/articles/14551425) (edited 2026-11-25), [suno.com/mcp](https://suno.com/mcp), the 2026-10-28 release note.
 
-- *"Connect Suno to Claude, ChatGPT, Claude Code and other MCP clients"*. *"Available on all Suno plans. Songs use your credits."* Access is by *"Sign up for early access"*.
-- **Server:** `https://api.suno.com/mcp`. Sign-in is OAuth; there is no API key. In Claude Code: `claude mcp add --transport http suno https://api.suno.com/mcp`, then `/mcp`.
-- **Stated abilities:** songs from ideas, lyrics and conversation; covers, extends and mashups; speech; *"Upload audio and build on it"*; *"Check your plan and remaining credits"*; saved Voices.
+- **Access:** *"Suno MCP works with all Suno plans, including Free. Creating music uses credits based on your plan."* *"Some features may require a paid subscription plan."* No page says "beta", "early access" or "waitlist" any more (only Speech, a sub-feature, is still marked beta). Suno published no note that the beta ended, and the 10-28 release note still says *"Sign up for early access"*: that line is history.
+- **Server:** `https://api.suno.com/mcp`. Sign-in is OAuth; there is no API key. In Claude Code: `claude mcp add --transport http suno https://api.suno.com/mcp`, then `/mcp`. **ChatGPT:** *"Open the Suno plugin in ChatGPT. Select Install plugin."* **Gemini:** a custom MCP server under Connectors.
+- **Stated abilities** (verbatim): *"Turn ideas, lyrics, and audio uploads into songs, including with your own Custom Voice."* *"Create Covers, Extends, and Mashups, edit songs, and adjust sections."* *"Split stems, upload MIDI, or convert songs and stems into MIDI."* *"Play and analyze songs, exploring instruments, tempo, key, and lyric timings."* Plus Visuals, Sounds, Speech (beta), library, playlists, workspaces, song settings, and plan and credits.
+- **Not named anywhere:** Persona and Custom Model. No page names a tool or a parameter.
 - **Scopes** in the server's OAuth discovery document (read 2026-11-13): `api:v0`, `credits:spend`, `download`, `library:read`, `library:search`, `library:write`, `offline_access`, `profile:read`.
 
-### Getting access (user reports, 2026-11)
+### Field limits (user report, 2026-11)
 
-The sign-up is a real gate (COMMUNITY): 6 users report getting in after signing up, one of them about a day later; 3 report no reply or no working connection. For one more user, account linking failed until Suno's acceptance email arrived (ANECDOTAL).
+One user's detailed report (ANECDOTAL, 2026-11-24/25, four other users each corroborating one point): the style, Exclude and lyrics fields take **1,000 / 1,000 / 5,000 characters**, and *"Before this, text over the limit was silently cut off"* — the user found out after the credits were spent. The same report says analysis and lyric alignment cost no credits, full-song MIDI costs 10 credits, and there is **no Variety slider and no section editing** (this contradicts the 11-06 report of Variety below; the surface keeps changing). **For Mac:** the package's character budgets are the hard stop for anything sent through the MCP. Never send a field over its budget and count on Suno to say so.
+
+### Earlier access reports (2026-11, history)
+
+Before 11-18 the sign-up was a real gate (COMMUNITY): 6 users got in after signing up, 3 had no reply or no working connection. That gate is gone.
 
 ### What users report it exposes (2026-11)
 
@@ -492,17 +513,23 @@ The sign-up is a real gate (COMMUNITY): 6 users report getting in after signing 
 
 - **Clips keep no record of what was sent** (COMMUNITY, 3 users): not the model, the sliders or the Exclude Styles. *"Keep your own log of what you sent"* — the package is that log.
 - **No Studio access** (COMMUNITY, 2 users).
+- **No Custom Models:** *"It can't use custom models"* (ANECDOTAL, one user, 2026-11).
 - **Excludes sent through it are not reliably honoured** (COMMUNITY, 3 users).
 - **Uploads:** the upload filter applied through it for one user; one unverified report says uploads go through.
 - **Assistants misread results** (ANECDOTAL, one user): one treated the prompt as the truth and called the audio wrong.
 
-**For Mac:** when a user has this connected, list the server's tools before naming one, and say that the detail above is user-reported and dated. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer.
+**For Mac:** when a user has this connected, list the server's tools before naming one, and say that the detail above is user-reported and dated. Two users rate Suno's own listen tool below an assistant's listening, and one user's key detector *"says F minor / Eb minor suspiciously often"*: trust the timing values it reads back (one user measured its lyric alignment at about 0.10 s median error), and check key and any qualitative verdict by ear. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer.
 
 ---
 
 ## Community Research Sources & Further Reading
 
-> **Last updated:** November 13, 2026 (the newest source list below; the 2026-10-15 and 2026-10-28 checks cite their sources inline in their Platform Changes sections). These sources informed the findings in this reference. Suno evolves fast — verify claims against current platform behavior.
+> **Last updated:** November 29, 2026 (the newest source list below; the 2026-10-15 and 2026-10-28 checks cite their sources inline in their Platform Changes sections). These sources informed the findings in this reference. Suno evolves fast — verify claims against current platform behavior.
+
+### Official Suno Documentation — 2026-11-29 check
+
+- [Pricing](https://suno.com/pricing) (Platinum) · [Black Friday & Cyber Monday: FAQ](https://help.suno.com/en/articles/14878337) · [Suno Bridge (blog)](https://suno.com/blog/introducing-bridge) · [Getting started with Suno Bridge](https://help.suno.com/en/articles/14695169) · [Introducing Visuals (blog)](https://suno.com/blog/introducing-visuals) · [Suno Visuals: FAQ](https://help.suno.com/en/articles/14661249)
+- [What is Suno MCP ?](https://help.suno.com/en/articles/14551361) · [Suno MCP: FAQ](https://help.suno.com/en/articles/14486145) · [How do I connect…](https://help.suno.com/en/articles/14551425) · [Release notes](https://suno.com/release-notes) (Visuals 11-17)
 
 ### Official Suno Documentation — 2026-11-13 check
 

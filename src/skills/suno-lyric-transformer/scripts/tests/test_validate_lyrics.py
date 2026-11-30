@@ -113,6 +113,21 @@ class TestValidateLyrics(unittest.TestCase):
         empty = [f["issue"] for f in report["findings"] if "Empty section" in f["issue"]]
         self.assertEqual(empty, ["Empty section [Chorus] at line 8."])
 
+    def test_repeat_shorthand_flagged(self):
+        for lyrics in ("[Verse]\nline one\n(repeat chorus)\n[End]",
+                       "[Verse]\nline one\n[Chorus x2]\n[End]",
+                       "[Verse]\nline one\nRepeat chorus\n[End]",
+                       "[Verse]\nline one\n(Repeat)\n[End]"):
+            report, _ = run_script("--text", lyrics)
+            issues = [f["issue"] for f in report["findings"]]
+            self.assertTrue(any("Repeat shorthand" in i for i in issues), lyrics)
+
+    def test_repeat_as_a_lyric_not_flagged(self):
+        lyrics = "[Verse]\nI repeat the words you said\n(repeat after me)\n[Chorus]\nsing it\n[End]"
+        report, _ = run_script("--text", lyrics)
+        issues = [f["issue"] for f in report["findings"]]
+        self.assertFalse(any("Repeat shorthand" in i for i in issues))
+
     def test_report_structure(self):
         lyrics = "[Verse 1]\nA simple test line here\n"
         report, code = run_script("--text", lyrics)

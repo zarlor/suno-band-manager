@@ -2,7 +2,7 @@
 
 Each band owns one canonical playlist file, `{docs}/{band-slug}-playlist.yaml`, where `{docs}` is the parent of `{band_profiles_folder}` (`docs/` by default) and the slug matches the profile's filename. It is the single source of truth for the band's track sequence; other skills read it from that location, and anything else that lists the tracks references it instead of copying it, since copies drift.
 
-Scripts run as `uv run {skill-root}/scripts/<name>.py … --project-root {project-root}`.
+Scripts run as `uv run "{skill-root}/scripts/<name>.py" … --project-root "{project-root}"`.
 
 **What this skill does here:** creates the file and makes simple edits — adding a published track, renaming one, fixing a `file:` name — confirming each with the user. Reordering and album-craft sequencing belong to the `suno-playlist-sequencer` skill; invoke it for those. If it isn't installed, say so and give `npx skills add zarlor/suno-band-manager --skill suno-playlist-sequencer`; the order stays as it is until that skill sets it.
 
@@ -23,7 +23,7 @@ tracks:
 
 ## Bootstrapping
 
-`uv run {skill-root}/scripts/scaffold_playlist.py {band-slug} --project-root {project-root}` writes the file: empty for a new band, or with `--from-songbook` the band's published songbook entries as tracks with empty `file:` fields to fill in from the audio folder. It reports `exists` and changes nothing when the file is already there. After `--from-songbook`, tell the user about any `warnings` and every `skipped` entry with its reason: those songbook entries are not in the playlist. Once a band without a playlist YAML has songbook entries, the profile validator flags it.
+`uv run "{skill-root}/scripts/scaffold_playlist.py" {band-slug} --project-root "{project-root}"` writes the file: empty for a new band, or with `--from-songbook` the band's published songbook entries as tracks with empty `file:` fields to fill in from the audio folder. It reports `exists` and changes nothing when the file is already there. After `--from-songbook`, tell the user about any `warnings` and every `skipped` entry with its reason: those songbook entries are not in the playlist. Once a band without a playlist YAML has songbook entries, the profile validator flags it.
 
 Track data lives only here, so the profile validator warns on a profile that carries a `playlist:` block; sequencing-history notes belong in the band's ordering doc (`docs/{band-slug}-playlist-ordering.md`), if it keeps one.
 

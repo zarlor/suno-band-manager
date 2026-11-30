@@ -26,7 +26,7 @@ The outcome: after authoritative data changed in one file (a song title or statu
 Run the search with the old value, and the new one for a replacement preview:
 
 ```
-uv run {skill-root}/scripts/find_stale_refs.py "{project-root}" --old "<old value>" --new "<new value>" --format json
+uv run "{skill-root}/scripts/find_stale_refs.py" "{project-root}" --old "<old value>" --new "<new value>" --format json
 ```
 
 - `hits[]` are content matches across the songbook, band profiles, playlist YAMLs and docs, voice files and their Companion Files, WIPs and the sanctum's `memory/`, each with file, line, context and match kind (`exact`, `casefold`, `subtitle`). `--partial` also matches the first significant word of a multi-word value; `--include-raw` also searches the sanctum's `raw/`, which is usually history rather than drift.
@@ -35,7 +35,7 @@ uv run {skill-root}/scripts/find_stale_refs.py "{project-root}" --old "<old valu
 
 Sequencing docs refresh themselves between their AUTOGEN markers, so leave the text inside them alone.
 
-Then run `uv run {skill-root}/scripts/validate_sanctum.py "{project-root}" --format json` for the parity checks: `playlist_drift` (playlist and songbook name different songs), `voice_catalog_drift` (a stale published count), `companion_missing` (a Companion Files row pointing at nothing), `pending_drift` and `cross_reference_missing`.
+Then run `uv run "{skill-root}/scripts/validate_sanctum.py" "{project-root}" --format json` for the parity checks: `playlist_drift` (playlist and songbook name different songs), `voice_catalog_drift` (a stale published count), `companion_missing` (a Companion Files row pointing at nothing), `pending_drift` and `cross_reference_missing`.
 
 Your part is the judgment: which hits are intentional history ("formerly known as", a dated session note) and which are drift; whether a partial match really means this song or band (ask when it could mean something else); and whether any count-bearing description ("34 tracks", "577 lines") went stale because its content changed.
 

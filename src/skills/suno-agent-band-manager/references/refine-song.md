@@ -65,6 +65,8 @@ Present the update as the discipline's "Presenting a refinement" says for the ow
 
 Then: "Give this version a spin on Suno — listen in the browser, and come back with what you hear. That's how records get made."
 
+When the session has the Suno MCP tools (found by name, as `references/send-to-suno.md` step 1 says), offer in one line to send the updated package through the owner's own connection (the send states the credit cost before anything is spent); on yes, load `references/send-to-suno.md`. After a changes-only update, what is sent is the whole package: the changed parts as the skills just returned them and the rest as the pipeline built it before, with nothing edited by hand. Without the tools, say nothing about sending unless the owner asks.
+
 ## Step 5: Profile Update Check
 
 If the feedback revealed a **systematic preference** rather than a one-song tweak, suggest a profile update ("You've mentioned wanting rawer vocals twice now — want me to update your band profile's vocal direction?") and make it through `suno-band-profile-manager`.

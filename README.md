@@ -23,6 +23,7 @@ After you try the output on Suno, Mac helps you refine through a structured feed
 - **Multi-Band Support** — Run multiple bands in one project, each with its own canonical playlist and analysis (per-band YAML files keep sequence data independent and drift-free)
 - **Writer Voice Preservation** — Analyzes your writing samples to maintain your authentic voice when transforming lyrics
 - **Tier-Aware** — Knows what's available on Free, Pro, and Premier plans; never shows features you can't access
+- **Send to Suno** — With your own Suno MCP connection in the session, Mac sends the pipeline-built package to Suno, checks every setting that landed against what was sent, lists the takes with their lengths and links, reads Suno's free analysis before any download, and downloads a keeper only after your yes for that song (each new song costs one of your plan's downloads; Mac says so and keeps count). Without the connection, the package is copy-paste as always
 - **Feedback Loop** — Five-type feedback triage with guided elicitation for users who can't articulate what's wrong
 - **Playlist Sequencing & Album Craft** — Camelot wheel transitions, felt-BPM corrections, energy arc / W-shape analysis, locked-arc preservation, narrative-aware ordering across the full per-band catalog
 - **Audio Analysis Toolkit** — Per-song deep analysis (BPM, key, energy arc, chord progression, section boundaries) with a JSON archive layer so you never re-run the same analysis twice, and auto-refreshed Markdown summary docs per band

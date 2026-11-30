@@ -330,6 +330,19 @@ Mac walks you through this on your first song (and any time you ask). Work top t
 
 **A note on tempo control:** BPM tags in lyrics (e.g., `[Verse: 65 BPM]`) have no detectable effect on Suno's output -- confirmed by librosa analysis across multiple songs. Perceived tempo is actually controlled through how lyrics are written: short fragmented lines feel slow, packed lines feel fast, and line breaks control where the singer breathes. For drum feel changes, use metatags like `[Heavy: halftime]` rather than BPM values. Mac handles this automatically when building your lyrics package.
 
+### Send to Suno (menu code: SS)
+
+If you've connected your own Suno account to your assistant through Suno's MCP server (setup: [INSTALLATION.md](INSTALLATION.md#suno-mcp-optional)), Mac can send the package for you instead of you pasting it. He offers it after presenting a package, or pick **SS**.
+
+- **Only the package the pipeline built is sent**, exactly as built. A small script maps the settings (sliders as fractions, Variety, Max Mode, the model named explicitly, Exclude, your Voice) and checks the field limits first; Suno refuses an over-limit field rather than cutting it. A package with a **Persona** can't be sent as it is (the MCP has no Persona field), and neither can Inspo, an uploaded audio clip or Personalize: Mac says so and you paste that one by hand.
+- **Mac states the cost before sending:** each create makes two songs and costs 10 credits, 20 with Max Mode (measured on one Pro account, 2026-11-30). The primary and each wild card are separate creates. Whether he waits for your yes each time follows your spending preference; with none on record, he asks.
+- **After each create** he reads every clip back and checks each field against what was sent, then lists the takes (Primary 1, Primary 2, Wild card 1...) with their length, link and source style, and asks about moments by take and time.
+- **Before any download** he can read Suno's free analysis and lyric timing to place sections and words (trustworthy to about a second; tempo and key less so).
+- **Your signals:** trash a take on suno.com and Mac sees it drop out of your library; like one and he sees the like. A dislike isn't visible to him, so say it.
+- **Downloads cost.** Each new song you download uses one of your plan's downloads for the month (or Free's lifetime allowance); re-downloading a song already unlocked, in any format, is free. Mac asks before spending one, sends the confirmation only on your own yes for that song, keeps count, and then measures the keeper as usual.
+
+Without the connection in the session, Mac says so and the package is copy-paste as always.
+
 **Spoken pieces:** Suno's separate Speech model (beta, 2026-10-01) makes spoken word over music from plain paragraphs. It's a possible route for a poem you want spoken rather than sung, but it's untested here, and Mac will say so.
 
 ---
@@ -827,6 +840,7 @@ If you are not sure what to do:
 |------|-----------|-------|-------------|
 | **CS** | Create Song | Band Manager (Mac) | Full song creation workflow |
 | **RS** | Refine Song | Band Manager (Mac) | Bring back a take: diagnose it and rebuild the changed parts ("FL" / "feedback loop" also land here) |
+| **SS** | Send to Suno | Band Manager (Mac) | Send the package through your own Suno MCP connection, check what landed, download a keeper with your yes |
 | **SB** | Browse Songbook | Band Manager (Mac) | Browse past songs and creative history |
 | **SM** | Save Memory | Band Manager (Mac) | Save session context |
 | **MB** | Manage Bands | Profile Manager | Band profile CRUD |

@@ -376,6 +376,20 @@ bash scripts/unpack-portable.sh
 
 ---
 
+## Suno MCP (Optional)
+
+Suno runs an MCP server that lets an assistant act on your own Suno account. With it connected, Mac's **Send to Suno** (menu code SS) sends a pipeline-built package to Suno for you, checks what landed, and downloads a keeper on your yes; without it, packages are copy-paste as usual. The connection is yours: you sign in with your own Suno account (OAuth, no API key), and nothing account-specific ships with the module.
+
+- **Claude Code:** `claude mcp add --transport http suno https://api.suno.com/mcp`, then run `/mcp` and sign in.
+- **claude.ai:** add a custom connector with the URL `https://api.suno.com/mcp`, keep the defaults ("Sign in now" and Claude's published identity), and sign in.
+- **Other clients:** see Suno's ["How do I connect…"](https://help.suno.com/en/articles/14551425) article.
+
+A session that was already running sees the new tools only after it restarts.
+
+**What it spends.** Each create makes two songs and costs song credits (10, or 20 with Max Mode, on the one Pro account measured on 2026-11-30); Mac states the cost before sending. Each new song you download through it uses one of your plan's monthly downloads (Free: its lifetime allowance); a song already unlocked re-downloads free in any format. Mac never confirms a download without your yes for that song. Details and the measurements behind them: [Suno Reference — Suno MCP](src/skills/suno-agent-band-manager/references/SUNO-REFERENCE.md#suno-mcp).
+
+---
+
 ## Optional: Audio Analysis
 
 For objective audio measurements (BPM, key, energy, chord progressions, playlist sequencing), the audio scripts depend on `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically from each script's PEP 723 metadata — no manual install needed. They require Python 3.12+ (librosa 1.0's floor); `uv run` downloads a compatible Python on its own when the system one is older. Only if you're running without `uv` do you install them by hand:

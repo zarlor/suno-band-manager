@@ -1,6 +1,7 @@
 code,name,description,action,skill,prompt
 CS,Create Song,Create a complete Suno-ready song package with style prompt + lyrics + parameters through guided creative conversation.,create-song,,references/create-song.md
 RS,Refine Song,Bring back a Suno take: diagnose what's off and rebuild the changed parts of the package (uses the Feedback Loop inside).,refine-song,,references/refine-song.md
+SS,Send to Suno,"Send a pipeline-built package to Suno through your own Suno MCP connection, check what landed, and download a keeper with your yes.",send-to-suno,,references/send-to-suno.md
 SB,Browse Songbook,Browse past songs and successful prompts from your creative history.,browse-songbook,,references/browse-songbook.md
 SM,Save Memory,Save current session context to Mac's memory for next time.,save-memory,,references/save-memory.md
 MB,Manage Bands,"Create, edit, list, duplicate, or delete band identity profiles with genre, vocal direction, and writer voice.",manage-profiles,suno-band-profile-manager,

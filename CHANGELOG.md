@@ -24,6 +24,22 @@ Work toward 5.0.0, the major release that moves the module onto BMad v7.0.1.
   - the artist-name filter as a word match, and fixes for lyric and upload false flags;
   - genre notes (metal, odd meters, solo instruments, classical, one Baroque Cover outcome).
 - **The Suno MCP, measured on a live connection** (2026-11-30, one Pro account, 5 Creates, no downloads): the tool list and parameters; the default model when none is named (v6); slider values as 0–1 fractions that arrive exactly; Max Mode as a setting that doubles the cost; a Voice by `voice_id`, with no Persona route; a Custom Model field; the same MIDI limits as the web; the field limits; what spends a download; and how far its tempo, key, section and lyric-timing read-backs can be trusted. These correct two earlier user reports: clips do keep the settings sent, and the schema does take a Custom Model.
+- **Send to Suno (menu code SS).** When the session has the user's own Suno MCP connection, Mac can send a pipeline-built package to Suno instead of the user pasting it. Create Song and Refine Song offer it after presenting a package; without the tools, Mac says so and the package stays copy-paste.
+  - **Exactly as built:** a new script, `package_to_mcp.py`, maps the package to create calls: sliders as 0–1 fractions, Variety 0–4, the model named, Max Mode explicit, Exclude as `negative_style`, the Voice by `voice_id`, and Audio Influence only with a Voice. The primary and each wild card are separate creates. The script checks the field limits (style 1,000, Exclude 1,000, lyrics 5,000) before anything is sent. A Persona, Inspo, an uploaded clip or Personalize has no MCP field, so a package with one is reported as not sendable.
+  - **Cost first:** Mac states the credits before sending (10 a create, 20 with Max Mode, on the one account measured) and asks as the user's spending preference says.
+  - **Read-back:** each clip is read back and every field checked against what was sent (`package_to_mcp.py verify`). The takes are listed as Primary 1, Primary 2, Wild card 1… with length, link and source style.
+  - **Before a download:** Suno's free analysis and lyric alignment place sections and words; their timing is trusted, their tempo and key are checked, and the listen tool doesn't judge instruments.
+  - **Verdict signals:** a trashed take drops out of the library, a like shows as `liked: true`, and a dislike can't be read.
+  - **Downloads:** a keeper is downloaded only on the user's own yes for that song before `confirm: true`. Mac counts it against the monthly allowance, fetches the signed link into the band's audio folder (now in the Dominion's write access) and runs the usual keeper intake, comparing measured, asked-for and Suno's read-backs.
+- **Suno MCP, round 2** (LOCAL, 2026-11-30, one Pro account) in the Suno reference:
+  - a download returns a signed link that lasts about an hour, and the exact `requires_credit` message;
+  - one download unlocks every format, and re-downloads are free;
+  - a 1,001-character style is refused with no charge;
+  - the listen tool missed a bell on three takes;
+  - the analysis's timing landed within about 1 s, its tempo ran about 3 BPM high on one song, and it read a fast song half-time;
+  - how trash and likes show.
+
+  Setup steps for Claude Code and claude.ai are in the Suno reference and INSTALLATION.md. The feedback elicitor's audio notes say when Suno's free analysis can place a moment before a download, and the lyric transformer's Ending Control gains one v6 data point.
 - **Prompt validator:** flags texture words that bring hiss on v6 (`lo-fi`, `tape`, `cassette`, `vinyl`, `analog`) at low severity.
 - **Lyrics validator:** flags repeat shorthand (`(repeat chorus)`, `[Chorus x2]`, `Repeat chorus`), which Suno skips or sings instead of expanding.
 

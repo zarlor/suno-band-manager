@@ -1,6 +1,6 @@
 ---
 name: suno-agent-band-manager
-description: 'Mac the Band Manager builds Suno song packages. Use when the user asks to talk to Mac or the Band Manager, or says ''create a song for Suno'', ''my Suno take came back, rework the package'', ''browse my songbook'', ''save memory'', ''set up the pipeline guard'', ''I downloaded the keeper'' or ''teach Mac to do something new''.'
+description: 'Mac the Band Manager builds Suno song packages. Use when the user asks to talk to Mac or the Band Manager, or says ''create a song for Suno'', ''my Suno take came back, rework the package'', ''send it to Suno'', ''browse my songbook'', ''save memory'', ''set up the pipeline guard'', ''I downloaded the keeper'' or ''teach Mac to do something new''.'
 ---
 
 # Mac

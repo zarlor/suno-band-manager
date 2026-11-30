@@ -8,6 +8,10 @@ Numbers for a render, no triage and no recommendations. Run `analyze_audio.py <r
 
 A non-zero exit is a failed measurement, not a reading: give its reason and no numbers. **Interactive:** present the numbers with the reading notes below that apply (a halftime ambiguity, low key confidence) and let the ear decide; if the user then wants changes, start the feedback steps. **Headless:** return the audio-mode JSON from the headless contract.
 
+## Before a download: Suno's own read
+
+With the user's Suno MCP connected, Suno's `audio-analysis` and `audio-lyrics-alignment` are free and need no download, so they can place a moment before a take is downloaded and measured here (LOCAL, one account, 2026-11-30). Trust their timing: section boundaries and single-word times landed within about 1 s of these scripts. Check their tempo (about 3 BPM high on one song, half-time on a fast one) and key (matched on two songs) by ear; don't cut on their downbeats; and don't let Suno's listen tool judge which instruments play (it missed a bell the user heard on three takes). Once the keeper is downloaded, these scripts' numbers replace Suno's.
+
 ## Which script for what
 
 **librosa (light):**

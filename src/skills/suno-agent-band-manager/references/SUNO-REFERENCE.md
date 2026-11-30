@@ -485,6 +485,16 @@ Sources: ["What is Suno MCP ?"](https://help.suno.com/en/articles/14551361) (edi
 - **Not named anywhere:** Persona and Custom Model. No page names a tool or a parameter.
 - **Scopes** in the server's OAuth discovery document (read 2026-11-13): `api:v0`, `credits:spend`, `download`, `library:read`, `library:search`, `library:write`, `offline_access`, `profile:read`.
 
+### Connecting your own account
+
+The connection is always the user's own; nothing account-specific ships with this module.
+
+- **Claude Code:** `claude mcp add --transport http suno https://api.suno.com/mcp`, then `/mcp` to sign in.
+- **claude.ai:** a custom connector with the URL `https://api.suno.com/mcp`, the defaults kept ("Sign in now", Claude's published identity), then sign in.
+- A session already running sees the new tools only after it restarts. Hosts prefix the tool names differently (`mcp__suno__audio-create`, `mcp__claude_ai_Suno__audio-create`), so find them by their ending.
+
+Mac's **Send to Suno** (`references/send-to-suno.md`, menu code SS) is built on the measurements below.
+
 ### What the server exposes (LOCAL, 2026-11-30)
 
 Read from the tool schemas of one Pro account's connection (60 tools) and checked with live calls: 5 Creates (50 credits), no downloads. Grade LOCAL, one account.
@@ -495,15 +505,28 @@ Read from the tool schemas of one Pro account's connection (60 tools) and checke
 - **Exclude** is `negative_style`, up to 1,000 characters, only with your own style text (not with a Simple-mode description).
 - **Voice, not Persona:** a music Voice goes in as `voice_id` (from `voices-list`). **There is no Persona field**; `characters-list` is for Visuals. **Custom Model:** `custom_model_id` (from `custom-models-list`), not combinable with `model` or with a MIDI upload — this contradicts the user report below that it can't use Custom Models; whether one renders as on the web is untested.
 - **MIDI in:** `midi-upload-create`/`-complete`, a .mid with notes up to 256 KB, then `midi_upload_id` on a Create: **Simple mode only (no lyrics or style) and v6-wild only**, the same limits as the web. **MIDI out:** `audio-midi`, 10 credits, Premier/Studio plans.
-- **Limits stated in the schemas:** style 1,000 · Exclude 1,000 · lyrics 5,000 · description 3,000 · title 256 · duration 15–360 s (a target) · up to 10 reference audio clips. What happens to text over a limit was not tested.
+- **Limits stated in the schemas:** style 1,000 · Exclude 1,000 · lyrics 5,000 · description 3,000 · title 256 · duration 15–360 s (a target) · up to 10 reference audio clips. Over a limit the call is refused, not cut (round 2 below).
 - **Spends:** create, cover, extend and mashup (two songs a call), Max Mode, stems (two for 10, twelve for 50), `audio-midi` (10), sounds; image, video and sequence tools spend the separate Visuals balance. **Downloads:** `audio-download` spends a download only when its answer says `requires_credit` and the call is repeated with `confirm: true`.
 - **Free:** analysis, lyric alignment, listen (200 a day), retrieve, library, playlist and workspace tools, joining a full song.
 - **Not exposed:** Personalize (My Taste), Persona, Inspo, Lyrics Mode as a setting, and a section editor or Replace Section.
 - **Analysis read-backs, measured against this module's own beat grids** (two songs): computed once and then served from storage, so a repeat is the same answer, not a second measurement. Tempo matched within about 1 BPM on a 70 BPM song, and came back **half-time** (83 against 158) on a fast one. Key matched on the one song with a single key (Eb minor). `bar_position` mostly ran 1-2-1-2 in 4/4 and broke down in the tails, so its downbeats are unreliable. Sections are coarse A/B segments, not verse or chorus, with boundaries within about 1–5 s. Lyric alignment placed each section's first word within about 1 s; it forces the submitted lyrics onto the audio, so it is a timing map, not proof of what was sung.
 
+### Round 2: downloads, limits and read-backs (LOCAL, 2026-11-30)
+
+The same Pro account, the same day: 3 more Creates (60 credits), one download spent with the user's yes, and the free tools. Grade LOCAL, one account.
+
+- **A download returns a link, not the file:** `audio-download` answers with a signed URL that expires about an hour after the call; fetch it yourself. The file name comes from the song's title.
+- **A song never downloaded answers `requires_credit`** and spends nothing until the call is repeated with `confirm: true`. The message, verbatim: *"Downloading this song uses one of the user's suno.com download credits. Ask them first, then call again with confirm: true."* `credits_remaining` in that answer is the download balance, not song credits.
+- **One download unlocks the song, not a format.** After the confirmed MP3, the WAV came back `ok` with no `requires_credit`, and the balance dropped by exactly one. This settles how the one-song-one-download rule ("Plan Comparison") applies through the MCP, for this account.
+- **Re-downloads are free:** two songs unlocked weeks earlier came back `ok` as MP3 and WAV with the balance unchanged. A re-download measured the same as the archived file but was not byte-identical (the tag and a few hundred bytes of the stream differed): treat it as the same audio, not the same file.
+- **Over a limit is refused, not cut:** a style of 1,001 characters was refused with `style must be at most 1000 characters` (a 400, `invalid_request`), no clip was made, and no credits were spent. Whether the connector or Suno's server enforces it, the error doesn't say.
+- **A full package landed exactly as sent:** a primary and a wild card, sent as two Creates with a Voice, Max Mode and the sliders, read back style, Exclude, lyrics, model, Max Mode, Voice and every control byte for byte on all four clips. Max Mode cost 20 a Create again.
+- **Analysis timing holds up; its tempo and the listen tool less so.** Section boundaries and single-word times from `audio-analysis` and `audio-lyrics-alignment` landed within about 1 s of this module's measurements. Tempo ran about 3 BPM high on one song and read half-time on a fast one (round 1); key matched on two songs. **`audio-listen` is unreliable on instruments:** it missed a bell the user heard on three takes, so don't let it judge what plays.
+- **What the user's choices look like:** a take moved to the trash drops out of `library-search`, `library-list` and the workspace's clip count, but still opens by id with a normal payload; there is no trash field. A like shows as `liked: true` on library items (not on `audio-retrieve`). A dislike can be set but not read anywhere.
+
 ### Field limits (user report, 2026-11)
 
-One user's detailed report (ANECDOTAL, 2026-11-24/25, four other users each corroborating one point): the style, Exclude and lyrics fields take **1,000 / 1,000 / 5,000 characters**, and *"Before this, text over the limit was silently cut off"* — the user found out after the credits were spent. The same report says analysis and lyric alignment cost no credits, full-song MIDI costs 10 credits, and there is **no Variety slider and no section editing** (Variety is in the schema on 2026-11-30, LOCAL; there is still no section editor). The 2026-11-30 schemas state the same three limits. **For Mac:** the package's character budgets are the hard stop for anything sent through the MCP. Never send a field over its budget and count on Suno to say so.
+One user's detailed report (ANECDOTAL, 2026-11-24/25, four other users each corroborating one point): the style, Exclude and lyrics fields take **1,000 / 1,000 / 5,000 characters**, and *"Before this, text over the limit was silently cut off"* — the user found out after the credits were spent. The same report says analysis and lyric alignment cost no credits, full-song MIDI costs 10 credits, and there is **no Variety slider and no section editing** (Variety is in the schema on 2026-11-30, LOCAL; there is still no section editor). The 2026-11-30 schemas state the same three limits, and on that day an over-limit style was refused with no charge rather than cut (LOCAL, round 2). **For Mac:** the package's character budgets are the hard stop for anything sent through the MCP. Never send a field over its budget and count on Suno to say so.
 
 ### Earlier access reports (2026-11, history)
 
@@ -523,7 +546,7 @@ Before 11-18 the sign-up was a real gate (COMMUNITY): 6 users got in after signi
 - **Credits** (ANECDOTAL, one user's figures; a second user's 5 credits per song is the same rate): 10 credits a job for two clips whatever the length; 20 in Max Mode; joins and the listen tool free; stems and MIDI 10 each.
 - **MIDI export is plan-gated for at least one user.** Of the 3 users who report exporting MIDI through it, the one who gives a cost paid 10 credits, on Premier. Another user, on Pro, was refused MIDI export as a Premier feature (ANECDOTAL).
 - **Bad requests are run and charged** (ANECDOTAL, one user): a retired model, and an impossible extend point.
-- **A download uses the download allowance, and the connector asks first** (COMMUNITY, 3 independent users, 2026-11): *"It can't stream or fetch audio, so anything that needs the actual file costs a download credit"*. One user's stem downloads did not reduce the allowance (ANECDOTAL). Suno states no download rule for the MCP, so how the one-song-one-download rule ("Plan Comparison") applies to a song downloaded through it is not established.
+- **A download uses the download allowance, and the connector asks first** (COMMUNITY, 3 independent users, 2026-11): *"It can't stream or fetch audio, so anything that needs the actual file costs a download credit"*. One user's stem downloads did not reduce the allowance (ANECDOTAL). Suno states no download rule for the MCP; on 2026-11-30 (LOCAL, one account) one confirmed download unlocked the song in every format and re-downloads were free (round 2).
 
 ### What it cannot do (user reports, 2026-11)
 
@@ -534,7 +557,7 @@ Before 11-18 the sign-up was a real gate (COMMUNITY): 6 users got in after signi
 - **Uploads:** the upload filter applied through it for one user; one unverified report says uploads go through.
 - **Assistants misread results** (ANECDOTAL, one user): one treated the prompt as the truth and called the audio wrong.
 
-**For Mac:** when a user has this connected, list the server's tools before naming one, and say that the detail above is dated (user reports, and one account's tool listing). Convert slider percentages to fractions (45% → 0.45), name the model and Max Mode explicitly rather than leaning on the default, attach a Voice by `voice_id` (there is no Persona route), and read the clip back with `audio-retrieve` to confirm what landed. Two users rate Suno's own listen tool below an assistant's listening, and one user's key detector *"says F minor / Eb minor suspiciously often"*: trust the timing values it reads back (one user measured its lyric alignment at about 0.10 s median error; this module's check put section starts within about 1 s), watch for a half-time tempo on fast songs and for unreliable downbeats, and check key and any qualitative verdict by ear. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer.
+**For Mac:** to send a package, follow `references/send-to-suno.md`. When a user has this connected, list the server's tools before naming one, and say that the detail above is dated (user reports, and one account's tool listing). Convert slider percentages to fractions (45% → 0.45), name the model and Max Mode explicitly rather than leaning on the default, attach a Voice by `voice_id` (there is no Persona route), and read the clip back with `audio-retrieve` to confirm what landed. Two users rate Suno's own listen tool below an assistant's listening, and one user's key detector *"says F minor / Eb minor suspiciously often"*: trust the timing values it reads back (one user measured its lyric alignment at about 0.10 s median error; this module's check put section starts within about 1 s), watch for a half-time tempo on fast songs and for unreliable downbeats, and check key and any qualitative verdict by ear. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer, or any instrument call on one at all (it missed a bell three times, LOCAL). Never send `confirm: true` on a download without the user's own yes for that song.
 
 ---
 

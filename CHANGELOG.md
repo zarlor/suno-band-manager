@@ -23,6 +23,7 @@ Work toward 5.0.0, the major release that moves the module onto BMad v7.0.1.
   - Covers, splicing, stems, Replace Section and Remaster;
   - the artist-name filter as a word match, and fixes for lyric and upload false flags;
   - genre notes (metal, odd meters, solo instruments, classical, one Baroque Cover outcome).
+- **The Suno MCP, measured on a live connection** (2026-11-30, one Pro account, 5 Creates, no downloads): the tool list and parameters; the default model when none is named (v6); slider values as 0–1 fractions that arrive exactly; Max Mode as a setting that doubles the cost; a Voice by `voice_id`, with no Persona route; a Custom Model field; the same MIDI limits as the web; the field limits; what spends a download; and how far its tempo, key, section and lyric-timing read-backs can be trusted. These correct two earlier user reports: clips do keep the settings sent, and the schema does take a Custom Model.
 - **Prompt validator:** flags texture words that bring hiss on v6 (`lo-fi`, `tape`, `cassette`, `vinyl`, `analog`) at low severity.
 - **Lyrics validator:** flags repeat shorthand (`(repeat chorus)`, `[Chorus x2]`, `Repeat chorus`), which Suno skips or sings instead of expanding.
 

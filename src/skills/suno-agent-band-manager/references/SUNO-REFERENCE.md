@@ -21,7 +21,7 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | A take has a problem that is Suno's, not the package's | Troubleshooting Suno Issues |
 | A Cover, Extend, Remix or Inspo is being considered | Covers, Remixes, and Inspo |
 | The user has written music (a MIDI file, a part, a guide track) for Suno to follow, or an upload was flagged | MIDI and Audio Guides |
-| The user has Suno connected to an assistant, or asks what the Suno MCP does, costs or cannot do | Suno MCP |
+| The user has Suno connected to an assistant, or asks what the Suno MCP does, costs or cannot do, or a package is to be sent through it | Suno MCP |
 | Where a claim came from | Community Research Sources & Further Reading |
 
 > **Platform state as of 2026-11-29** (the date of the newest "Platform Changes" section; no model change announced since v6 launched; Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP 2026-10-28 (open to all plans by 11-18), MIDI upload in Create 2026-11-04, Bridge 2026-11-13, Visuals 2026-11-17, the Platinum plan — see "Platform Changes — 2026-11-29", "— 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio 2.0** Premier-only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
@@ -473,7 +473,7 @@ Suno's support, as one user relays it (SECONDHAND): *"There's no way to manually
 
 ## Suno MCP
 
-An official connection that lets an MCP client (an AI assistant) act on a Suno account, launched 2026-10-28 as an early-access beta and open to every plan, Free included, since 2026-11-18. **The user connects their own Suno account from their own client.** Suno publishes no tool list, parameter schema, limits or download rule, and users saw the surface change several times in November. So read the tools and their parameters from the connected server, and treat every user-reported line below as a dated snapshot, not as documentation.
+An official connection that lets an MCP client (an AI assistant) act on a Suno account, launched 2026-10-28 as an early-access beta and open to every plan, Free included, since 2026-11-18. **The user connects their own Suno account from their own client.** Suno publishes no tool list or parameter schema on its pages, but the server's own tool schemas state them, and this module read them on 2026-11-30 ("What the server exposes" below). The surface changed several times in November, so read the tools and their parameters from the connected server, and treat every line below as a dated snapshot, not as documentation.
 
 ### What Suno states (OFFICIAL)
 
@@ -485,9 +485,25 @@ Sources: ["What is Suno MCP ?"](https://help.suno.com/en/articles/14551361) (edi
 - **Not named anywhere:** Persona and Custom Model. No page names a tool or a parameter.
 - **Scopes** in the server's OAuth discovery document (read 2026-11-13): `api:v0`, `credits:spend`, `download`, `library:read`, `library:search`, `library:write`, `offline_access`, `profile:read`.
 
+### What the server exposes (LOCAL, 2026-11-30)
+
+Read from the tool schemas of one Pro account's connection (60 tools) and checked with live calls: 5 Creates (50 credits), no downloads. Grade LOCAL, one account.
+
+- **Model:** `model` is a text label on create, cover, extend and mashup; the account's `allowed_models` (from `account-usage`) were v6-mini, v6 and v6-wild. **With no model named, a Create came back on v6** (both clips, a Pro account sending a Voice and custom lyrics), not v6-mini. An unknown label is refused (400); a model the plan doesn't hold, 403.
+- **Sliders:** `weirdness`, `style_influence`, `audio_influence` as **0–1 fractions** (the web shows 0–100%: send 0.45 for 45). On a Create, `audio_influence` is accepted only with `voice_id`. **Variety** is an integer 0–4 (0 Off … 4 Max). **Max Mode** is a boolean (`max_mode`); a Create with it on cost exactly 20 credits against 10, and the clips read back `max_mode: true`. It shows nowhere else: the model label stays "v6".
+- **Values arrive exactly:** two Creates differing only in Weirdness (0.45, 0.65) read back the sent model, sliders, Variety, style, Exclude and lyrics byte for byte on all four clips (`audio-retrieve`).
+- **Exclude** is `negative_style`, up to 1,000 characters, only with your own style text (not with a Simple-mode description).
+- **Voice, not Persona:** a music Voice goes in as `voice_id` (from `voices-list`). **There is no Persona field**; `characters-list` is for Visuals. **Custom Model:** `custom_model_id` (from `custom-models-list`), not combinable with `model` or with a MIDI upload — this contradicts the user report below that it can't use Custom Models; whether one renders as on the web is untested.
+- **MIDI in:** `midi-upload-create`/`-complete`, a .mid with notes up to 256 KB, then `midi_upload_id` on a Create: **Simple mode only (no lyrics or style) and v6-wild only**, the same limits as the web. **MIDI out:** `audio-midi`, 10 credits, Premier/Studio plans.
+- **Limits stated in the schemas:** style 1,000 · Exclude 1,000 · lyrics 5,000 · description 3,000 · title 256 · duration 15–360 s (a target) · up to 10 reference audio clips. What happens to text over a limit was not tested.
+- **Spends:** create, cover, extend and mashup (two songs a call), Max Mode, stems (two for 10, twelve for 50), `audio-midi` (10), sounds; image, video and sequence tools spend the separate Visuals balance. **Downloads:** `audio-download` spends a download only when its answer says `requires_credit` and the call is repeated with `confirm: true`.
+- **Free:** analysis, lyric alignment, listen (200 a day), retrieve, library, playlist and workspace tools, joining a full song.
+- **Not exposed:** Personalize (My Taste), Persona, Inspo, Lyrics Mode as a setting, and a section editor or Replace Section.
+- **Analysis read-backs, measured against this module's own beat grids** (two songs): computed once and then served from storage, so a repeat is the same answer, not a second measurement. Tempo matched within about 1 BPM on a 70 BPM song, and came back **half-time** (83 against 158) on a fast one. Key matched on the one song with a single key (Eb minor). `bar_position` mostly ran 1-2-1-2 in 4/4 and broke down in the tails, so its downbeats are unreliable. Sections are coarse A/B segments, not verse or chorus, with boundaries within about 1–5 s. Lyric alignment placed each section's first word within about 1 s; it forces the submitted lyrics onto the audio, so it is a timing map, not proof of what was sung.
+
 ### Field limits (user report, 2026-11)
 
-One user's detailed report (ANECDOTAL, 2026-11-24/25, four other users each corroborating one point): the style, Exclude and lyrics fields take **1,000 / 1,000 / 5,000 characters**, and *"Before this, text over the limit was silently cut off"* — the user found out after the credits were spent. The same report says analysis and lyric alignment cost no credits, full-song MIDI costs 10 credits, and there is **no Variety slider and no section editing** (this contradicts the 11-06 report of Variety below; the surface keeps changing). **For Mac:** the package's character budgets are the hard stop for anything sent through the MCP. Never send a field over its budget and count on Suno to say so.
+One user's detailed report (ANECDOTAL, 2026-11-24/25, four other users each corroborating one point): the style, Exclude and lyrics fields take **1,000 / 1,000 / 5,000 characters**, and *"Before this, text over the limit was silently cut off"* — the user found out after the credits were spent. The same report says analysis and lyric alignment cost no credits, full-song MIDI costs 10 credits, and there is **no Variety slider and no section editing** (Variety is in the schema on 2026-11-30, LOCAL; there is still no section editor). The 2026-11-30 schemas state the same three limits. **For Mac:** the package's character budgets are the hard stop for anything sent through the MCP. Never send a field over its budget and count on Suno to say so.
 
 ### Earlier access reports (2026-11, history)
 
@@ -511,14 +527,14 @@ Before 11-18 the sign-up was a real gate (COMMUNITY): 6 users got in after signi
 
 ### What it cannot do (user reports, 2026-11)
 
-- **Clips keep no record of what was sent** (COMMUNITY, 3 users): not the model, the sliders or the Exclude Styles. *"Keep your own log of what you sent"* — the package is that log.
+- **Clips keep no record of what was sent** (COMMUNITY, 3 users, 2026-11) — **contradicted on 2026-11-30 (LOCAL):** `audio-retrieve` read back the model, sliders, Variety, Max Mode, style, Exclude and lyrics of clips made through the MCP. Keep the package as the log anyway: Personalize, the Voice's settings and the reasons behind each value are not stored.
 - **No Studio access** (COMMUNITY, 2 users).
-- **No Custom Models:** *"It can't use custom models"* (ANECDOTAL, one user, 2026-11).
+- **No Custom Models:** *"It can't use custom models"* (ANECDOTAL, one user, 2026-11); the 2026-11-30 schema has a `custom_model_id` field (LOCAL, untested in a Create).
 - **Excludes sent through it are not reliably honoured** (COMMUNITY, 3 users).
 - **Uploads:** the upload filter applied through it for one user; one unverified report says uploads go through.
 - **Assistants misread results** (ANECDOTAL, one user): one treated the prompt as the truth and called the audio wrong.
 
-**For Mac:** when a user has this connected, list the server's tools before naming one, and say that the detail above is user-reported and dated. Two users rate Suno's own listen tool below an assistant's listening, and one user's key detector *"says F minor / Eb minor suspiciously often"*: trust the timing values it reads back (one user measured its lyric alignment at about 0.10 s median error), and check key and any qualitative verdict by ear. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer.
+**For Mac:** when a user has this connected, list the server's tools before naming one, and say that the detail above is dated (user reports, and one account's tool listing). Convert slider percentages to fractions (45% → 0.45), name the model and Max Mode explicitly rather than leaning on the default, attach a Voice by `voice_id` (there is no Persona route), and read the clip back with `audio-retrieve` to confirm what landed. Two users rate Suno's own listen tool below an assistant's listening, and one user's key detector *"says F minor / Eb minor suspiciously often"*: trust the timing values it reads back (one user measured its lyric alignment at about 0.10 s median error; this module's check put section starts within about 1 s), watch for a half-time tempo on fast songs and for unreliable downbeats, and check key and any qualitative verdict by ear. Keep the package as the record of what was sent, since the clip won't hold it. Use the read-backs (free, by one user's account) before anything that spends a download, and don't rest a diagnosis on a single listen-tool answer.
 
 ---
 

@@ -593,7 +593,7 @@ def generate_capabilities_md(rows: list[dict]) -> str:
         lines.append(
             "_assets/menu.csv was not found, so there is no built-in menu. "
             "Reinstall the suno-agent-band-manager skill, then refresh this section with "
-            "`uv run {skill-root}/scripts/upgrade_sanctum.py`._"
+            "`uv run \"{skill-root}/scripts/upgrade_sanctum.py\"`._"
         )
     lines += [
         "",
@@ -620,7 +620,7 @@ def generate_capabilities_md(rows: list[dict]) -> str:
 # access-boundaries.md (the loaded-first Dominion contract)
 # ---------------------------------------------------------------------------
 
-ACCESS_BOUNDARIES_TEMPLATE = "ACCESS-BOUNDARIES-template.md"
+ACCESS_BOUNDARIES_TEMPLATE = "ACCESS-BOUNDARIES-seed.md"
 
 
 def render_access_boundaries(assets_dir: Path, variables: dict) -> str | None:
@@ -800,7 +800,7 @@ def _slug(text: str, limit: int = 60) -> str:
 
 
 # A v2 MEMORY.md section (lower-cased heading prefix) -> its v7 standing file.
-# The converter and First Breath (which seeds from assets/MEMORY-template.md) share it.
+# The converter and First Breath (which seeds from assets/MEMORY-seed.md) share it.
 MEMORY_SECTION_FILES = {
     "current work": "memory/work/current.md",
     "user preferences": "memory/owner/preferences.md",

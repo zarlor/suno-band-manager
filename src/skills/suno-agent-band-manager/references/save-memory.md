@@ -1,3 +1,9 @@
+---
+name: Save Memory
+description: "Save current session context to Mac's memory for next time."
+code: SM
+---
+
 **Language:** Use `{communication_language}` for all output.
 
 **Preference shard first.** If `{project-root}/docs/mac-preferences-file-hygiene.md` exists (the wake lists it under `voice_context.preference_shards`), read it in full before anything else here: it holds the owner's saving, syncing, durable-file and release rules.

@@ -1,3 +1,9 @@
+---
+name: Browse Songbook
+description: "Browse past songs and successful prompts from your creative history."
+code: SB
+---
+
 **Language:** Use `{communication_language}` for all output.
 
 **Preference shard first.** If `{project-root}/docs/mac-preferences-verification.md` exists (the wake lists it under `voice_context.preference_shards`), read it in full before anything else here: it holds the owner's catalog and thematic claim rules.

@@ -1,3 +1,9 @@
+---
+name: Create Song
+description: "Create a complete Suno-ready song package with style prompt + lyrics + parameters through guided creative conversation."
+code: CS
+---
+
 **Language:** Use `{communication_language}` for all output.
 
 **Preference shard first.** If `{project-root}/docs/mac-preferences-packages.md` exists (the wake lists it under `voice_context.preference_shards`), read it in full before anything else here: it holds the owner's package, prompt, slider and pipeline rules. The pipeline guard blocks a package presented without it. Before a fresh, never-done or variety claim about the catalog, read `{project-root}/docs/mac-preferences-verification.md` the same way, if it exists.

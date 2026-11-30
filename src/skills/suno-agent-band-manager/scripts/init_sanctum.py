@@ -10,7 +10,7 @@ Creates the BMad v7 memory-agent sanctum at
 with the identity files from the templates (PERSONA, CREED with the Dominion
 folded in, BOND, HOW-I-REMEMBER, PULSE), CAPABILITIES.md from assets/menu.csv
 (the same source as the menu), the standing files seeded from the sections of
-MEMORY-template.md, the disciplines and incidents sliced from the skill's
+MEMORY-seed.md, the disciplines and incidents sliced from the skill's
 authored creed (`_sanctum_seed.CREED_SOURCE_REL`), and the empty
 memory/<kind>/, raw/ and capabilities/ folders.
 
@@ -63,7 +63,7 @@ def _load_sanctum_seed():
 
 _seed = _load_sanctum_seed()
 
-# Templates -> identity files at the sanctum root. MEMORY-template.md is not
+# Templates -> identity files at the sanctum root. MEMORY-seed.md is not
 # copied whole: its sections seed the standing files under memory/.
 TEMPLATE_FILES = [
     "PERSONA-template.md",
@@ -72,7 +72,7 @@ TEMPLATE_FILES = [
     "HOW-I-REMEMBER-template.md",
     "PULSE-template.md",
 ]
-MEMORY_TEMPLATE = "MEMORY-template.md"
+MEMORY_TEMPLATE = "MEMORY-seed.md"
 
 
 def builtin_roster(project_root: Path, skill_path: Path) -> list[dict]:
@@ -179,7 +179,7 @@ def scaffold(project_root: Path, skill_path: Path, sanctum_dir: str | None = Non
         (sanctum_path / output_name).write_text(content, encoding="utf-8")
         created.append(output_name)
 
-    # The standing files, seeded from the sections of MEMORY-template.md.
+    # The standing files, seeded from the sections of MEMORY-seed.md.
     memory_template = assets_dir / MEMORY_TEMPLATE
     text = _seed.substitute_vars(memory_template.read_text(encoding="utf-8"), variables)
     _, sections = _seed.split_sections(text)

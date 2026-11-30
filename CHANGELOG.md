@@ -28,6 +28,12 @@ Work toward 5.0.0, the major release that moves the module onto BMad v7.0.1.
 
 ### Changed
 
+- **Mac now follows BMad's stock memory-agent shape, and keeps his own waking on top.**
+  - **Stock scripts:** BMad v7.0.1's `wake.py`, `init-sanctum.py` and `frontmatter.py` ship in Mac's `scripts/` unchanged, and both work on his skill and on an existing sanctum.
+  - **Mac's own waking:** `pre_activate.py` is still what activation runs. It adds the upgrade, repair and template-upgrade modes, the pipeline guard and songbook state, and the menu with the skill-routed items.
+  - **Capability frontmatter:** the four built-in capabilities (Create Song, Refine Song, Browse Songbook, Save Memory) now carry `name`, `description` and `code` frontmatter, which is what the stock wake lists. A test keeps it in step with `assets/menu.csv`.
+  - **Seeds:** a `CAPABILITIES-template.md` seed is added. The two seeds outside the shape are renamed `ACCESS-BOUNDARIES-seed.md` and `MEMORY-seed.md`, so the stock scaffolder writes only the shape's files.
+  - **Retiring a learned capability:** add `retired: true` to its frontmatter, as the stock shape does.
 - **Every `{skill-root}` and `{project-root}` path in a `uv run` command is now in double quotes**, as BMad v7.0.1's path rules ask, so a project path with spaces doesn't split. This touches each skill's `SKILL.md` and references, and Mac's sanctum templates, so Mac's next waking offers a template upgrade.
 
 ## [4.1.1] - 2026-11-28

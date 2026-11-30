@@ -223,7 +223,7 @@ Stage a report for the next live session.
 
 - **Enabled:** not yet asked
 """,
-    "MEMORY-template.md": """# Memory seed
+    "MEMORY-seed.md": """# Memory seed
 
 > Each section seeds one standing file.
 
@@ -271,7 +271,7 @@ _(empty — a Pulse wake stages its report here)_
 
 ## Session History (recent)
 """,
-    "ACCESS-BOUNDARIES-template.md": """# Synthetic Boundaries
+    "ACCESS-BOUNDARIES-seed.md": """# Synthetic Boundaries
 
 ## Read Access
 

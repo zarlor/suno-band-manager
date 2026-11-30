@@ -222,8 +222,8 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(json.loads(captured.out)["status"], "incomplete")
 
     def test_missing_template_is_an_error_and_nothing_is_created(self):
-        for victim in ("assets/PERSONA-template.md", "assets/MEMORY-template.md",
-                       "assets/ACCESS-BOUNDARIES-template.md", mod._seed.CREED_SOURCE_LABEL):
+        for victim in ("assets/PERSONA-template.md", "assets/MEMORY-seed.md",
+                       "assets/ACCESS-BOUNDARIES-seed.md", mod._seed.CREED_SOURCE_LABEL):
             with self.subTest(missing=victim):
                 skill = make_skill(self.tmp_path, name="skill-" + victim.replace("/", "-"))
                 (skill / victim).unlink()
@@ -307,7 +307,7 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         sanctum = sanctum_of(self.project)
         self.assertEqual(mod._seed.classify_sanctum(sanctum)["sidecar_format"], "v7")
         for name in (n.replace("-template.md", ".md") for n in SKILL_ASSETS if n.endswith("-template.md")
-                     and n not in ("MEMORY-template.md", "ACCESS-BOUNDARIES-template.md")):
+                     and n not in ("MEMORY-seed.md", "ACCESS-BOUNDARIES-seed.md")):
             text = (sanctum / name).read_text(encoding="utf-8")
             self.assertTrue(text.strip(), name)
             for token in TOKENS:

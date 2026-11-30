@@ -39,7 +39,7 @@ type: prompt | script | multi-file | external
 ---
 ```
 
-The code must not clash with a code already on Mac's menu (the codes in the skill's `assets/menu.csv`) — a clashing learned row is left off the menu.
+The code must not clash with a code already on Mac's menu (the codes in the skill's `assets/menu.csv`) — a clashing learned row is left off the menu. `name`, `description` and `code` are required: BMad's stock `scripts/wake.py`, which ships beside Mac's own waking, lists learned capabilities from this frontmatter.
 
 ## Creating a capability
 
@@ -53,4 +53,4 @@ Explore what the owner needs before writing anything, draft it, show it, refine 
 
 ## Refining and retiring
 
-When you refine a capability, update the file in place and note the change in today's session note. When it stops earning its place — the canon's retirement test: it no longer beats what you would do bare — remove its CAPABILITIES.md row, keep the file so the owner can bring it back, and note the retirement in the session note.
+When you refine a capability, update the file in place and note the change in today's session note. When it stops earning its place — the canon's retirement test: it no longer beats what you would do bare — remove its CAPABILITIES.md row, add `retired: true` to the file's frontmatter, keep the file so the owner can bring it back, and note the retirement in the session note.

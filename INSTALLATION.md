@@ -25,7 +25,7 @@ The module installs one of two ways. **As a BMad module is the standard** and th
 | Method | As a BMad module | Standalone |
 |---|---|---|
 | From a clone (recommended; brings the multi-machine sync scripts and the standing-order files) | Steps 1–4 below | Steps 1, 2 and 4 below (skip step 3) |
-| `npx skills` (no clone) | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad`, then `npx skills add zarlor/suno-band-manager`, then `bmad setup suno` | `npx skills add zarlor/suno-band-manager` only |
+| `npx skills` (no clone) | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, then `npx skills add zarlor/suno-band-manager`, then `bmad setup suno` | `npx skills add zarlor/suno-band-manager` only |
 | Plugin marketplace (Claude Code, Codex) | Install the `suno-band-manager` plugin and BMad (`bmad-core-tools` from `bmad-code-org/bmad-plugins`), then `bmad setup suno` — see [Installation as a plugin](#installation-as-a-plugin-claude-code-codex) | The `suno-band-manager` plugin only |
 
 ---
@@ -62,7 +62,7 @@ This links the six Suno skills and `bmod-suno`, the module record BMad's setup r
 Install BMad's `bmad` skill if the project doesn't have it (BMad v7; the skill's version string is 6.13.0-next or later):
 
 ```bash
-npx skills add bmad-code-org/BMAD-METHOD --skill bmad
+npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools
 ```
 
 Then ask it, in your LLM CLI:
@@ -99,7 +99,7 @@ Tell Mac what kind of song you want. See the [Usage Guide](USAGE.md) for all fea
 BMad v7 installs modules with the `skills` CLI instead of the old `npx bmad-method install` installer. To install the module straight from GitHub:
 
 ```bash
-npx skills add bmad-code-org/BMAD-METHOD --skill bmad   # BMad module setup: if the project doesn't have BMad's bmad skill yet
+npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools   # BMad module setup: if the project doesn't have BMad's bmad skill yet
 npx skills add zarlor/suno-band-manager
 ```
 
@@ -131,7 +131,7 @@ codex plugin marketplace add zarlor/suno-band-manager
 
 Then install the `suno-band-manager` plugin. The Codex manifest follows BMad's own plugin format but hasn't been tested against Codex yet; if it gives you trouble, use `npx skills` instead.
 
-**As a BMad module:** also install BMad. Through its marketplace, add `bmad-code-org/bmad-plugins` and install `bmad-core-tools`, which includes the `bmad` hub (or use `npx skills add bmad-code-org/BMAD-METHOD --skill bmad`). Then ask `bmad setup suno`. **Standalone:** the plugin alone is enough.
+**As a BMad module:** also install BMad. Through its marketplace, add `bmad-code-org/bmad-plugins` and install `bmad-core-tools`, which includes the `bmad` hub (or use `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`). Then ask `bmad setup suno`. **Standalone:** the plugin alone is enough.
 
 **Notes:**
 - Use one installation method per skill. Installing the module both as a plugin and with `npx skills` gives you duplicate commands.
@@ -329,7 +329,7 @@ Keep `uv` current as well (`uv self update`). The first audio-script run after a
 
 Module 4.0.0 drops BMad v6 support and the `suno-setup` skill.
 
-1. Install BMad's `bmad` skill: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad`.
+1. Install BMad's `bmad` skill: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`.
 2. `git pull`, then rerun `./link-skills.sh` (or `./link-skills.ps1`). It removes the dangling `suno-setup` links and links `bmod-suno`.
 3. Ask `bmad setup suno`. It doesn't read the old `_bmad/config.yaml`, so answer the setup questions again (see [Configuration](#configuration)). It offers to delete the retired `suno-setup` skill and to remove other v6 leftovers (it backs up `_bmad/` first).
 4. If you used the pipeline guard, nothing changes: the hook still runs `suno-agent-band-manager/scripts/pipeline_guard.py`.

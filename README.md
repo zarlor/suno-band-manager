@@ -135,7 +135,7 @@ These are all optional — the full song creation and refinement workflow works 
 | | As a BMad module (standard) | Standalone |
 |---|---|---|
 | From a clone | Clone, `./link-skills.sh`, install the `bmad` skill, `bmad setup suno` | Clone, `./link-skills.sh` |
-| `npx skills` | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad`, `npx skills add zarlor/suno-band-manager`, `bmad setup suno` | `npx skills add zarlor/suno-band-manager` |
+| `npx skills` | `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`, `npx skills add zarlor/suno-band-manager`, `bmad setup suno` | `npx skills add zarlor/suno-band-manager` |
 | Plugin (Claude Code, Codex) | The `suno-band-manager` plugin plus BMad's `bmad-core-tools` plugin, then `bmad setup suno` | The `suno-band-manager` plugin |
 
 The full comparison, with what each setup gives you, is in [INSTALLATION.md → Choose your setup](INSTALLATION.md#choose-your-setup).
@@ -155,7 +155,7 @@ The link script creates symlinks in `.claude/skills/`, `.agents/skills/` and `.g
 Setup belongs to BMad's `bmad` skill. Install it if your project doesn't have it yet:
 
 ```bash
-npx skills add bmad-code-org/BMAD-METHOD --skill bmad
+npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools
 ```
 
 Then ask it to set up the module:
@@ -235,7 +235,7 @@ Keep `uv` current too (`uv self update`). After an update that raises an audio d
 
 ### Upgrading from module 3.x (BMad v6)
 
-Module 4.0.0 drops BMad v6 support. Install the `bmad` skill (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad`), pull the module, rerun `./link-skills.sh` (it drops the old `suno-setup` link), and run `bmad setup suno`. The old `_bmad/config.yaml` answers are not read any more, so answer the setup questions again. `bmad` offers to remove the retired `suno-setup` skill and other v6 leftovers. On his first waking after the upgrade, Mac converts his memory from `_bmad/_memory/band-manager-sidecar/` to the BMad v7 sanctum at `_bmad/memory/suno-agent-band-manager/`: backup first, the plan shown before anything is written, and the old folder kept until you say to remove it.
+Module 4.0.0 drops BMad v6 support. Install the `bmad` skill (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`), pull the module, rerun `./link-skills.sh` (it drops the old `suno-setup` link), and run `bmad setup suno`. The old `_bmad/config.yaml` answers are not read any more, so answer the setup questions again. `bmad` offers to remove the retired `suno-setup` skill and other v6 leftovers. On his first waking after the upgrade, Mac converts his memory from `_bmad/_memory/band-manager-sidecar/` to the BMad v7 sanctum at `_bmad/memory/suno-agent-band-manager/`: backup first, the plan shown before anything is written, and the old folder kept until you say to remove it.
 
 ## Multi-LLM Compatibility
 

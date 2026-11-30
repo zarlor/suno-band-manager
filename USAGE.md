@@ -599,7 +599,7 @@ Mac orchestrates five specialized skills. You can use them directly through Mac'
 - `/suno-feedback-elicitor` -- Diagnose a take directly (adjustment recommendations, no rebuild)
 - `/suno-playlist-sequencer` -- Sequence a band's playlist directly
 
-To set or change the module's answers (Suno tier, default mode, PyTorch audio tools, folders), ask BMad's `bmad` skill: `bmad setup suno`. Install it first if needed: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad`.
+To set or change the module's answers (Suno tier, default mode, PyTorch audio tools, folders), ask BMad's `bmad` skill: `bmad setup suno`. Install it first if needed: `npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`.
 
 **Other LLM CLIs:** Skills in `.agents/skills/` are auto-discovered. Use your tool's native skill activation (e.g., `@skill-name` in Windsurf, `$skill-name` in Codex, or by description match in Gemini CLI).
 

@@ -4,14 +4,6 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [Unreleased]
-
-### Changed
-
-- **Standalone is the standard setup; BMad is an optional add-on.** The docs (README, INSTALLATION, USAGE, the module's help files and the skills' instructions) lead with `npx skills add zarlor/suno-band-manager` and say why you might add BMad: setup answers saved once for every skill, team and personal overrides (`bmad-customize`), `bmad`'s help and next steps, and managed updates with retired-skill cleanup. Without BMad, no skill warns or offers `bmad setup suno` any more: the defaults apply quietly, and Mac's wake reports `"bmad": false` as plain state. During First Breath Mac asks your Suno plan if he doesn't know it yet, keeps it in his memory, and may mention BMad once. Until you tell him, every skill assumes the Free plan (no sliders or Exclude Styles); the style prompt builder now builds for Free with a note, headless included, instead of stopping, and the skills read the plan Mac recorded when you invoke them directly. With BMad installed, everything works as before.
-
----
-
 ## [5.0.0] - 2026-11-30
 
 The major release held for BMad v7's stable release. It moves the module onto BMad **7.0.1** and adds **Send to Suno**: Mac sends a pipeline-built package through your own Suno MCP connection, checks what landed, and downloads a keeper with your yes. It also brings Mac onto BMad's stock memory-agent shape and adds the late-November Suno research.
@@ -68,6 +60,7 @@ The major release held for BMad v7's stable release. It moves the module onto BM
 
 ### Changed
 
+- **Standalone is the standard setup; BMad is an optional add-on.** The docs (README, INSTALLATION, USAGE, the module's help files and the skills' instructions) lead with `npx skills add zarlor/suno-band-manager` and say why you might add BMad: setup answers saved once for every skill, team and personal overrides (`bmad-customize`), `bmad`'s help and next steps, and managed updates with retired-skill cleanup. Without BMad, no skill warns or offers `bmad setup suno` any more: the defaults apply quietly, and Mac's wake reports `"bmad": false` as plain state. During First Breath Mac asks your Suno plan if he doesn't know it yet, keeps it in his memory, and may mention BMad once. Until you tell him, every skill assumes the Free plan (no sliders or Exclude Styles); the style prompt builder now builds for Free with a note, headless included, instead of stopping, and the skills read the plan Mac recorded when you invoke them directly. With BMad installed, everything works as before.
 - **Mac now follows BMad's stock memory-agent shape, and keeps his own waking on top.**
   - **Stock scripts:** BMad v7.0.1's `wake.py`, `init-sanctum.py` and `frontmatter.py` ship in Mac's `scripts/` unchanged, and both work on his skill and on an existing sanctum.
   - **Mac's own waking:** `pre_activate.py` is still what activation runs. It adds the upgrade, repair and template-upgrade modes, the pipeline guard and songbook state, and the menu with the skill-routed items.

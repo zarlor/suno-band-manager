@@ -144,6 +144,14 @@ class VisualsPlanTest(unittest.TestCase):
             self.assertEqual(neg.returncode, 1)
             self.assertIn(">= 0", json.loads(neg.stdout)["error"])
 
+            ext = _run("budget", "--plan", str(plan), "--mode", "animatic", "--keyframe-source", "external")
+            self.assertEqual(ext.returncode, 0, ext.stderr)
+            ext_m = json.loads(ext.stdout)["metrics"]
+            self.assertEqual(ext_m["keyframe_source"], "external")
+            self.assertEqual(ext_m["keyframe_credits"], 0)
+            self.assertEqual(ext_m["total_credits"], 0)
+            self.assertEqual(ext_m["comparison"]["animatic_external_upload"]["credits"], 0)
+
     def test_validate_ready_batches_by_8_includes_prompts_and_dry_run_args(self):
         with tempfile.TemporaryDirectory() as td:
             plan = Path(td) / "plan.json"

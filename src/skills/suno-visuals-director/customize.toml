@@ -20,6 +20,17 @@ persistent_facts = []
 # or change the per-song folder naming pattern.
 storyboard_output_path = "{output_folder}/{active_initiative}/storyboard-{song-slug}"
 
+# Default keyframe image source when building a Suno Visuals Sequence:
+#   "ask"      = offer Suno native (`image-1`/`image-2`/`image-4`) vs. 0-credit external/BYO upload
+#   "suno"     = generate keyframes on Suno via `sequence-generate`
+#   "external" = generate keyframes outside Suno via `external_frames.py` (or native host image tool) and upload for 0 Visuals credits
+#   "local"    = upload pre-made local image files from `<storyboard_output_path>/frames/`
+keyframe_source = "ask"
+
+# Default provider passed to `scripts/external_frames.py` when `keyframe_source = "external"`:
+#   "auto" | "agy" | "gemini" | "openai" | "xai" | "openai-compat" | "manual"
+external_image_provider = "auto"
+
 # Instruction run when the storyboard handoff completes (Step 2), after a
 # Visuals MCP export/checkpoint (Step 3), or right before emitting headless JSON.
 # Empty = nothing.

@@ -465,22 +465,24 @@ def compute_budget(
     resolution: str | None = None,
     hero_shots: list[str] | int | None = None,
     wallet: int | None = None,
+    keyframe_source: str = "suno",
 ) -> dict[str, Any]:
     """Compute exact Suno Visuals credit costs and compare animatic / hybrid / full motion."""
     models = index_models(models_doc)
-    if image_model not in models or models[image_model].get("media_type") != "image":
+    external_kf = keyframe_source in ("external", "local", "gemini", "openai", "xai")
+    if not external_kf and (image_model not in models or models[image_model].get("media_type") != "image"):
         fail(f"Unknown image model `{image_model}`. Available: {[k for k, v in models.items() if v.get('media_type') == 'image']}")
     if video_model not in models or models[video_model].get("media_type") != "video":
         fail(f"Unknown video model `{video_model}`. Available: {[k for k, v in models.items() if v.get('media_type') == 'video']}")
 
-    img_cfg = models[image_model]
+    img_cfg = models.get(image_model) or {}
     vid_cfg = models[video_model]
     res = resolution or vid_cfg.get("default_resolution") or next(iter(vid_cfg.get("credits_per_second", {})), "480p")
     cps_map = vid_cfg.get("credits_per_second") or {}
     if res not in cps_map:
         fail(f"Resolution `{res}` not supported by `{video_model}` (supported: {list(cps_map.keys())})")
 
-    img_cost = int(img_cfg["credits_per_generation"])
+    img_cost = 0 if external_kf else int(img_cfg["credits_per_generation"])
     vid_cps = int(cps_map[res])
 
     known_ids = {str(s["shot_id"]) for s in shots if isinstance(s, dict) and s.get("shot_id")}
@@ -524,6 +526,10 @@ def compute_budget(
     img1_cost = int(models.get("image-1", {}).get("credits_per_generation", 1))
 
     comparison = {
+        "animatic_external_upload": {
+            "description": f"{n_keyframes} external/Gemini/BYO keyframes uploaded via visuals-upload-* + free sequence-export",
+            "credits": 0,
+        },
         "animatic_image_1": {
             "description": f"{n_keyframes} keyframes on image-1 + free sequence-export (stills + synced lyrics)",
             "credits": n_keyframes * img1_cost,
@@ -545,7 +551,8 @@ def compute_budget(
 
     result: dict[str, Any] = {
         "mode": mode,
-        "image_model": image_model,
+        "keyframe_source": "external" if external_kf else "suno",
+        "image_model": "external-upload" if external_kf else image_model,
         "image_credits_per_gen": img_cost,
         "video_model": video_model,
         "video_resolution": res,
@@ -788,6 +795,7 @@ def validate_plan(plan: dict[str, Any], models_doc: dict[str, Any]) -> dict[str,
     }
 
     mode = "motion" if len(clip_shots) == len(valid_shots) else ("hybrid" if clip_shots else "animatic")
+    kf_source = str(plan.get("keyframe_source") or "suno")
     budget = (
         compute_budget(
             shots=valid_shots,
@@ -797,6 +805,7 @@ def validate_plan(plan: dict[str, Any], models_doc: dict[str, Any]) -> dict[str,
             video_model=video_model,
             hero_shots=[str(s["shot_id"]) for s in clip_shots] if clip_shots else None,
             wallet=plan.get("wallet_credits"),
+            keyframe_source=kf_source,
         )
         if models_ok
         else None
@@ -828,6 +837,7 @@ def render_storyboard_markdown(plan: dict[str, Any], models_doc: dict[str, Any],
     clip_ids = [str(s["shot_id"]) for s in shots if s.get("mode") == "clip"]
     mode = "motion" if len(clip_ids) == len(shots) else ("hybrid" if clip_ids else "animatic")
     effective_wallet = wallet if wallet is not None else plan.get("wallet_credits")
+    kf_source = str(plan.get("keyframe_source") or "suno")
 
     budget = compute_budget(
         shots=shots,
@@ -837,6 +847,7 @@ def render_storyboard_markdown(plan: dict[str, Any], models_doc: dict[str, Any],
         video_model=video_model,
         hero_shots=clip_ids if clip_ids else None,
         wallet=effective_wallet,
+        keyframe_source=kf_source,
     )
 
     lines = [
@@ -864,6 +875,7 @@ def render_storyboard_markdown(plan: dict[str, Any], models_doc: dict[str, Any],
                 if "wallet_credits" in budget
                 else ""
             ),
+            f"- **Animatic (external/Gemini upload + free export):** `0` credits",
             f"- **Animatic (`image-1` + free export):** `{budget['comparison']['animatic_image_1']['credits']}` credits",
             f"- **Hybrid (`image-1` + 3 hero shots on `video-1` 480p):** `{budget['comparison']['hybrid_3_hero_video_1']['credits']}` credits",
             f"- **Full Motion (`video-1` 480p / `video-2` 720p):** `{budget['comparison']['full_motion_video_1_480p']['credits']}` / `{budget['comparison']['full_motion_video_2_720p']['credits']}` credits",
@@ -947,6 +959,7 @@ def build_parser() -> argparse.ArgumentParser:
     bg.add_argument("--shots", type=int, default=None, help="Shot count (if no --plan; defaults to duration / 10).")
     bg.add_argument("--mode", choices=("animatic", "hybrid", "motion"), default="animatic")
     bg.add_argument("--image-model", default="image-1")
+    bg.add_argument("--keyframe-source", choices=("suno", "external"), default="suno", help="Use Suno image credits (`suno`) or 0-Visuals-credit external uploads (`external`).")
     bg.add_argument("--video-model", default="video-1")
     bg.add_argument("--resolution", default=None)
     bg.add_argument("--hero-shots", default=None, help="For hybrid: non-negative integer count (e.g. 3) or comma-separated shot IDs.")
@@ -1086,6 +1099,7 @@ def main(argv: list[str] | None = None) -> None:
             resolution=args.resolution,
             hero_shots=hero_arg,
             wallet=args.wallet,
+            keyframe_source=args.keyframe_source,
         )
         envelope = {
             "script": SCRIPT_NAME,

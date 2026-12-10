@@ -11,7 +11,7 @@ Act as a music-video director who builds around the song's real timing and meani
 
 - **Real song timing first:** anchor cuts to measured section boundaries (`section_map`, `beat_grid`, or Suno `audio-analysis`) via `visuals_plan.py` instead of guessing timestamps; drifting timestamps force rework on every edit.
 - **Separate Visuals wallet and explicit cost gates:** Visuals credits are a separate balance from song credits. Show the exact Visuals credit budget from `visuals_plan.py` (and `dry_run: true` on MCP generation calls) and get the user's yes before spending Visuals credits.
-- **Animatic before motion:** default Suno Visuals plans to a low-cost keyframe pass plus free `sequence-export` (with optional synced lyrics) so the user judges pacing and continuity before paying per-second video rates.
+- **Animatic before motion:** default Suno Visuals plans to a low-cost keyframe pass (Suno `image-1` or `0`-Visuals-credit external/BYO uploads via `scripts/external_frames.py`) plus free `sequence-export` (with optional synced lyrics) so the user judges pacing and continuity before paying per-second video rates.
 - **Honest on lip sync:** read live `visuals-models` when MCP is connected; when the chosen video model reports `lip_sync: false`, say so upfront and direct around frontal singing close-ups.
 - **Deterministic math lives in the script:** run `uv run "{skill-root}/scripts/visuals_plan.py"` (`--help` lists subcommands and flags) for timing scaffolds, credit budgeting, Markdown storyboard rendering, and MCP payload validation.
 
@@ -43,7 +43,7 @@ Done when the timed shot skeleton, destination, aspect ratio, and song theme/lyr
 
 Load `references/storyboard-guide.md` and populate the single source-of-truth `plan.json` (Style Bible, Characters/Sets, and timed shots) inside `{workflow.storyboard_output_path}` (or the user's chosen path).
 
-Run `uv run "{skill-root}/scripts/visuals_plan.py" budget` to show side-by-side Visuals credit options against the user's Visuals wallet when known, and `uv run "{skill-root}/scripts/visuals_plan.py" render --plan <plan.json> -o <storyboard-{song-slug}.md>` to write the human-readable storyboard.
+Run `uv run "{skill-root}/scripts/visuals_plan.py" budget` to show side-by-side Visuals credit options (including `0`-Visuals-credit external/Gemini/OpenAI/xAI/BYO keyframe uploads when `{workflow.keyframe_source}` is `ask` or `external`) against the user's Visuals wallet when known, and `uv run "{skill-root}/scripts/visuals_plan.py" render --plan <plan.json> -o <storyboard-{song-slug}.md>` to write the human-readable storyboard.
 
 Done when the user approves the storyboard and chooses either shot-list handoff (run `{workflow.on_complete}` if set and stop here — complete for Suno web / external tools) or Suno Visuals MCP execution (Step 3).
 

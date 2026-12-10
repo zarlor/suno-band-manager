@@ -1,0 +1,237 @@
+"""Unit tests for external_frames.py (multi-provider keyframe helper & Suno upload scanner)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import subprocess
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import external_frames as ef  # noqa: E402
+
+SCRIPT = SCRIPTS_DIR / "external_frames.py"
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+WEBP_BYTES = b"RIFF\x24\x00\x00\x00WEBP" + b"\x00" * 24
+
+
+def _sample_plan() -> dict:
+    return {
+        "title": "Distant Mourning",
+        "aspect": "16:9",
+        "sequence_id": "cmp_test_123",
+        "style": {
+            "medium": "1970s Hammer horror 35mm film",
+            "palette": "Midnight slate blue, bone ivory",
+            "avoid": "No text, no watermarks",
+        },
+        "characters": [
+            {"name": "The Watcher", "description": "Tall silhouetted figure in a charcoal trench coat"}
+        ],
+        "sets": [
+            {"name": "Crypt Courtyard", "description": "Sunken fog-filled stone courtyard"}
+        ],
+        "shots": [
+            {
+                "shot_id": "shot-01",
+                "suno_shot_id": "suno-uuid-01",
+                "time_range": "0:00-0:10",
+                "duration_s": 10,
+                "section": "Intro",
+                "characters": ["The Watcher"],
+                "set": "Crypt Courtyard",
+                "prompt": "Wide establishing frame under an onyx-spotted moon.",
+            },
+            {
+                "shot_id": "shot-02",
+                "suno_shot_id": "suno-uuid-02",
+                "time_range": "0:10-0:20",
+                "duration_s": 10,
+                "section": "Interlude",
+                "characters": [],
+                "set": "",
+                "prompt": "Antique wind-up music box in a shaft of moonlight.",
+            },
+        ],
+    }
+
+
+def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
+def test_detect_image_mime() -> None:
+    assert ef.detect_image_mime(PNG_BYTES) == "image/png"
+    assert ef.detect_image_mime(JPG_BYTES) == "image/jpeg"
+    assert ef.detect_image_mime(WEBP_BYTES) == "image/webp"
+    assert ef.detect_image_mime(b"BM\x00\x00") == "image/bmp"
+    assert ef.detect_image_mime(b"not an image") is None
+
+
+def test_compose_shot_prompt_omits_empty_set() -> None:
+    plan = _sample_plan()
+    p1 = ef.compose_shot_prompt(plan, plan["shots"][0])
+    assert "The Watcher" in p1
+    assert "Crypt Courtyard" in p1
+    assert "No text, no watermarks" in p1
+
+    p2 = ef.compose_shot_prompt(plan, plan["shots"][1])
+    assert "music box" in p2
+    assert "Setting:" not in p2
+    assert "Characters in frame:" not in p2
+
+
+def test_resolve_provider_priority(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("SUNO_VISUALS_IMAGE_PROVIDER", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(ef.shutil, "which", lambda _cmd: None)
+    assert ef.resolve_provider("auto")[0] == "manual"
+
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    assert ef.resolve_provider("auto")[0] == "xai"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    assert ef.resolve_provider("auto")[0] == "openai"
+
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-test")
+    assert ef.resolve_provider("auto")[0] == "gemini"
+
+    monkeypatch.setenv("SUNO_VISUALS_IMAGE_PROVIDER", "xai")
+    assert ef.resolve_provider("auto") == ("xai", "env:SUNO_VISUALS_IMAGE_PROVIDER")
+
+
+def test_generate_manual_and_agy_write_prompt_cards(tmp_path: Path) -> None:
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(_sample_plan()), encoding="utf-8")
+
+    for provider in ("manual", "agy"):
+        out_dir = tmp_path / f"frames-{provider}"
+        proc = _run("generate", "--plan", str(plan_file), "--out-dir", str(out_dir), "--provider", provider)
+        assert proc.returncode == 0, proc.stderr
+        data = json.loads(proc.stdout)
+        assert data["status"] == "pass"
+        assert data["provider"] == provider
+        assert data["visuals_credits_cost"] == 0
+        assert Path(data["prompt_cards"]).is_file()
+        assert Path(data["manifest"]).is_file()
+        manifest = json.loads(Path(data["manifest"]).read_text(encoding="utf-8"))
+        assert len(manifest["items"]) == 2
+
+
+def test_generate_via_gemini_primary_and_imagen_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gem-key")
+    b64_png = base64.b64encode(PNG_BYTES).decode("ascii")
+
+    with mock.patch.object(
+        ef,
+        "_http_post_json",
+        return_value={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": b64_png}}]}}]},
+    ) as m_post:
+        raw, model = ef.generate_via_gemini("test prompt", aspect="16:9")
+        assert raw == PNG_BYTES
+        assert model == ef.DEFAULT_GEMINI_MODEL
+        called_url = m_post.call_args[0][0]
+        assert ef.DEFAULT_GEMINI_MODEL in called_url
+        assert ":generateContent" in called_url
+
+    # Automatic fallback to imagen-4.0-generate-001 when default primary errors
+    calls: list[str] = []
+
+    def _side_effect(url: str, payload: dict, **kwargs):
+        calls.append(url)
+        if ef.DEFAULT_GEMINI_MODEL in url:
+            raise RuntimeError("HTTP 404 preview unavailable")
+        return {"predictions": [{"bytesBase64Encoded": b64_png}]}
+
+    with mock.patch.object(ef, "_http_post_json", side_effect=_side_effect):
+        raw, model = ef.generate_via_gemini("test prompt", aspect="16:9")
+        assert raw == PNG_BYTES
+        assert model == ef.FALLBACK_GEMINI_MODEL
+        assert len(calls) == 2 and ":predict" in calls[1]
+
+
+def test_generate_via_openai_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    b64_png = base64.b64encode(PNG_BYTES).decode("ascii")
+
+    with mock.patch.object(ef, "_http_post_json", return_value={"data": [{"b64_json": b64_png}]}) as m_post:
+        raw, model = ef.generate_via_openai("test prompt", aspect="16:9", quality="medium")
+        assert raw == PNG_BYTES
+        assert model == ef.DEFAULT_OPENAI_MODEL
+        url, payload = m_post.call_args[0][0], m_post.call_args[0][1]
+        assert url.endswith("/images/generations")
+        assert payload["size"] == "1536x1024"
+        assert payload["quality"] == "medium"
+        assert "response_format" not in payload
+
+
+def test_generate_via_xai_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    b64_jpg = base64.b64encode(JPG_BYTES).decode("ascii")
+
+    with mock.patch.object(ef, "_http_post_json", return_value={"data": [{"b64_json": b64_jpg, "mime_type": "image/jpeg"}]}) as m_post:
+        raw, model = ef.generate_via_xai("test prompt", aspect="9:16")
+        assert raw == JPG_BYTES
+        assert model == ef.DEFAULT_XAI_MODEL
+        url, payload = m_post.call_args[0][0], m_post.call_args[0][1]
+        assert "api.x.ai/v1/images/generations" in url
+        assert payload["aspect_ratio"] == "9:16"
+        assert payload["response_format"] == "b64_json"
+
+
+def test_generate_via_openai_compat_url_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CUSTOM_IMG_KEY", "tok-123")
+    with (
+        mock.patch.object(ef, "_http_post_json", return_value={"data": [{"url": "https://cdn.example/frame.webp"}]}),
+        mock.patch.object(ef, "_http_get_bytes", return_value=WEBP_BYTES),
+    ):
+        raw, model = ef.generate_via_openai_compat(
+            "test prompt",
+            aspect="1:1",
+            base_url="https://api.example.com/v1",
+            api_key_env="CUSTOM_IMG_KEY",
+            model="flux-pro",
+        )
+        assert raw == WEBP_BYTES
+        assert model == "flux-pro"
+
+
+def test_scan_validates_magic_bytes_and_upload_skeleton(tmp_path: Path) -> None:
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(_sample_plan()), encoding="utf-8")
+    frames_dir = tmp_path / "frames"
+    frames_dir.mkdir()
+    (frames_dir / "shot-01.jpg").write_bytes(JPG_BYTES)
+
+    proc = _run("scan", "--plan", str(plan_file), "--frames-dir", str(frames_dir))
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["status"] == "ready"
+    assert data["matched_count"] == 1
+    assert data["missing_shots"] == ["shot-02"]
+    assert data["visuals_credits_cost"] == 0
+    assert data["uploads"][0]["content_type"] == "image/jpeg"
+    assert data["sequence_update_skeleton"]["arguments"]["shots"][0]["shot_id"] == "suno-uuid-01"
+
+    # Corrupt file triggers blocked status (exit 1)
+    (frames_dir / "shot-02.png").write_bytes(b"corrupt-not-png")
+    proc_bad = _run("scan", "--plan", str(plan_file), "--frames-dir", str(frames_dir))
+    assert proc_bad.returncode == 1
+    bad_data = json.loads(proc_bad.stdout)
+    assert bad_data["status"] == "blocked"
+    assert any("shot-02" in msg for msg in bad_data["blocked"])

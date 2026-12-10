@@ -1,0 +1,821 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Multi-provider external keyframe generator and Suno upload planner (`0` Visuals credits).
+
+Lets any host agent (Antigravity, Claude Code, Codex, Cursor, OpenCode) generate
+or collect storyboard keyframes outside Suno and prepare them for Suno's free
+`visuals-upload-create` -> `visuals-upload-complete` -> `sequence-update` ->
+`sequence-export` workflow (`0` Suno Visuals credits, reserving the user's entire
+Visuals wallet for motion clips).
+
+Zero third-party dependencies — runs instantly via `uv run`.
+
+Providers (`--provider`):
+  - `auto`          : Honors `SUNO_VISUALS_IMAGE_PROVIDER` if set; else picks
+                      `gemini` (`GEMINI_API_KEY`/`GOOGLE_API_KEY`), then `openai`
+                      (`OPENAI_API_KEY`), then `xai` (`XAI_API_KEY`), then `agy`
+                      if Antigravity CLI is on PATH, else `manual`.
+  - `agy`           : Emits a ready-to-run manifest + per-shot prompt briefs for
+                      Antigravity's built-in `image-generator` subagent (uses
+                      Antigravity subscription tokens, zero per-use API billing).
+  - `gemini`        : Gemini Developer REST API (`gemini-3-pro-image-preview`
+                      with automatic fallback to `imagen-4.0-generate-001`, or
+                      override via `--model`). Live-tested provider family.
+  - `openai`        : OpenAI Images REST API (`/v1/images/generations`, default
+                      `gpt-image-2.5-flare`, override via `--model` or
+                      `SUNO_OPENAI_IMAGE_MODEL`). Documented REST wiring; unit-
+                      tested with mocked responses.
+  - `xai`           : xAI Grok Images REST API (`https://api.x.ai/v1/images/generations`,
+                      default `grok-imagine-image-2.0`, override via `--model` or
+                      `SUNO_XAI_IMAGE_MODEL`). Documented REST wiring; unit-
+                      tested with mocked responses.
+  - `openai-compat` : Any OpenAI-compatible `/images/generations` endpoint via
+                      `--base-url`, `--api-key-env`, and `--model`.
+  - `manual`        : Writes `prompt-cards.md` + `frames-manifest.json` with no
+                      network calls, for Gemini web, ChatGPT, Grok, Midjourney,
+                      Flux, or local art workflows.
+
+Subcommands:
+  generate  Build self-contained prompts from `plan.json` and generate frames
+            (or emit `agy` / `manual` prompt cards).
+  scan      Inspect a local `--frames-dir` against `plan.json`, verify Suno
+            upload rules (JPEG/PNG/WebP/BMP magic bytes, <= 10 MB), and emit the
+            sequential `visuals-upload-create` + `sequence-update` plan.
+
+Usage:
+    uv run external_frames.py generate --plan plan.json --provider manual
+    uv run external_frames.py generate --plan plan.json --provider gemini --shots shot-01,shot-11
+    uv run external_frames.py generate --plan plan.json --provider openai --model gpt-image-2.5-flare
+    uv run external_frames.py generate --plan plan.json --provider xai --model grok-imagine-image-2.0
+    uv run external_frames.py scan --plan plan.json --frames-dir frames/
+
+Exit codes:
+  0 = success (`status: "pass"` or `"ready"`)
+  1 = usage error, missing/invalid inputs, provider/HTTP failure, or blocked upload scan
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCRIPT_NAME = "external-frames"
+VERSION = "1.0.0"
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Suno visuals-upload-create image cap (10 MB)
+DEFAULT_TIMEOUT_SECONDS = 120
+
+DEFAULT_GEMINI_MODEL = "gemini-3-pro-image-preview"
+FALLBACK_GEMINI_MODEL = "imagen-4.0-generate-001"
+DEFAULT_GEMINI_BASE = "https://generativelanguage.googleapis.com"
+
+DEFAULT_OPENAI_MODEL = "gpt-image-2.5-flare"
+DEFAULT_OPENAI_BASE = "https://api.openai.com/v1"
+
+DEFAULT_XAI_MODEL = "grok-imagine-image-2.0"
+DEFAULT_XAI_BASE = "https://api.x.ai/v1"
+
+OPENAI_SIZE_BY_ASPECT = {
+    "16:9": "1536x1024",
+    "9:16": "1024x1536",
+    "1:1": "1024x1024",
+}
+
+ALLOWED_IMAGE_MIMES = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "image/bmp": ".bmp",
+}
+ALLOWED_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+
+def fail(message: str, code: int = 1, extra: dict[str, Any] | None = None) -> None:
+    payload: dict[str, Any] = {"script": SCRIPT_NAME, "status": "fail", "error": message}
+    if extra:
+        payload.update(extra)
+    print(json.dumps(payload, indent=2))
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def write_output(text: str, path: str | None) -> None:
+    if not path:
+        print(text)
+        return
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text + "\n", encoding="utf-8")
+    except OSError as exc:
+        fail(f"Cannot write {path}: {exc.strerror or exc}")
+
+
+def _load_json(path: Path, label: str) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        fail(f"Cannot read {label} ({path}): {exc.strerror or exc}")
+    except json.JSONDecodeError as exc:
+        fail(f"Invalid JSON in {label} ({path}): {exc}")
+    if not isinstance(data, dict):
+        fail(f"Expected JSON object in {label} ({path})")
+    if "shots" not in data and isinstance(data.get("metrics"), dict):
+        return data["metrics"]
+    return data
+
+
+def _slugify(name: str) -> str:
+    s = name.lower().replace("'", "").replace("\u2019", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s)
+    return re.sub(r"-+", "-", s).strip("-") or "item"
+
+
+def detect_image_mime(raw: bytes) -> str | None:
+    """Identify image MIME type from file header magic bytes (Suno-allowed types only)."""
+    if len(raw) >= 8 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if len(raw) >= 3 and raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if len(raw) >= 2 and raw[:2] == b"BM":
+        return "image/bmp"
+    return None
+
+
+def resolve_provider(requested: str) -> tuple[str, str]:
+    """Resolve `--provider` (`auto` honors env, then API keys, then `agy`, then `manual`)."""
+    req = requested.strip().lower()
+    if req != "auto":
+        return req, "explicit"
+    env_pref = os.environ.get("SUNO_VISUALS_IMAGE_PROVIDER", "").strip().lower()
+    if env_pref in ("agy", "gemini", "openai", "xai", "openai-compat", "manual"):
+        return env_pref, "env:SUNO_VISUALS_IMAGE_PROVIDER"
+    if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
+        return "gemini", "auto:GEMINI_API_KEY"
+    if os.environ.get("OPENAI_API_KEY"):
+        return "openai", "auto:OPENAI_API_KEY"
+    if os.environ.get("XAI_API_KEY"):
+        return "xai", "auto:XAI_API_KEY"
+    if shutil.which("agy"):
+        return "agy", "auto:agy_on_path"
+    return "manual", "auto:no_api_key_fallback_manual"
+
+
+def compose_shot_prompt(plan: dict[str, Any], shot: dict[str, Any]) -> str:
+    """Build a self-contained single-frame visual prompt from Style Bible + cast/set + shot."""
+    style = plan.get("style") or plan.get("style_bible") or {}
+    chars_by_name = {
+        str(c.get("name")): str(c.get("description") or "").strip()
+        for c in (plan.get("characters") or [])
+        if isinstance(c, dict) and c.get("name")
+    }
+    sets_by_name = {
+        str(st.get("name")): str(st.get("description") or "").strip()
+        for st in (plan.get("sets") or [])
+        if isinstance(st, dict) and st.get("name")
+    }
+
+    parts: list[str] = []
+    aspect = str(plan.get("aspect") or "16:9")
+    parts.append(f"Single cinematic {aspect} still frame.")
+
+    if isinstance(style, dict):
+        if style.get("medium"):
+            parts.append(f"Visual style: {style['medium']}.")
+        if style.get("palette"):
+            parts.append(f"Color palette and lighting: {style['palette']}.")
+    elif isinstance(style, str) and style.strip():
+        parts.append(f"Visual style: {style.strip()}.")
+
+    shot_prompt = str(shot.get("prompt") or "").strip()
+    if shot_prompt:
+        parts.append(f"Scene: {shot_prompt}")
+
+    cited_chars = [str(c) for c in (shot.get("characters") or []) if str(c) in chars_by_name]
+    if cited_chars:
+        char_lines = [
+            f"{name} ({chars_by_name[name]})" if chars_by_name[name] else name
+            for name in cited_chars
+        ]
+        parts.append(f"Characters in frame: {'; '.join(char_lines)}.")
+
+    set_name = str(shot.get("set") or "").strip()
+    if set_name and set_name in sets_by_name:
+        desc = sets_by_name[set_name]
+        parts.append(f"Setting: {set_name} ({desc})." if desc else f"Setting: {set_name}.")
+
+    avoid = style.get("avoid") if isinstance(style, dict) else None
+    if avoid:
+        parts.append(f"Strict avoids: {avoid}.")
+
+    return " ".join(parts)
+
+
+def _http_post_json(
+    url: str,
+    payload: dict[str, Any],
+    *,
+    headers: dict[str, str],
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:500]
+        except OSError:
+            pass
+        raise RuntimeError(f"HTTP {exc.code} from {url}: {err_body or exc.reason}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Network error calling {url}: {exc.reason}") from exc
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Non-JSON response from {url}: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"Unexpected JSON root from {url}")
+    return parsed
+
+
+def _http_get_bytes(url: str, *, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> bytes:
+    req = urllib.request.Request(url, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except (urllib.error.HTTPError, urllib.error.URLError) as exc:
+        raise RuntimeError(f"Failed downloading generated image URL ({url}): {exc}") from exc
+
+
+def _extract_gemini_image_bytes(resp: dict[str, Any]) -> bytes:
+    """Extract image bytes from either Gemini generateContent or Imagen predict responses."""
+    for cand in resp.get("candidates") or []:
+        content = cand.get("content") or {}
+        for part in content.get("parts") or []:
+            inline = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inline, dict) and inline.get("data"):
+                return base64.b64decode(inline["data"])
+    for pred in resp.get("predictions") or []:
+        b64 = pred.get("bytesBase64Encoded") or pred.get("image", {}).get("imageBytes")
+        if b64:
+            return base64.b64decode(b64)
+    raise RuntimeError("Gemini response contained no image payload.")
+
+
+def _extract_openai_style_image_bytes(resp: dict[str, Any], *, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> bytes:
+    data = resp.get("data")
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        item = data[0]
+        if item.get("b64_json"):
+            return base64.b64decode(item["b64_json"])
+        if item.get("url"):
+            return _http_get_bytes(str(item["url"]), timeout=timeout)
+    raise RuntimeError("Image API response contained neither `data[0].b64_json` nor `data[0].url`.")
+
+
+def generate_via_gemini(
+    prompt: str,
+    *,
+    aspect: str,
+    model: str | None = None,
+    ref_images: list[Path] | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set GEMINI_API_KEY (or GOOGLE_API_KEY) for `--provider gemini`.")
+
+    base = os.environ.get("SUNO_GEMINI_API_BASE", DEFAULT_GEMINI_BASE).rstrip("/")
+    chosen = model or os.environ.get("SUNO_GEMINI_IMAGE_MODEL") or DEFAULT_GEMINI_MODEL
+    headers = {"Content-Type": "application/json"}
+
+    def _call_generate_content(model_id: str) -> bytes:
+        parts: list[dict[str, Any]] = []
+        for rp in (ref_images or []):
+            if rp.is_file():
+                raw_ref = rp.read_bytes()
+                mime = detect_image_mime(raw_ref)
+                if mime:
+                    parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(raw_ref).decode("ascii")}})
+        parts.append({"text": prompt})
+        payload: dict[str, Any] = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {
+                "responseModalities": ["IMAGE"],
+                "imageConfig": {"aspectRatio": aspect},
+            },
+        }
+        url = f"{base}/v1beta/models/{urllib.parse.quote(model_id, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+        resp = _http_post_json(url, payload, headers=headers, timeout=timeout)
+        return _extract_gemini_image_bytes(resp)
+
+    def _call_imagen_predict(model_id: str) -> bytes:
+        payload = {
+            "instances": [{"prompt": prompt}],
+            "parameters": {"sampleCount": 1, "aspectRatio": aspect},
+        }
+        url = f"{base}/v1beta/models/{urllib.parse.quote(model_id, safe='')}:predict?key={urllib.parse.quote(api_key, safe='')}"
+        resp = _http_post_json(url, payload, headers=headers, timeout=timeout)
+        return _extract_gemini_image_bytes(resp)
+
+    if chosen.startswith("imagen-"):
+        return _call_imagen_predict(chosen), chosen
+
+    try:
+        return _call_generate_content(chosen), chosen
+    except RuntimeError as primary_err:
+        if model:
+            raise
+        try:
+            return _call_imagen_predict(FALLBACK_GEMINI_MODEL), FALLBACK_GEMINI_MODEL
+        except RuntimeError as fb_err:
+            raise RuntimeError(f"Primary `{chosen}` failed ({primary_err}); fallback `{FALLBACK_GEMINI_MODEL}` failed ({fb_err})") from fb_err
+
+
+def generate_via_openai(
+    prompt: str,
+    *,
+    aspect: str,
+    model: str | None = None,
+    quality: str | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set OPENAI_API_KEY for `--provider openai`.")
+    base = os.environ.get("SUNO_OPENAI_API_BASE", DEFAULT_OPENAI_BASE).rstrip("/")
+    chosen = model or os.environ.get("SUNO_OPENAI_IMAGE_MODEL") or DEFAULT_OPENAI_MODEL
+    payload: dict[str, Any] = {
+        "model": chosen,
+        "prompt": prompt,
+        "n": 1,
+        "size": OPENAI_SIZE_BY_ASPECT.get(aspect, "1536x1024"),
+    }
+    if quality:
+        payload["quality"] = quality
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    resp = _http_post_json(f"{base}/images/generations", payload, headers=headers, timeout=timeout)
+    return _extract_openai_style_image_bytes(resp, timeout=timeout), chosen
+
+
+def generate_via_xai(
+    prompt: str,
+    *,
+    aspect: str,
+    model: str | None = None,
+    quality: str | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    api_key = os.environ.get("XAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set XAI_API_KEY for `--provider xai`.")
+    base = os.environ.get("SUNO_XAI_API_BASE", DEFAULT_XAI_BASE).rstrip("/")
+    chosen = model or os.environ.get("SUNO_XAI_IMAGE_MODEL") or DEFAULT_XAI_MODEL
+    payload: dict[str, Any] = {
+        "model": chosen,
+        "prompt": prompt,
+        "n": 1,
+        "aspect_ratio": aspect,
+        "response_format": "b64_json",
+    }
+    if quality:
+        payload["quality"] = quality
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    resp = _http_post_json(f"{base}/images/generations", payload, headers=headers, timeout=timeout)
+    return _extract_openai_style_image_bytes(resp, timeout=timeout), chosen
+
+
+def generate_via_openai_compat(
+    prompt: str,
+    *,
+    aspect: str,
+    base_url: str,
+    api_key_env: str,
+    model: str,
+    quality: str | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    api_key = os.environ.get(api_key_env)
+    if not api_key:
+        raise RuntimeError(f"Set {api_key_env} for `--provider openai-compat`.")
+    payload: dict[str, Any] = {
+        "model": model,
+        "prompt": prompt,
+        "n": 1,
+        "size": OPENAI_SIZE_BY_ASPECT.get(aspect, "1536x1024"),
+    }
+    if quality:
+        payload["quality"] = quality
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    resp = _http_post_json(f"{base_url.rstrip('/')}/images/generations", payload, headers=headers, timeout=timeout)
+    return _extract_openai_style_image_bytes(resp, timeout=timeout), model
+
+
+def _existing_frame_for_shot(out_dir: Path, shot_id: str) -> Path | None:
+    for ext in ALLOWED_EXTS:
+        cand = out_dir / f"{shot_id}{ext}"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _save_image_bytes(out_dir: Path, stem: str, raw: bytes) -> tuple[Path, str]:
+    mime = detect_image_mime(raw)
+    if not mime or mime not in ALLOWED_IMAGE_MIMES:
+        raise RuntimeError("Generated payload is not a valid PNG/JPEG/WebP/BMP image.")
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise RuntimeError(f"Generated image exceeds Suno's 10 MB upload cap ({len(raw)} bytes).")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ext = ALLOWED_IMAGE_MIMES[mime]
+    # Remove stale files with another extension for the same stem so scan stays unambiguous
+    for old_ext in ALLOWED_EXTS:
+        old_path = out_dir / f"{stem}{old_ext}"
+        if old_ext != ext and old_path.is_file():
+            old_path.unlink()
+    target = out_dir / f"{stem}{ext}"
+    target.write_bytes(raw)
+    return target, mime
+
+
+def _write_prompt_cards(
+    plan: dict[str, Any],
+    items: list[dict[str, Any]],
+    out_dir: Path,
+    provider: str,
+) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    title = str(plan.get("title") or "Untitled Song")
+    aspect = str(plan.get("aspect") or "16:9")
+
+    md_lines = [
+        f"# External Keyframe Prompt Cards — {title}",
+        f"- **Aspect Ratio:** `{aspect}` · **Frames:** `{len(items)}` · **Target Folder:** `{out_dir}`",
+        f"- **Mode:** `{provider}` (save each frame as `<shot_id>.png` or `.jpg` in `{out_dir}`, then run `external_frames.py scan` to validate and upload to Suno for `0` Visuals credits)",
+        "",
+    ]
+    for it in items:
+        md_lines.extend(
+            [
+                f"## `{it['shot_id']}` ({it['time_range']}, {it['duration_s']}s — {it['section']})",
+                f"- **Save as:** `{it['suggested_path']}`",
+                "",
+                "```text",
+                it["prompt"],
+                "```",
+                "",
+            ]
+        )
+
+    cards_path = out_dir / "prompt-cards.md"
+    cards_path.write_text("\n".join(md_lines), encoding="utf-8")
+
+    manifest_path = out_dir / "frames-manifest.json"
+    manifest_payload = {
+        "script": SCRIPT_NAME,
+        "version": VERSION,
+        "title": title,
+        "aspect": aspect,
+        "provider": provider,
+        "out_dir": str(out_dir),
+        "items": items,
+    }
+    manifest_path.write_text(json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8")
+    return cards_path, manifest_path
+
+
+def scan_frames_dir(plan: dict[str, Any], frames_dir: Path) -> dict[str, Any]:
+    """Match local image files in `frames_dir` to `plan.json` shots and validate Suno upload limits."""
+    shots = plan.get("shots")
+    if not isinstance(shots, list) or not shots:
+        fail("Plan has no `shots` list.")
+    if not frames_dir.is_dir():
+        fail(f"Frames directory does not exist: {frames_dir}")
+
+    matched: list[dict[str, Any]] = []
+    missing: list[str] = []
+    blocked: list[str] = []
+
+    for idx, s in enumerate(shots, start=1):
+        sid = str(s.get("shot_id") or f"shot-{idx:02d}")
+        candidates: list[Path] = []
+        for stem in (sid, f"{idx:02d}", str(idx)):
+            for ext in ALLOWED_EXTS:
+                p = frames_dir / f"{stem}{ext}"
+                if p.is_file() and p not in candidates:
+                    candidates.append(p)
+
+        if not candidates:
+            missing.append(sid)
+            continue
+
+        chosen = candidates[0]
+        raw = chosen.read_bytes()
+        size_bytes = len(raw)
+        mime = detect_image_mime(raw)
+        if not mime:
+            blocked.append(f"{sid} ({chosen.name}): unrecognized image format (Suno accepts PNG, JPEG, WebP, BMP).")
+            continue
+        if size_bytes > MAX_UPLOAD_BYTES:
+            blocked.append(f"{sid} ({chosen.name}): {size_bytes} bytes exceeds Suno's 10 MB upload limit.")
+            continue
+
+        matched.append(
+            {
+                "shot_id": sid,
+                "suno_shot_id": s.get("suno_shot_id"),
+                "file": str(chosen),
+                "bytes": size_bytes,
+                "content_type": mime,
+                "visuals_upload_create_arguments": {
+                    "bytes": size_bytes,
+                    "content_type": mime,
+                },
+            }
+        )
+
+    title = str(plan.get("title") or "Untitled")
+    seed = f"{title}:{len(matched)}:{','.join(m['shot_id'] for m in matched)}"
+    idem = f"ext-upload-{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:16]}"
+
+    status = "blocked" if blocked or not matched else "ready"
+    return {
+        "script": SCRIPT_NAME,
+        "version": VERSION,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+        "frames_dir": str(frames_dir),
+        "total_shots": len(shots),
+        "matched_count": len(matched),
+        "missing_shots": missing,
+        "blocked": blocked,
+        "visuals_credits_cost": 0,
+        "uploads": matched,
+        "sequence_update_skeleton": {
+            "tool": "sequence-update",
+            "arguments": {
+                "id": plan.get("sequence_id") or "<sequence_id>",
+                "idempotency_key": idem,
+                "shots": [
+                    {
+                        "shot_id": m["suno_shot_id"] or f"<suno_shot_id:{m['shot_id']}>",
+                        "asset_id": f"<uploaded_asset_id:{m['shot_id']}>",
+                    }
+                    for m in matched
+                ],
+            },
+        },
+        "notes": [
+            "Upload each file sequentially: visuals-upload-create -> curl -F multipart POST -> visuals-upload-complete -> visuals-wait.",
+            "First upload on an account returns 403 upload_consent_required until the user accepts Suno's upload notice once at https://suno.com/create/visuals?visual_upload_notice=1.",
+            "All upload, sequence-update, and sequence-export calls cost 0 Suno Visuals credits.",
+        ],
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="Generate or validate external storyboard keyframes for 0-credit Suno Visuals uploads."
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+
+    gn = sub.add_parser("generate", help="Generate frames (or emit agy/manual prompt cards) from plan.json.")
+    gn.add_argument("--plan", required=True, help="Path to storyboard plan.json.")
+    gn.add_argument("--out-dir", default=None, help="Output folder for frames (default: <plan_dir>/frames).")
+    gn.add_argument("--shots", default=None, help="Optional comma-separated shot_ids to generate (e.g. shot-11,shot-12).")
+    gn.add_argument(
+        "--provider",
+        choices=("auto", "agy", "gemini", "openai", "xai", "openai-compat", "manual"),
+        default="auto",
+        help="Image provider backend (default: auto).",
+    )
+    gn.add_argument("--model", default=None, help="Override provider model ID.")
+    gn.add_argument("--base-url", default=None, help="Base URL for `--provider openai-compat` (e.g. https://.../v1).")
+    gn.add_argument("--api-key-env", default="OPENAI_API_KEY", help="Env var holding API key for `openai-compat`.")
+    gn.add_argument("--quality", default=None, help="Optional quality tier for OpenAI/xAI (e.g. low, medium, high).")
+    gn.add_argument("--overwrite", action="store_true", help="Regenerate frames even if a file already exists.")
+    gn.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS, help="Per-image HTTP timeout in seconds.")
+    gn.add_argument("--format", choices=("json", "text"), default="json")
+    gn.add_argument("-o", "--output", default=None)
+
+    sc = sub.add_parser("scan", help="Validate local frames against Suno upload limits and emit upload plan.")
+    sc.add_argument("--plan", required=True, help="Path to storyboard plan.json.")
+    sc.add_argument("--frames-dir", default=None, help="Directory with local frames (default: <plan_dir>/frames).")
+    sc.add_argument("--format", choices=("json", "text"), default="json")
+    sc.add_argument("-o", "--output", default=None)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    plan_path = Path(args.plan)
+    plan = _load_json(plan_path, "plan")
+
+    if args.command == "scan":
+        frames_dir = Path(args.frames_dir) if args.frames_dir else (plan_path.parent / "frames")
+        res = scan_frames_dir(plan, frames_dir)
+        if args.format == "text":
+            lines = [
+                f"External Frames Scan ({res['status']})",
+                f"- Frames folder: {res['frames_dir']}",
+                f"- Matched: {res['matched_count']}/{res['total_shots']} shots (0 Suno Visuals credits to upload + assemble)",
+            ]
+            if res["missing_shots"]:
+                lines.append(f"- Missing shots: {', '.join(res['missing_shots'])}")
+            if res["blocked"]:
+                lines.append("- Blocked:")
+                lines.extend(f"  - {b}" for b in res["blocked"])
+            write_output("\n".join(lines), args.output)
+        else:
+            write_output(json.dumps(res, indent=2), args.output)
+        if res["status"] != "ready":
+            sys.exit(1)
+        return
+
+    # generate
+    shots = plan.get("shots")
+    if not isinstance(shots, list) or not shots:
+        fail("Plan has no `shots` list.")
+
+    selected_filter = (
+        {s.strip() for s in args.shots.split(",") if s.strip()} if args.shots else None
+    )
+    target_shots: list[dict[str, Any]] = []
+    for idx, s in enumerate(shots, start=1):
+        sid = str(s.get("shot_id") or f"shot-{idx:02d}")
+        if selected_filter is None or sid in selected_filter:
+            target_shots.append(s)
+
+    if not target_shots:
+        fail(f"No shots matched `--shots {args.shots}`.")
+
+    out_dir = Path(args.out_dir) if args.out_dir else (plan_path.parent / "frames")
+    aspect = str(plan.get("aspect") or "16:9")
+    provider, provider_source = resolve_provider(args.provider)
+
+    if provider == "openai-compat" and (not args.base_url or not args.model):
+        fail("`--provider openai-compat` requires both `--base-url` and `--model`.")
+
+    prompt_items = [
+        {
+            "shot_id": str(s.get("shot_id") or f"shot-{i:02d}"),
+            "time_range": str(s.get("time_range") or ""),
+            "duration_s": int(round(float(s.get("duration_s", 0)))),
+            "section": str(s.get("section") or ""),
+            "prompt": compose_shot_prompt(plan, s),
+            "suggested_path": str(out_dir / f"{s.get('shot_id') or f'shot-{i:02d}'}.png"),
+        }
+        for i, s in enumerate(target_shots, start=1)
+    ]
+
+    if provider in ("manual", "agy"):
+        cards_path, manifest_path = _write_prompt_cards(plan, prompt_items, out_dir, provider)
+        next_step = (
+            "Invoke Antigravity's built-in `image-generator` subagent on each item in `frames-manifest.json`, then run `external_frames.py scan`."
+            if provider == "agy"
+            else "Generate frames with your preferred image tool using `prompt-cards.md`, save them in `out_dir`, then run `external_frames.py scan`."
+        )
+        envelope = {
+            "script": SCRIPT_NAME,
+            "version": VERSION,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "status": "pass",
+            "provider": provider,
+            "provider_source": provider_source,
+            "out_dir": str(out_dir),
+            "prompt_cards": str(cards_path),
+            "manifest": str(manifest_path),
+            "shot_count": len(prompt_items),
+            "visuals_credits_cost": 0,
+            "next_step": next_step,
+        }
+        out_text = (
+            f"Prepared {len(prompt_items)} external keyframe briefs ({provider})\n"
+            f"- Prompt cards: {cards_path}\n"
+            f"- Manifest: {manifest_path}\n"
+            f"- Next: {next_step}"
+            if args.format == "text"
+            else json.dumps(envelope, indent=2)
+        )
+        write_output(out_text, args.output)
+        return
+
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+
+    for item in prompt_items:
+        sid = item["shot_id"]
+        existing = _existing_frame_for_shot(out_dir, sid)
+        if existing and not args.overwrite:
+            results.append(
+                {
+                    "shot_id": sid,
+                    "status": "skipped_existing",
+                    "file": str(existing),
+                    "provider": provider,
+                }
+            )
+            continue
+        try:
+            if provider == "gemini":
+                raw, used_model = generate_via_gemini(
+                    item["prompt"], aspect=aspect, model=args.model, timeout=args.timeout
+                )
+            elif provider == "openai":
+                raw, used_model = generate_via_openai(
+                    item["prompt"], aspect=aspect, model=args.model, quality=args.quality, timeout=args.timeout
+                )
+            elif provider == "xai":
+                raw, used_model = generate_via_xai(
+                    item["prompt"], aspect=aspect, model=args.model, quality=args.quality, timeout=args.timeout
+                )
+            elif provider == "openai-compat":
+                raw, used_model = generate_via_openai_compat(
+                    item["prompt"],
+                    aspect=aspect,
+                    base_url=args.base_url,
+                    api_key_env=args.api_key_env,
+                    model=args.model,
+                    quality=args.quality,
+                    timeout=args.timeout,
+                )
+            else:
+                raise RuntimeError(f"Unsupported provider: {provider}")
+
+            saved_path, mime = _save_image_bytes(out_dir, sid, raw)
+            results.append(
+                {
+                    "shot_id": sid,
+                    "status": "generated",
+                    "file": str(saved_path),
+                    "content_type": mime,
+                    "bytes": len(raw),
+                    "provider": provider,
+                    "model": used_model,
+                }
+            )
+        except RuntimeError as exc:
+            errors.append({"shot_id": sid, "error": str(exc)})
+
+    envelope = {
+        "script": SCRIPT_NAME,
+        "version": VERSION,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "status": "pass" if not errors else "fail",
+        "provider": provider,
+        "provider_source": provider_source,
+        "out_dir": str(out_dir),
+        "generated_count": sum(1 for r in results if r["status"] == "generated"),
+        "skipped_count": sum(1 for r in results if r["status"] == "skipped_existing"),
+        "error_count": len(errors),
+        "visuals_credits_cost": 0,
+        "results": results,
+        "errors": errors,
+    }
+    if args.format == "text":
+        lines = [
+            f"External Keyframes ({provider}): {envelope['generated_count']} generated, {envelope['skipped_count']} skipped, {envelope['error_count']} errors",
+            f"- Output folder: {out_dir}",
+            "- Suno Visuals credits spent: 0",
+        ]
+        for err in errors:
+            lines.append(f"- ERROR {err['shot_id']}: {err['error']}")
+        write_output("\n".join(lines), args.output)
+    else:
+        write_output(json.dumps(envelope, indent=2), args.output)
+
+    if errors:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

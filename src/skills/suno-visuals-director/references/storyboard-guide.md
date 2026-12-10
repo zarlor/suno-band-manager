@@ -16,6 +16,7 @@ Lock four anchors once and carry them across every shot so cuts read as one film
 ## 3. Characters & Sets (continuity without lip-sync traps)
 
 - **Name every recurring character and set consistently.** Suno Sequences inject `"Image 1, Image 2: <Name> — <description>"` when a shot cites `characters` or `set`, so reuse the exact same name in the shot prompt.
+- **Leave `set` empty on unrelated prop/insert shots.** Attaching a set whose reference image has a prominent hero landmark (e.g., a colossal bell) to a close-up of a different object (e.g., a music box) bleeds the landmark into the frame — and describing the landmark again in the prompt can double it.
 - **Reference budget:** 1 to 3 reference images per character or set in Suno Visuals (generated, preset via `characters-list` with `presets: true`, or uploaded).
 - **Avoid real-person / copyrighted IP prompts:** Suno's visual safety filters block named real artists, public figures, and copyrighted characters.
 - **Direct around lip-sync limits:** when the target model lacks reliable lip sync (`lip_sync: false`), avoid tight frontal singing close-ups and lean on non-lip-sync framing plus synced on-screen lyrics (`lyrics: true`) or a dedicated lip-sync tool for explicit singing shots.

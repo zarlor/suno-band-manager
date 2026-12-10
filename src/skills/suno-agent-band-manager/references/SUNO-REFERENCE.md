@@ -21,7 +21,7 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | A take has a problem that is Suno's, not the package's | Troubleshooting Suno Issues |
 | A Cover, Extend, Remix or Inspo is being considered | Covers, Remixes, and Inspo |
 | The user has written music (a MIDI file, a part, a guide track) for Suno to follow, or an upload was flagged | MIDI and Audio Guides |
-| The user has Suno connected to an assistant, or asks what the Suno MCP does, costs or cannot do, or a package is to be sent through it | Suno MCP |
+| The user has Suno connected to an assistant, asks what the Suno MCP or Suno Visuals does/costs, or wants to send a package or build a Visuals Sequence through it | Suno MCP |
 | Where a claim came from | Community Research Sources & Further Reading |
 
 > **Platform state as of 2026-11-29** (the date of the newest "Platform Changes" section; no model change announced since v6 launched; Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP 2026-10-28 (open to all plans by 11-18), MIDI upload in Create 2026-11-04, Bridge 2026-11-13, Visuals 2026-11-17, the Platinum plan — see "Platform Changes — 2026-11-29", "— 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio 2.0** Premier-only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
@@ -523,6 +523,19 @@ The same Pro account, the same day: 3 more Creates (60 credits), one download sp
 - **A full package landed exactly as sent:** a primary and a wild card, sent as two Creates with a Voice, Max Mode and the sliders, read back style, Exclude, lyrics, model, Max Mode, Voice and every control byte for byte on all four clips. Max Mode cost 20 a Create again.
 - **Analysis timing holds up; its tempo and the listen tool less so.** Section boundaries and single-word times from `audio-analysis` and `audio-lyrics-alignment` landed within about 1 s of this module's measurements. Tempo ran about 3 BPM high on one song and read half-time on a fast one (round 1); key matched on two songs. **`audio-listen` is unreliable on instruments:** it missed a bell the user heard on three takes, so don't let it judge what plays.
 - **What the user's choices look like:** a take moved to the trash drops out of `library-search`, `library-list` and the workspace's clip count, but still opens by id with a normal payload; there is no trash field. A like shows as `liked: true` on library items (not on `audio-retrieve`). A dislike can be set but not read anywhere.
+
+### Suno Visuals through MCP (LOCAL, 2026-12-09)
+
+Read live from `visuals-models`, `account-usage`, and the 18 Visuals tool schemas on one Pro account (0 credits spent; grade LOCAL):
+
+- **Separate Visuals wallet:** Visuals uses `suno_account.visuals_credits_remaining` (independent of song credits; Pro accounts carry introductory starter credits, standalone packs don't expire).
+- **Live models & credit rates** (`default_takes: 2`, `max_takes: 2`, charged once per generation regardless of takes; `dry_run: true` previews cost without spending):
+  - Images (`1:1`, `9:16`, `16:9`, `text_to_image` + `image_edit`): `image-1` (Fast, 1K) = **1 cr** · `image-2` (Standard, 1K) = **25 cr** · `image-4` (Max, 2K) = **50 cr**.
+  - Video (`5–15 s` integers, `9:16`, `1:1`, `16:9`, `4:3`, `3:4`, `text_to_video` / `image_to_video` / `extend`): `video-1` (Fast, 480p) = **15 cr/s** · `video-2` (Standard, 720p) = **30 cr/s**.
+  - **Lip sync:** both `video-1` and `video-2` report `lip_sync: false` on live MCP even though `video-create` accepts a `lip_sync` flag.
+- **Free animatics & assembly (`0` credits):** `sequence-create`, `sequence-update`, `sequence-export`, `video-assemble`, `visuals-show`, and `visuals-wait` cost 0 Visuals credits. An `image-1` keyframe Sequence + free `sequence-export` (`lyrics: true`) produces a complete illustrated lyric-video animatic for ~15–25 credits before animating any hero shots.
+- **Download unlock rule:** `visuals-download` on a music video requires the song to be unlocked (`403 clip_not_unlocked` if not — costs 1 song download credit via `audio-download` on first unlock; already-unlocked keepers are free).
+- **Skill:** `suno-visuals-director` (menu code `MV`) handles timed storyboards, Visuals credit budgeting, and opt-in animatic-first MCP execution.
 
 ### Field limits (user report, 2026-11)
 

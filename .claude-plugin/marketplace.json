@@ -33,6 +33,7 @@
         "./src/skills/suno-lyric-transformer",
         "./src/skills/suno-feedback-elicitor",
         "./src/skills/suno-playlist-sequencer",
+        "./src/skills/suno-visuals-director",
         "./src/skills/bmod-suno"
       ]
     }

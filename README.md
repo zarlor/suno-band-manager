@@ -70,8 +70,9 @@ The orchestrating agent and each skill have their own documentation:
 | [**Band Profile Manager**](src/skills/suno-band-profile-manager/SKILL.md) | CRUD for band identity profiles, writer voice analysis, tier feature awareness, per-band playlist YAML | `apply_profile.py`, `validate_profile.py`, `list_profiles.py`, `tier_features.py`, `diff_profiles.py`, `scaffold_playlist.py` |
 | [**Style Prompt Builder**](src/skills/suno-style-prompt-builder/SKILL.md) | Model-aware style prompt generation with creativity modes and wild card variants | `validate_prompt.py`, `strategy_sections.py` |
 | [**Lyric Transformer**](src/skills/suno-lyric-transformer/SKILL.md) | Poem/text to Suno-ready structured lyrics with metatags and cliché detection | `validate_lyrics.py`, `cliche_detector.py`, `syllable_counter.py`, `analyze_input.py`, `section_length_checker.py`, `lyrics_diff.py`, `spacing_check.py` (the writer's spacing survives verbatim), `validate_options.py`, `assemble_summary.py` |
-| [**Feedback Elicitor**](src/skills/suno-feedback-elicitor/SKILL.md) | Post-generation feedback triage and guided refinement with musical vocabulary translation. Also hosts the audio-analysis toolkit and multi-machine audio verification scripts | `parse_feedback.py`, `map_adjustments.py`, `feedback_log.py`, `analyze_audio.py`, `audio_deep_analysis.py`, `chord_progression.py`, `tempo_detail.py`, `beat_grid.py`, `vocal_placement.py`, `section_map.py`, `audio_files_manifest.py`, `verify_audio_files.py` |
+| [**Feedback Elicitor**](src/skills/suno-feedback-elicitor/SKILL.md) | Post-generation feedback triage and guided refinement with musical vocabulary translation. Also hosts the audio-analysis toolkit, model-agnostic Gemini qualitative listener, and multi-machine audio verification scripts | `parse_feedback.py`, `map_adjustments.py`, `feedback_log.py`, `analyze_audio.py`, `audio_deep_analysis.py`, `chord_progression.py`, `tempo_detail.py`, `beat_grid.py`, `vocal_placement.py`, `section_map.py`, `gemini_listen.py`, `audio_files_manifest.py`, `verify_audio_files.py` |
 | [**Playlist Sequencer**](src/skills/suno-playlist-sequencer/SKILL.md) | Album-craft track ordering: energy arcs, key moves, locked arcs, encore design | `playlist_sequencing_data.py`, `batch_full_analysis.py`, `validate_sequence.py` |
+| [**Visuals Director**](src/skills/suno-visuals-director/SKILL.md) | Music-video storyboards timed to song structure, Visuals credit budgeting, and opt-in animatic-first Suno Visuals MCP execution | `visuals_plan.py` |
 | **Module record** (`src/skills/bmod-suno/`) | BMad v7 record, used only when BMad is installed: `bmod.toml` (module code `suno`, version, update source, the five setup questions), `roster.toml` (Mac), `help/` (what `bmad` tells users about the module), `retired.toml` (retires `suno-setup`) | — |
 
 Each skill (not the module record) can also be invoked directly, with or without BMad — see the linked `SKILL.md` files (each routes to its references, including its headless contract) and [USAGE.md](USAGE.md).
@@ -156,7 +157,7 @@ cd suno-band-manager
 ./link-skills.sh
 ```
 
-The link script creates symlinks in `.claude/skills/`, `.agents/skills/` and `.gemini/skills/` — `.agents/skills/` is the portable [Agent Skills](https://agentskills.io) standard supported by Claude Code, Gemini CLI, Codex CLI, GitHub Copilot, Windsurf, and OpenCode. It links the six skills and the `bmod-suno` module record. A clone also gives you the top-level `scripts/` folder that multi-machine sync needs.
+The link script creates symlinks in `.claude/skills/`, `.agents/skills/` and `.gemini/skills/` — `.agents/skills/` is the portable [Agent Skills](https://agentskills.io) standard supported by Claude Code, Gemini CLI, Codex CLI, GitHub Copilot, Windsurf, and OpenCode. It links the seven skills and the `bmod-suno` module record. A clone also gives you the top-level `scripts/` folder that multi-machine sync needs.
 
 ### Add BMad (optional)
 
@@ -324,12 +325,15 @@ src/skills/
 │   │                               # retired-models
 │   └── scripts/                    # parse_feedback, map_adjustments, feedback_log, analyze_audio,
 │                                   # audio_deep_analysis, chord_progression, tempo_detail, beat_grid,
-│                                   # vocal_placement, section_map, audio_files_manifest,
+│                                   # vocal_placement, section_map, gemini_listen, audio_files_manifest,
 │                                   # verify_audio_files, _shared/
-└── suno-playlist-sequencer/   # Album-craft playlist ordering
-    ├── references/                 # playlist-sequencing-methodology, album-craft, playlist-input,
-    │                               # interactive-session, headless-contract
-    └── scripts/                    # playlist_sequencing_data, batch_full_analysis, validate_sequence, _shared/
+├── suno-playlist-sequencer/   # Album-craft playlist ordering
+│   ├── references/                 # playlist-sequencing-methodology, album-craft, playlist-input,
+│   │                               # interactive-session, headless-contract
+│   └── scripts/                    # playlist_sequencing_data, batch_full_analysis, validate_sequence, _shared/
+└── suno-visuals-director/     # Music-video storyboards + Suno Visuals MCP direction
+    ├── references/                 # storyboard-guide, suno-visuals-mcp, headless-contract
+    └── scripts/                    # visuals_plan
 src/_shared/                   # Canonical shared Python helpers (edit here only)
 dev-tools/sync-shared.py       # Copies src/_shared/ into each skill's scripts/_shared/ (--check reports drift)
 dev-docs/                      # Development records: decision-logs/ (frozen), memlog/, research-sources/

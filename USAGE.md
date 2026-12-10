@@ -592,7 +592,7 @@ Round 3: "That's it." → Save successful elements to profile
 
 ## 6. Direct Skill Access
 
-Mac orchestrates five specialized skills. You can use them directly through Mac's menu or invoke them independently.
+Mac orchestrates six specialized skills. You can use them directly through Mac's menu or invoke them independently.
 
 **Claude Code (slash commands):**
 - `/suno-agent-band-manager` -- Talk to Mac (the orchestrating agent)
@@ -601,6 +601,7 @@ Mac orchestrates five specialized skills. You can use them directly through Mac'
 - `/suno-lyric-transformer` -- Transform lyrics directly
 - `/suno-feedback-elicitor` -- Diagnose a take directly (adjustment recommendations, no rebuild)
 - `/suno-playlist-sequencer` -- Sequence a band's playlist directly
+- `/suno-visuals-director` -- Plan timed music-video storyboards and Suno Visuals Sequences directly
 
 Standalone, tell Mac your Suno plan and default mode and he remembers them; the skills you invoke directly read the plan from his memory, and until it's known they assume Free. **Optional: BMad.** If you want setup answers (plan, default mode, PyTorch audio tools, folders) saved once and read by every skill, team and personal overrides through `bmad-customize`, `bmad`'s help and next-step suggestions, and managed updates, add BMad (`npx skills add bmad-code-org/BMAD-METHOD --skill bmad bmod-core-tools`) and run `bmad setup suno`.
 

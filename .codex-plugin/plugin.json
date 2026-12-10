@@ -18,8 +18,8 @@
   ],
   "interface": {
     "displayName": "Suno Band Manager (Mac)",
-    "shortDescription": "Mac, a band manager agent, and five skills that build Suno-ready song packages.",
-    "longDescription": "Mac remembers you, your bands and your songs, and orchestrates the band profile manager, style prompt builder, lyric transformer, feedback elicitor and playlist sequencer into complete Suno packages: style prompt, structured lyrics and settings. A BMad Method module, created with BMad.",
+    "shortDescription": "Mac, a band manager agent, and six skills that build Suno song packages and music videos.",
+    "longDescription": "Mac remembers you, your bands and your songs, and orchestrates the band profile manager, style prompt builder, lyric transformer, feedback elicitor, playlist sequencer and visuals director into complete Suno packages and timed music-video storyboards. A BMad Method module, created with BMad.",
     "developerName": "zarlor",
     "category": "Productivity",
     "websiteURL": "https://github.com/zarlor/suno-band-manager"

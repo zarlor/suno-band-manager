@@ -4,7 +4,7 @@
 code = "suno"
 version = "5.0.0"
 update_source = "github:zarlor/suno-band-manager/src/skills"
-skills = ["suno-agent-band-manager", "suno-band-profile-manager", "suno-style-prompt-builder", "suno-lyric-transformer", "suno-feedback-elicitor", "suno-playlist-sequencer"]
+skills = ["suno-agent-band-manager", "suno-band-profile-manager", "suno-style-prompt-builder", "suno-lyric-transformer", "suno-feedback-elicitor", "suno-playlist-sequencer", "suno-visuals-director"]
 required_skills = [{ skill = "bmad", version = "7.0.1", source = "github:bmad-code-org/BMAD-METHOD/skills" }]
 pre_install_message = ""
 post_install_message = """

@@ -1,0 +1,39 @@
+# Suno Visuals MCP Playbook
+
+Standalone execution guide for directing a music video through the user's connected Suno MCP (`https://api.suno.com/mcp`). Every call uses the user's own Suno account and separate **Visuals credit wallet**; nothing account-specific belongs in tracked files.
+
+## 1. Check connection and live models (free)
+
+Match Suno Visuals MCP tools by suffix (hosts prefix them differently, e.g., `mcp__suno__visuals-models`); check whether `visuals-models` and `sequence-create` are mounted.
+
+- **Not mounted:** tell the user in one line that Suno MCP is not connected in this session, hand them the rendered storyboard from `references/storyboard-guide.md`, and stop here.
+- **Mounted:** call two free read-only tools first (in parallel):
+  - `visuals-models` — read live model IDs, credit rates, durations, aspects, resolutions, and `lip_sync` flags; save to a scratch file for `visuals_plan.py --models-json`.
+  - `account-usage` — read `suno_account.visuals_credits_remaining` (separate from song `credits_remaining`) and `download_credits_remaining`.
+
+## 2. Validate before touching Suno
+
+Keep `plan.json` in `{workflow.storyboard_output_path}` beside the rendered storyboard (never only in ephemeral scratch) and validate against live models:
+
+```bash
+uv run "{skill-root}/scripts/visuals_plan.py" validate --plan <plan.json> --models-json <visuals_models.json>
+```
+
+Fix every `blocked` issue before calling MCP; on `ready`, surface `warnings` and run the script's chunked `mcp_plan` batches with their `idempotency_key`s.
+
+## 3. Animatic-First Execution Loop
+
+1. **Cast & Sets (optional):** list existing references with `characters-list` (`presets: true` for Suno presets). To bring in user artwork, logos, or external clips, call `visuals-upload-create` → wait for upload → `visuals-upload-complete` → `visuals-wait`. Save approved generated portraits with `characters-save`.
+2. **Create Sequence (free):** call `sequence-create` with `mcp_plan.sequence_create.arguments` and save the returned `sequence_id` back into `plan.json` so multi-turn resumes never lose state.
+3. **Dry-Run & Confirm Keyframes:** send each `keyframe_batches` entry's `dry_run_arguments` (`dry_run: true`, `<= 8` shots per batch) to preview exact Visuals credit cost. State the total against `visuals_credits_remaining` and wait for the user's yes before sending `live_arguments`.
+4. **Wait & Inspect Visually:** poll `visuals-wait` until `ready`, then call `visuals-show` on the returned `asset_id`s so the user sees the frames in chat. Swap alternate takes or re-roll single shots via `sequence-update` / `image-create`.
+5. **Free Animatic Export (`0` credits):** call `sequence-export` → `visuals-wait`, record the exported animatic `asset_id` in `plan.json`, and share the `suno_url` so the user can judge pacing before paying per-second video rates.
+6. **Opt-In Hero Motion Clips:** only for shots the user explicitly approves to animate, compute exact cost with `uv run "{skill-root}/scripts/visuals_plan.py" budget --plan <plan.json> --mode hybrid --hero-shots <ids> --models-json <visuals_models.json> --wallet <n>`, then run `clip_batches` `dry_run_arguments` and get an explicit yes before sending `live_arguments`. Poll `visuals-wait`, inspect via `visuals-show`, swap takes via `sequence-update`, run the final free `sequence-export`, and record the final render `asset_id` and approved hero shots in `plan.json`.
+
+**Ad-hoc assembly (no Sequence):** use `video-assemble` (free) to stitch ready clips and held stills over `song_id` (`lyrics: true` optional).
+
+## 4. Download & Song-Unlock Gate
+
+Call `visuals-download` on the exported render's `asset_id` only when the user wants the MP4 file locally:
+- If it returns `403` with `reason: "clip_not_unlocked"`, call `audio-download` on `song_id` **without `confirm`** first; if it answers `requires_credit`, tell the user it costs 1 song download credit (with `download_credits_remaining`) and wait for explicit approval before sending `confirm: true`. Once unlocked, retry `visuals-download`.
+- Fetch the signed URL with `curl -fL -o <path> "<url>"` (links expire in ~1 hour); ask before overwriting an existing local file.

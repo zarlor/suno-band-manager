@@ -1,0 +1,26 @@
+# DO NOT EDIT -- overwritten on every update.
+#
+# Workflow customization surface for suno-visuals-director.
+# Team overrides:     {project-root}/_bmad/custom/suno-visuals-director.toml
+# Personal overrides: {project-root}/_bmad/custom/suno-visuals-director.user.toml
+
+[workflow]
+
+# Steps run right after customization resolves and before config loads.
+activation_steps_prepend = []
+
+# Steps run right after config loads and before Step 1 (or headless execution).
+activation_steps_append = []
+
+# Standing house rules or `file:<path>` references held for the whole session.
+persistent_facts = []
+
+# Folder where `plan.json` (source of truth + MCP checkpoint state) and
+# `storyboard-{song-slug}.md` are written. Override to relocate storyboards
+# or change the per-song folder naming pattern.
+storyboard_output_path = "{output_folder}/{active_initiative}/storyboard-{song-slug}"
+
+# Instruction run when the storyboard handoff completes (Step 2), after a
+# Visuals MCP export/checkpoint (Step 3), or right before emitting headless JSON.
+# Empty = nothing.
+on_complete = ""

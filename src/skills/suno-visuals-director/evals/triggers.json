@@ -1,0 +1,20 @@
+[
+  {"query": "make a music video for my new track 'Distant Mourning'", "should_trigger": true},
+  {"query": "storyboard this song based on its section map and lyrics", "should_trigger": true},
+  {"query": "build a Suno Visuals sequence for my latest keeper", "should_trigger": true},
+  {"query": "make a lyric video with illustrated stills for my 3-minute song", "should_trigger": true},
+  {"query": "how many Visuals credits will an animatic vs full motion video cost for this song?", "should_trigger": true},
+  {"query": "turn this Suno track into a 16:9 shot list I can take to Kling and CapCut", "should_trigger": true},
+  {"query": "design visual shots and a style bible for 'Always Right'", "should_trigger": true},
+  {"query": "export a Suno Visuals animatic first before I spend credits animating the chorus", "should_trigger": true},
+  {"query": "plan a vertical 9:16 video cut timed to the drops in my track", "should_trigger": true},
+  {"query": "sequence my playlist for the swamp metal band, twelve tracks", "should_trigger": false},
+  {"query": "where should this new song go in the album running order?", "should_trigger": false},
+  {"query": "turn this poem into Suno lyrics with section metatags", "should_trigger": false},
+  {"query": "build a v6 style prompt and Exclude Styles for my band", "should_trigger": false},
+  {"query": "measure the BPM, key, and loudness of this mp3 render", "should_trigger": false},
+  {"query": "give feedback on my Suno take, the vocals are buried in the bridge", "should_trigger": false},
+  {"query": "create a new band profile with vocal direction and influences", "should_trigger": false},
+  {"query": "send my finished song package to Suno and wait for the clips", "should_trigger": false},
+  {"query": "browse my songbook for older horror-punk tracks", "should_trigger": false}
+]

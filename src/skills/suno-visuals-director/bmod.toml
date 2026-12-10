@@ -1,0 +1,18 @@
+[skill]
+bmod = "bmod-suno"
+source = "github:zarlor/suno-band-manager/src/skills"
+
+# Skills this one pairs with when installed: local audio timing and section maps
+# from the feedback elicitor, band identity from the profile manager, and team
+# overrides through bmad-customize.
+recommended_skills = [
+  "suno-feedback-elicitor",
+  "suno-band-profile-manager",
+  { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
+]
+
+[skill.help]
+phase = "anytime"
+when = "the user wants a music video, lyric video, timed shot list, or Suno Visuals Sequence for a song"
+writes = "plan.json and storyboard-{song-slug}.md in the storyboard output folder, plus optional Suno Visuals Sequences"
+after = ["suno-agent-band-manager", "suno-feedback-elicitor"]

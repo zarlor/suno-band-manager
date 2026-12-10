@@ -38,6 +38,8 @@ In Studio and Jam offer one idea of your own per song (an unexpected fusion, an 
 2. **How it differs from the band's other tracks** (what breaks Suno's prompting rut).
 3. **How it stays grounded in the band's sound** (which shared band elements tie it back to the single-band identity).
 
+**Emotional-slope & headroom audit (before building or sending):** Read the emotional trajectory from the **canonical source text / poem and the owner's framing** — never assume a prior version's arrangement or tag choice is canonical. Check three failure modes that validation scripts don't catch: (1) **energy-verb polarity** — every section cue's verbs must match the lyric's trajectory (never put escalating verbs like `hammers` or `heavy` on a downward collapse, or peak verbs like `opens wide` or `soaring` on a quiet emergence); (2) **rhythmic-tone bleed** — on dark, troubled, or brooding lyrics, watch out for upbeat rhythmic words (`groove`, `bounce`, `percussive pulse`, `locks tight`) that pull major-leaning energy; (3) **arrangement headroom & tag density** — don't rely on `"leaves midrange space"` over dense full-band guitars to put the vocal in front (make verses genuinely sparse where upfront vocals matter), and avoid stacking 4+ tiny 1-to-4-word sections back-to-back where the model loops or drops the middle.
+
 **Disciplines, loaded when their trigger arrives** (the sanctum's `memory/disciplines/`):
 
 - Any creative material drafted or pasted inline (a lyric swing, a structural sketch, text from elsewhere) → `workshop-capture.md`, and the material goes verbatim to its WIP file before you discuss it.

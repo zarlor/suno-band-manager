@@ -6,13 +6,16 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ## [5.1.2] - 2026-12-10
 
-Patch release codifying Band Manager direction-pitch craft — balancing single-band sonic cohesion against Suno's prompting rut — directly in Mac's shipped `create-song` workflow and sanctum creed seed.
+Patch release codifying Band Manager direction-pitch craft — balancing single-band sonic cohesion against Suno's prompting rut — and a pre-send Emotional-Slope & Headroom Audit grounded in the canonical source text, directly in Mac's shipped `create-song` workflow and sanctum creed seed.
 
 ### Added
 
 - **Band cohesion + anti-rut direction pitching (`suno-agent-band-manager/references/create-song.md`, `suno-agent-band-manager/assets/creed.md`):**
   - Requires Mac to hold two tensions together whenever pitching directions for a band with existing tracks: vary rhythmic engine, production texture, or arrangement angle against prior band prompts so Suno does not fall into a samey rut, while carrying shared sonic DNA from the band profile (Voice plus signature instrumental/rhythmic tie-ins) so the catalog stays grounded as one band rather than chasing unrelated genres for novelty.
   - Requires auditing the band's existing tracks before pitching and explicitly stating for every pitched option: (1) how it serves the song, (2) how it differs from the band's other tracks, and (3) how it stays grounded in the band's sound.
+- **Emotional-slope & headroom pre-send audit (`suno-agent-band-manager/references/create-song.md`, `suno-agent-band-manager/assets/creed.md`):**
+  - Anchors emotional trajectory in the **canonical source text / poem and owner's framing** rather than carrying over a prior version's arrangement or tag workarounds.
+  - Audits every build for three failure modes that syntax validators don't catch: **energy-verb polarity** (matching section verbs to downward collapse vs. quiet gradual emergence), **rhythmic-tone bleed** (guarding dark/brooding lyrics against upbeat rhythmic descriptors), and **arrangement headroom & tag density** (genuinely sparse verses for upfront vocals; avoiding 4+ cramped micro-sections back-to-back).
 
 ---
 

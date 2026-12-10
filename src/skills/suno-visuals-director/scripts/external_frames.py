@@ -648,7 +648,7 @@ def scan_cover_file(
         "Confirm the user has reviewed and approved the local cover image before uploading.",
         "Upload sequentially: visuals-upload-create -> curl -F multipart POST -> visuals-upload-complete -> visuals-wait (0 Suno Visuals credits).",
         "First upload on an account returns 403 upload_consent_required until accepted once in the host uploader or at https://suno.com/create/visuals?visual_upload_notice=1.",
-        "Apply to one or more songs via `audio-edit` (`cover_image_id`: ready `ast_...` ID; schema-wired — if Suno restricts uploaded IDs on `cover_image_id`, fall back to suno.com's cover picker).",
+        "Apply to one or more songs via `audio-edit` (`cover_image_id`: ready `ast_...` ID; live-verified 2026-12-10 on uploaded JPEG covers — fall back to suno.com's cover picker if Suno refuses an uploaded ID).",
     ]
     if kind == "album":
         notes.append(

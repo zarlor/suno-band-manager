@@ -62,6 +62,7 @@ import argparse
 import json
 import re
 import sys
+import uuid
 from pathlib import Path
 
 LIMITS = {"style": 1000, "negative_style": 1000, "lyrics": 5000, "title": 256}
@@ -139,6 +140,18 @@ def duration_seconds(value) -> int | None:
 def mmss(seconds) -> str:
     total = int(round(float(seconds)))
     return f"{total // 60}:{total % 60:02d}"
+
+
+def slugify(text: str, fallback: str = "song", max_len: int = 40) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return (slug[:max_len].strip("-") or fallback)
+
+
+def make_idempotency_key(title: str | None, label: str) -> str:
+    """Unique 1-255 char non-whitespace key for audio-create; reuse on retry."""
+    title_slug = slugify(title or "", fallback="song", max_len=40)
+    label_slug = slugify(label, fallback="create", max_len=24)
+    return f"sbm-{title_slug}-{label_slug}-{uuid.uuid4().hex[:12]}"
 
 
 def build_calls(pkg: dict, allowed_models: list[str] | None = None) -> tuple[dict, int]:
@@ -285,14 +298,22 @@ def build_calls(pkg: dict, allowed_models: list[str] | None = None) -> tuple[dic
                     blocked.append(f"{label}: {field} is {count} characters, over the {LIMITS[field]} limit. "
                                    "Suno refuses it (400, no charge); trim it through the pipeline skill.")
         credits = CREDITS_MAX_MODE if max_mode else CREDITS_PER_CREATE
+        args["idempotency_key"] = make_idempotency_key(title, label)
         calls.append({"label": label, "tool": "audio-create", "arguments": args,
                       "credits": credits, "songs": SONGS_PER_CREATE})
 
     if missing:
         blocked.append("Missing ids: " + ", ".join(missing) + " (voices-list, custom-models-list, workspaces-list).")
     status = "blocked" if blocked else "ready"
+    if status == "ready":
+        notes.append(
+            "Send all Suno MCP calls serially, one at a time — never in parallel over Streamable HTTP "
+            "(concurrent bursts can trigger 'Unauthorized: rejected by transport' while the connection stays authenticated). "
+            "Reuse each call's idempotency_key when retrying a timed-out or transport-rejected call."
+        )
     out = {
         "status": status,
+        "execution": "sequential" if status == "ready" else None,
         "calls": calls if status == "ready" else [],
         "credits_total": sum(c["credits"] for c in calls) if status == "ready" else 0,
         "songs_total": sum(c["songs"] for c in calls) if status == "ready" else 0,

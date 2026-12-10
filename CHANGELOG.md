@@ -4,6 +4,23 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.1.1] - 2026-12-10
+
+Patch release hardening Suno MCP audio and visuals sends against transient Streamable HTTP transport rejections, adding required `idempotency_key` emission to `package_to_mcp.py`, and recording live verification of `0`-Visuals-credit cover art attachment via `audio-edit`.
+
+### Fixed
+
+- **Suno MCP serial-only transport & connection troubleshooting (`send-to-suno.md`, `suno-visuals-mcp.md`, `SUNO-REFERENCE.md`):**
+  - Enforces **serial (one-at-a-time, never parallel) calls across ALL Suno MCP tools** — reads, creates, uploads, edits, and waits alike — removing the parallel read pattern in `suno-visuals-mcp.md` as well. Concurrent calls over Streamable HTTP trigger `Unauthorized: rejected by transport` while the OAuth session remains authenticated.
+  - Adds a mandatory **Connection & Transport Troubleshooting Protocol** across both Send to Suno (`SS`) and Visuals Director (`MV`): never stop on a single transport or auth-looking error (`Unauthorized: rejected by transport`, timeouts, dropped requests) and assume the user's OAuth session expired. Pause briefly (~5–10 s), probe with a single free read-only `account-usage` call, retry serially reusing the same `idempotency_key` if live, and ask the user to reconnect only after two spaced single read-only probes both fail (reporting the exact error and probes run).
+- **`package_to_mcp.py` now emits a unique `idempotency_key` per call and `execution: "sequential"`** (matching Suno MCP's live `audio-create` schema requirement and safe retry semantics), with unit tests in `test_package_to_mcp.py`.
+
+### Changed
+
+- **Live-verified `0`-Visuals-credit song cover art attachment (`SUNO-REFERENCE.md`, `suno-visuals-mcp.md`, `external_frames.py`):** updated cover-art notes from schema-wired to live-verified (2026-12-10) after an uploaded `ast_...` JPEG cover applied cleanly to a track via `audio-edit` (`cover_image_id`) at `0` Suno Visuals credits.
+
+---
+
 ## [5.1.0] - 2026-12-09
 
 This minor release adds **`suno-visuals-director`** (the module's seventh skill, Mac menu code **`MV`**) for timed music-video storyboards, Visuals credit budgeting, opt-in Suno Visuals MCP execution — covering **illustrated lyric-video animatics, `video-1` (480p) hero motion clips (live-tested), full-motion/hybrid `video-1` (480p) and `video-2` (720p) sequences (wired), and `0`-Visuals-credit external keyframe + song/album cover art uploads** (`external_frames.py` for Antigravity, Gemini, OpenAI, xAI Grok, OpenAI-compatible endpoints, or local art). It also ships a **model-agnostic Gemini qualitative audio listener** (`gemini_listen.py`) backed by an expanded `n = 6` major/minor calibration benchmark, live Suno MCP Visuals and Pro `audio-midi` verification, and a **cached wake tool-version check** for `uv` and audio tools.

@@ -25,7 +25,9 @@ Look for the Suno tools in this session by name: `audio-create`, `audio-wait`, `
 
 The Package Assembly Rule holds for a send as for a paste: what goes to Suno is the package the pipeline skills returned and the owner has seen, unchanged. A package from the songbook or an earlier session goes through Refine Song first, so the skills check it against today's limits. Any change the send needs (a setting, a trimmed field) is made the way the package's Quick refinement table says, and the owner sees it before anything is sent.
 
-## 3. Read the account (free)
+## 3. Read the account (free — serially, one call at a time)
+
+**Serial-only MCP rule (applies to every Suno MCP tool in this workflow — reads, creates, waits, analyses, playlist edits, downloads):** send **one** Suno MCP tool call at a time, never in parallel. Concurrent calls over Streamable HTTP can trigger `Unauthorized: rejected by transport` while the session stays authenticated.
 
 - `account-usage`: `allowed_models`, song credits left, and download credits left.
 - `voices-list` when the package names a Voice: match it by name and use its `voice_id`; if two match or none does, ask.
@@ -37,7 +39,7 @@ Write the package as JSON to a fresh scratch folder (`mktemp -d`): the builder's
 
 `uv run "{skill-root}/scripts/package_to_mcp.py" build <package.json> --allowed-models <comma-separated allowed_models>`
 
-It maps the settings (sliders as 0–1 fractions, Variety as 0–4, the model named, Max Mode explicit, Exclude as `negative_style`, Audio Influence only with a Voice), makes one create per style (the primary, then each wild card; two songs each), and checks the field limits before anything is sent.
+It maps the settings (sliders as 0–1 fractions, Variety as 0–4, the model named, Max Mode explicit, Exclude as `negative_style`, Audio Influence only with a Voice), generates a fresh `idempotency_key` per call, makes one create per style (the primary, then each wild card; two songs each) marked `execution: "sequential"`, and checks the field limits before anything is sent.
 
 - **Exit 0, `ready`:** its `calls` are what you send. `notes` and `warnings` go to the owner in a line each.
 - **Exit 1, `blocked`:** nothing is sent. Give each `blocked` reason in plain words. A Persona can't be sent as it is (the MCP has no Persona field): offer to send by hand on suno.com, or to rebuild around a Voice. A field over its limit goes back through the pipeline skill that wrote it. A missing id comes from the list tools in step 3.
@@ -47,7 +49,17 @@ It maps the settings (sliders as 0–1 fractions, Variety as 0–4, the model na
 
 Before the first create, say what it costs: the script's `credits` per call and `credits_total`, and the songs it makes (10 credits a create, 20 with Max Mode, on the one account measured). Whether to wait for a yes is the owner's call: follow their spending rule in the preference shard or `memory/owner/preferences.md`; with none on record, ask. Max Mode stays as the package has it; turning it off to save credits is a change to the package, made only on the owner's word.
 
-Send each call with its `arguments` exactly as the script printed them, adding nothing. On a refusal, report the server's message as it came: a 400 for a field over its limit charged nothing (LOCAL). Don't resend with changed values.
+**Send create calls sequentially, one at a time** — never fire Primary and Wild Card `audio-create` calls in parallel over Streamable HTTP (concurrent create bursts can trigger `Unauthorized: rejected by transport` while the connection remains authenticated). Send each call with its `arguments` (including its `idempotency_key`) exactly as the script printed them, adding nothing. On a server refusal (`400` field error, `403` plan/scope gate, `429` rate limit), report the server's message as it came: a `400` for a field over its limit charged nothing (LOCAL). Don't resend with changed values.
+
+### Connection & transport troubleshooting (never assume an auth failure)
+
+When any Suno MCP call fails with a transport, connection, or auth-looking error (including `Unauthorized: rejected by transport`, timeouts, or dropped requests), **troubleshoot the connection first — never stop on the first failure and tell the user to re-authenticate**:
+
+1. **Recognize transport-level rejections:** `Unauthorized: rejected by transport` is a known Streamable HTTP concurrency/transport error; it does **not** prove the user's OAuth session expired.
+2. **Pause briefly (5–10 s)** if parallel calls or a rapid burst just fired so the transport clears.
+3. **Probe with one free read-only call (`account-usage`).**
+   - **If `account-usage` succeeds:** the connection IS authenticated. Retry the failed call **sequentially** (one at a time), reusing the **exact same `idempotency_key`** on any `audio-create` retry so Suno returns the first job instead of double-charging. If a single sequential call still fails, report the server's exact error verbatim.
+   - **If `account-usage` also fails:** wait ~10 s and run one second independent single read-only probe (`account-me` or `account-usage`). **Only after two spaced single read-only probes both fail** may you conclude the connection or OAuth session is actually down — and then state the exact error observed and the probes you ran before asking the user to reconnect or re-authenticate.
 
 ## 6. Wait, then read back
 

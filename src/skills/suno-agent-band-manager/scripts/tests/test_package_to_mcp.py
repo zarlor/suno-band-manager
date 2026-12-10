@@ -74,6 +74,19 @@ class Build(unittest.TestCase):
         # A wild card with no excludes of its own shares the primary's.
         self.assertEqual(wild["negative_style"], "screamed vocals, pop punk")
         self.assertEqual(wild["controls"], primary["controls"])
+        self.assertEqual(out["execution"], "sequential")
+        self.assertTrue(any("serially" in n for n in out["notes"]))
+
+    def test_idempotency_keys_generated_unique_and_non_whitespace(self):
+        out1, code1 = mod.build_calls(pkg())
+        out2, code2 = mod.build_calls(pkg())
+        self.assertEqual((code1, code2), (0, 0))
+        keys = [c["arguments"]["idempotency_key"] for c in out1["calls"] + out2["calls"]]
+        self.assertEqual(len(keys), len(set(keys)))
+        for k in keys:
+            self.assertTrue(1 <= len(k) <= 255)
+            self.assertEqual(k, k.strip())
+            self.assertNotRegex(k, r"\s")
 
     def test_settings_mapping(self):
         args = mod.build_calls(pkg())[0]["calls"][0]["arguments"]

@@ -2,13 +2,13 @@
 
 [bmod]
 code = "suno"
-version = "5.0.0"
+version = "5.1.0"
 update_source = "github:zarlor/suno-band-manager/src/skills"
 skills = ["suno-agent-band-manager", "suno-band-profile-manager", "suno-style-prompt-builder", "suno-lyric-transformer", "suno-feedback-elicitor", "suno-playlist-sequencer", "suno-visuals-director"]
 required_skills = [{ skill = "bmad", version = "7.0.1", source = "github:bmad-code-org/BMAD-METHOD/skills" }]
 pre_install_message = ""
 post_install_message = """
-Mac is tuned up and ready to jam! Talk to Mac (your Band Manager) or go straight to any skill: create a song, manage band profiles, build style prompts, transform lyrics, refine a Suno take, or sequence a playlist. Ask Mac to set up the pipeline guard so a Suno package is never assembled without the production skills.
+Mac is tuned up and ready to jam! Talk to Mac (your Band Manager) or go straight to any skill: create a song, manage band profiles, build style prompts, transform lyrics, refine a Suno take, sequence a playlist, or direct a music video. Ask Mac to set up the pipeline guard so a Suno package is never assembled without the production skills.
 
 Multi-machine workflow? With a full repo checkout (the top-level `scripts/` folder), the module moves your songbook, voice files and WIP between machines without git. See INSTALLATION.md "Multi-Machine Sync".
 """

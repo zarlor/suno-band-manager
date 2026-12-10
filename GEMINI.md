@@ -4,7 +4,7 @@ This file contains standing orders that apply to any LLM agent working in this r
 
 ## Skill Activation Discipline (MANDATORY)
 
-When activating any skill in this module — `suno-agent-band-manager`, `suno-band-profile-manager`, `suno-style-prompt-builder`, `suno-lyric-transformer`, `suno-feedback-elicitor`, or `suno-playlist-sequencer` — you MUST follow the "On Activation" instructions in the skill's `SKILL.md` exactly:
+When activating any skill in this module — `suno-agent-band-manager`, `suno-band-profile-manager`, `suno-style-prompt-builder`, `suno-lyric-transformer`, `suno-feedback-elicitor`, `suno-playlist-sequencer`, or `suno-visuals-director` — you MUST follow the "On Activation" instructions in the skill's `SKILL.md` exactly:
 
 1. **Execute any scripts** referenced in the activation block (e.g., Mac's `pre_activate.py`, or the `resolve_customization.py` call in the workflow skills) using your shell tool. Do not skip these — they emit dynamic menu data and pre-load required state. The menu you present to the user MUST come from the script output, not from a hardcoded approximation derived from `SKILL.md` text.
 

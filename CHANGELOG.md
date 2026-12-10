@@ -4,6 +4,43 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.1.0] - 2026-12-09
+
+This minor release adds **`suno-visuals-director`** (the module's seventh skill, Mac menu code **`MV`**) for timed music-video storyboards, Visuals credit budgeting, and opt-in animatic-first Suno Visuals MCP execution — including **`0`-Visuals-credit external keyframe uploads** (`external_frames.py` for Antigravity, Gemini, OpenAI, xAI Grok, OpenAI-compatible endpoints, or local art). It also ships a **model-agnostic Gemini qualitative audio listener** (`gemini_listen.py`) backed by an expanded `n = 6` major/minor calibration benchmark, live Suno MCP Visuals and Pro `audio-midi` verification, and a **cached wake tool-version check** for `uv` and audio tools.
+
+1,738 pytest tests (906 subtests) pass across all seven skills (`validate_bmod.py` clean), and the `suno-visuals-director` trigger eval suite passed 18/18 (54/54 attempts, 100% precision and recall).
+
+### Upgrade at a glance (existing installs)
+
+1. **Update the module:** `npx skills update`, or `git pull` and rerun `./link-skills.sh` (or `./link-skills.ps1`) so the new `suno-visuals-director` skill is linked into `.agents/skills/`, `.claude/skills/`, and `.gemini/skills/`, or update through your plugin marketplace.
+2. **No breaking changes and no sanctum migration required.** Mac picks up `[MV] Direct Music Video` automatically on his next waking.
+3. **Optional — for `0`-Visuals-credit external image uploads to Suno MCP:** accept Suno's one-time upload notice at `https://suno.com/create/visuals?visual_upload_notice=1` before your first `visuals-upload-create` call.
+
+### Added
+
+- **New skill: `suno-visuals-director` (Mac menu code `MV`).** Plans and directs music videos anchored to measured song timing, lyrics, and band identity, for Suno Visuals (MCP or web) or external video tools.
+  - **`scripts/visuals_plan.py` (`scaffold`, `budget`, `render`, `validate`):** zero-dependency PEP 723 script that builds continuous 5–15 s shot skeletons from local DSP archives (`-section-map.json`, `-beat-grid.json`, `-summary.json`), Suno `audio-analysis`, or duration; budgets against Suno's separate Visuals wallet (comparing `0`-credit external upload animatics, `image-1` animatics, hybrid hero-motion, and full-motion `video-1`/`video-2`); renders deterministic Markdown storyboards from `plan.json`; and validates Sequence plans + `<= 8`-shot `dry_run: true` MCP call batches.
+  - **`scripts/external_frames.py` (`generate`, `scan`):** zero-dependency multi-provider external keyframe generator and Suno upload planner (`--provider auto|agy|gemini|openai|xai|openai-compat|manual`). Lets users generate keyframes outside Suno or bring local art and upload them via `visuals-upload-create` → multipart POST → `visuals-upload-complete` → `sequence-update` → free `sequence-export` for **`0` Visuals credits** (saving ~15–25 credits vs. `image-1` or ~450–1,150+ credits vs. `image-2`/`image-4`, reserving the full Visuals wallet for motion clips). Live-tested on Antigravity `image-generator` + Suno upload; `openai` (`gpt-image-2.5-flare`), `xai` (`grok-imagine-image-2.0`), and `openai-compat` are wired to current REST specs and unit-tested with mocked HTTP responses (all support `--model` overrides).
+  - **Customization surface (`customize.toml`):** configurable `storyboard_output_path`, `keyframe_source` (`"ask" | "suno" | "external" | "local"`), and `external_image_provider`, plus headless JSON contract (`references/headless-contract.md`).
+- **Suno Visuals MCP, measured on a live connection** (LOCAL, 2026-12-09, one Pro account — full animatic export, `video-1` 2-Hero bridged motion upgrade, and `0`-credit external upload tested end to end) documented in `suno-visuals-mcp.md`, `storyboard-guide.md`, and `SUNO-REFERENCE.md`:
+  - live Visuals credit wallet (`visuals_credits_remaining`, separate from song credits) and model rates (`image-1` 1 cr 1K, `image-2` 25 cr 1K, `image-4` 50 cr 2K, `video-1` 15 cr/s 480p, `video-2` 30 cr/s 720p — both video models report `lip_sync: false` on MCP);
+  - free (`0`-credit) `sequence-create`, `sequence-update`, `sequence-export`, `video-assemble`, `visuals-upload-*`, `visuals-show`, and `visuals-wait`;
+  - sequential `image-create`/`video-create` discipline (concurrent Streamable HTTP bursts can trigger `Unauthorized: rejected by transport` while still authenticated), ~10 creates/min `rate_limited` backoff, `lyrics` locked at `sequence-create`, comma-separated `visuals-wait` `ids`, and `leads_into_shot_id` continuity bridging across same-set hero clips;
+  - Suno's one-time CLI upload consent URL (`https://suno.com/create/visuals?visual_upload_notice=1` when `visuals-upload-create` returns `403 upload_consent_required`);
+  - Suno web-player `"No audio"` mute-button quirk on `sequence-export` links (downloading the MP4 yields the full 48 kHz stereo AAC-LC song soundtrack);
+  - storyboard continuity note to leave `set` empty on isolated prop/insert close-ups to avoid set-reference landmark bleed.
+- **Model-agnostic Gemini qualitative audio listener (`suno-feedback-elicitor/scripts/gemini_listen.py`).** Zero-dependency PEP 723 script that loads archived local DSP measurements (duration, BPM, key/mode, loudness, vocal placement, section map) from `docs/audio-analysis/` and runs the calibrated Anchored Qualitative Pass so Claude, OpenAI/Codex, Grok, Cursor, OpenCode, and Gemini users all get the same anchored listen.
+  - Supports `--backend auto|agy|api|manual` (plus `--emit-prompt` shorthand): `agy` runs through Antigravity CLI subscription quota (live-tested end to end), `api` calls the Gemini Developer REST API (inline bytes `<= 18 MB`, Files API upload + cleanup above), and `manual` prints the populated anchored prompt for Google AI Studio, Gemini web, or any audio-capable model. Archives JSON results to `docs/audio-analysis/songs/[<band-slug>/]<song-slug>-gemini-listen.json`.
+- **Cached wake tool-version check (`suno-agent-band-manager/scripts/_tool_check.py`).** `pre_activate.py --wake` now runs a cached version check for `uv` and installed audio-analysis tools (with unit tests in `test_tool_check.py` and `test_pre_activate.py`), reporting outdated tools cleanly without slowing down everyday wakes.
+
+### Changed
+
+- **Gemini audio analysis calibration expanded to `n = 6` (3 minor + 3 major tracks, high thinking)** in `suno-feedback-elicitor/references/gemini-audio-analysis.md`: confirmed clock drift (`-3%` to `+44%`), slow/halftime BPM closeness (`3/3`) vs. fast `> 130 BPM` under-reads (`3/3`, 10–30 BPM low), minor-key bias (`0/3` blind major tracks read as major), `0/6` phantom brass, and `6/6` accurate endings — codifying the Anchored Qualitative Pass template.
+- **Live Suno MCP checks on Pro (2026-12-09)** in `SUNO-REFERENCE.md` and `audio-analysis-scripts.md`: settled `audio-midi` on Pro (`403 feature_not_on_plan`: *"MIDI transcription needs a Premier plan."*, `0` credits charged) and completed the 4-way benchmark across 3 major-key songs with Suno `audio-analysis`.
+- **Seven-skill manifests and docs:** registered `suno-visuals-director` across `src/skills/bmod-suno/bmod.toml`, `src/skills/bmod-suno/help/help.md`, `src/skills/suno-agent-band-manager/assets/menu.csv`, `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`, `README.md`, `USAGE.md`, `INSTALLATION.md`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`.
+
+---
+
 ## [5.0.0] - 2026-11-30
 
 Standalone is now the standard setup, with BMad as an optional add-on. This major release adds **Send to Suno** (Mac sends a pipeline-built package through your own Suno MCP connection, checks what landed, and downloads a keeper with your yes), aligns optional BMad integration with BMad **7.0.1+** (stock memory-agent shape and path quoting), and adds the late-November Suno research.

@@ -6,11 +6,11 @@ Mac follows the [Agent Skills](https://agentskills.io) open standard. The same S
 
 ## Choose your setup
 
-**Standalone is the standard.** The six `suno-*` skills run on their own: install them and talk to Mac. **BMad is an optional add-on** you can add any time, with nothing to move.
+**Standalone is the standard.** The seven `suno-*` skills run on their own: install them and talk to Mac. **BMad is an optional add-on** you can add any time, with nothing to move.
 
 | | Standalone (standard) | With BMad (optional) |
 |---|---|---|
-| What you install | The six `suno-*` skills (`bmod-suno`, the module record, comes along and is ignored until you add BMad) | The same, plus BMad's `bmad` skill |
+| What you install | The seven `suno-*` skills (`bmod-suno`, the module record, comes along and is ignored until you add BMad) | The same, plus BMad's `bmad` skill |
 | Setup answers (plan, mode, folders, audio tools) | Every skill uses its defaults (see [Configuration](#configuration)); tell Mac your plan and mode in conversation and he remembers them | Asked once by `bmad setup suno`, saved to `_bmad/config.toml`, read by every skill |
 | Team and personal overrides | Each skill's `customize.toml` defaults apply | `_bmad/custom/config.toml` (shared) and `config.user.toml` (personal); per-skill behaviour through `bmad-customize` |
 | Help and next steps | Ask Mac or read [USAGE.md](USAGE.md) | Also ask `bmad` "what can the suno module do?" or "what next?"; it answers from the module's help files |
@@ -55,7 +55,7 @@ cd suno-band-manager
 ./link-skills.ps1
 ```
 
-This links the six Suno skills and `bmod-suno` (the module record, read only by BMad's setup if you add BMad) into `.claude/skills/`, `.agents/skills/` and `.gemini/skills/`. The `.agents/skills/` path is the portable standard scanned by most LLM CLI tools. The script also removes links to skills that no longer exist (such as the retired `suno-setup`).
+This links the seven Suno skills and `bmod-suno` (the module record, read only by BMad's setup if you add BMad) into `.claude/skills/`, `.agents/skills/` and `.gemini/skills/`. The `.agents/skills/` path is the portable standard scanned by most LLM CLI tools. The script also removes links to skills that no longer exist (such as the retired `suno-setup`).
 
 > **Windows note:** Symlinks require either Developer Mode (Settings → Update & Security → For developers → Developer Mode) or running PowerShell as Administrator. The script will print a clear error if neither is enabled.
 
@@ -104,7 +104,7 @@ To install the module straight from GitHub:
 npx skills add zarlor/suno-band-manager
 ```
 
-**Standalone (standard):** that's all. Select the six `suno-*` skills (adding `bmod-suno` costs nothing and lets you add BMad later). This route installs the skills only. The top-level `scripts/` folder (multi-machine sync) and the `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` standing orders don't come with it; see [Multi-Machine Sync](#multi-machine-sync-optional) and [Pipeline Guard](#pipeline-guard-recommended).
+**Standalone (standard):** that's all. Select the seven `suno-*` skills (adding `bmod-suno` costs nothing and lets you add BMad later). This route installs the skills only. The top-level `scripts/` folder (multi-machine sync) and the `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` standing orders don't come with it; see [Multi-Machine Sync](#multi-machine-sync-optional) and [Pipeline Guard](#pipeline-guard-recommended).
 
 **Optional: add BMad.** BMad v7 installs with the same `skills` CLI:
 

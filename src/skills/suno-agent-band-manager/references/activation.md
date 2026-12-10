@@ -17,6 +17,8 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 
 3. **Template upgrade.** If `template_upgrade` lists safe changes or integrations (a module update landed), follow `references/upgrade-sanctum.md` before greeting: apply the safe ones, integrate the rest, and open the greeting with what landed. If the owner opened with a request, do the safe ones now and the integrations as the session winds down.
 
+   **Tool updates.** `tool_updates` runs a fast, 24-hour cached version check on `uv` and the cached audio-analysis packages (offline-safe; never downloads wheels). If `tool_updates.outdated` is non-empty, mention what has a newer release in one line during the greeting along with its on-demand upgrade command (`uv self update`, or `uv run --upgrade` on an audio script) — only upgrade when the owner asks.
+
 4. **Tending.** If the `memory` block shows several session notes since the last tending, or undistilled raw files, tend now as HOW-I-REMEMBER.md "Tending" says, before greeting — or, if the owner opened with a request, as the session winds down.
 
 5. **Voice file and preferences — before greeting.** Which case applies shows in `voice_context`:

@@ -130,6 +130,8 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.menu_csv = self.tmp_path / "wake-menu.csv"
         self.menu_csv.write_text(SAMPLE_CSV, encoding="utf-8")
         self.enterContext(mock.patch.object(mod, "find_menu_csv", lambda *_: self.menu_csv))
+        # Keep existing pre_activate tests offline and deterministic; tool_updates is tested directly below.
+        self.enterContext(mock.patch.object(mod, "tool_updates", lambda *_: (None, None)))
 
     def test_check_first_run_true(self):
         """First run when sanctum doesn't exist."""
@@ -1005,6 +1007,27 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertIn("Raise \ufffd it.", out)
         self.assertIn("[LX] Liner \ufffd Notes", out)
         self.assertEqual(json.loads(_run_main([str(tmp_path)]))["mode"], "WAKING")
+
+    def test_wake_surfaces_tool_updates_and_honors_no_tool_check_flag(self):
+        tmp_path = self.tmp_path
+        sanctum = _make_sanctum(tmp_path)
+        _full_spine(sanctum)
+        fake_report = {
+            "status": "outdated",
+            "cached": True,
+            "checked_at": "2026-12-09T12:00:00Z",
+            "checked": 2,
+            "outdated": [{"name": "uv", "installed": "0.12.13", "latest": "0.13.13", "upgrade": "uv self update"}],
+        }
+        fake_warn = "Tool updates available: uv 0.12.13 -> 0.13.13 (run `uv self update`)."
+        with mock.patch.object(mod, "tool_updates", return_value=(fake_report, fake_warn)):
+            state = _state_of(_run_main([str(tmp_path), "--wake"]))
+            self.assertEqual(state["tool_updates"], fake_report)
+            self.assertIn(fake_warn, state["warnings"])
+
+            skipped = _state_of(_run_main([str(tmp_path), "--wake", "--no-tool-check"]))
+            self.assertIsNone(skipped["tool_updates"])
+            self.assertNotIn(fake_warn, skipped["warnings"])
 
 
 if __name__ == "__main__":

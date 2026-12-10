@@ -154,6 +154,21 @@ def template_upgrade(project_root: Path, sanctum: Path, skill_dir: Path) -> dict
     return mod.pending_summary(report)
 
 
+def tool_updates(sanctum: Path, skill_dir: Path) -> tuple[dict | None, str | None]:
+    """Cached version check for `uv` and audio-analysis script packages (_tool_check.py).
+
+    Returns (report, warning_line). Never downloads wheels and never stops the wake.
+    """
+    try:
+        spec = spec_from_file_location("_tool_check", Path(__file__).resolve().parent / "_tool_check.py")
+        mod = module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        report = mod.check_tool_updates(sanctum, skill_dir)
+        return report, mod.format_warning(report)
+    except Exception:  # noqa: BLE001 — a broken tool check must not stop the wake
+        return None, None
+
+
 def locate(project_root: Path, sanctum_dir: str | None = None) -> tuple[Path, dict]:
     """The sanctum to wake from: the v7 path, or a v1/v2 store at the legacy path."""
     return _seed.locate_sanctum(project_root, sanctum_dir)
@@ -423,6 +438,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     if scaffold is not None and not scaffold.get("scaffolded"):
         mode = "SCAFFOLD_FAILED"
     upgrade = None
+    tools = None
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
         upgrade = template_upgrade(project_root, sanctum, skill_dir)
         if upgrade and (upgrade["safe"] or upgrade["integrate"]):
@@ -430,6 +446,10 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
                 f"Template upgrade pending: {upgrade['safe']} safe change(s), "
                 f"{len(upgrade['integrate'])} to integrate. Follow references/upgrade-sanctum.md."
             )
+        if not getattr(args, "no_tool_check", False):
+            tools, tool_warning = tool_updates(sanctum, skill_dir)
+            if tool_warning:
+                warnings.append(tool_warning)
     voice_context = detect_voice_files(project_root, user_name)
     # A name read off a lone voice file is only a suggestion until the owner confirms it.
     voice_context["owner_candidate"] = None if user_name else config.get("owner_candidate")
@@ -456,6 +476,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         ),
         "memory": _seed.tending_state(sanctum) | {"undistilled_raw": len(_seed.undistilled_raw(sanctum))},
         "template_upgrade": upgrade,
+        "tool_updates": tools,
         "warnings": warnings,
     }
     if scaffold is not None:
@@ -555,6 +576,7 @@ def main():
     parser.add_argument("--scaffold", action="store_true", help="Scaffold the v7 sanctum if absent")
     parser.add_argument("--sanctum-dir", default=None, help="Override the sanctum directory")
     parser.add_argument("--user-name", help="Override the configured user name (voice-file matching)")
+    parser.add_argument("--no-tool-check", action="store_true", help="Skip the cached uv/audio-tool version check")
     parser.add_argument("-o", "--output", help="Output file path")
     args = parser.parse_args()
 

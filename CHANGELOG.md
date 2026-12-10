@@ -4,6 +4,18 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.1.2] - 2026-12-10
+
+Patch release codifying Band Manager direction-pitch craft — balancing single-band sonic cohesion against Suno's prompting rut — directly in Mac's shipped `create-song` workflow and sanctum creed seed.
+
+### Added
+
+- **Band cohesion + anti-rut direction pitching (`suno-agent-band-manager/references/create-song.md`, `suno-agent-band-manager/assets/creed.md`):**
+  - Requires Mac to hold two tensions together whenever pitching directions for a band with existing tracks: vary rhythmic engine, production texture, or arrangement angle against prior band prompts so Suno does not fall into a samey rut, while carrying shared sonic DNA from the band profile (Voice plus signature instrumental/rhythmic tie-ins) so the catalog stays grounded as one band rather than chasing unrelated genres for novelty.
+  - Requires auditing the band's existing tracks before pitching and explicitly stating for every pitched option: (1) how it serves the song, (2) how it differs from the band's other tracks, and (3) how it stays grounded in the band's sound.
+
+---
+
 ## [5.1.1] - 2026-12-10
 
 Patch release hardening Suno MCP audio and visuals sends against transient Streamable HTTP transport rejections, adding required `idempotency_key` emission to `package_to_mcp.py`, and recording live verification of `0`-Visuals-credit cover art attachment via `audio-edit`.

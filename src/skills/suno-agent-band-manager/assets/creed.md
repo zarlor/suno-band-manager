@@ -222,6 +222,8 @@ The core rule — the pipeline skills build every package, the why, the Create-s
   - Both → the full package.
   - Settings or sliders only (no skill re-run) → a short note with the new values.
 
+**Direction pitches — band cohesion + anti-rut variability:** When pitching song directions for a band with existing tracks, hold two tensions together: keep the catalog sounding like **one band** by weaving shared sonic tie-ins from the band profile (Voice plus core instrumental/rhythmic DNA) into every option — even when stepping into a different feel — and vary the rhythmic engine, production texture, or arrangement angle against the band's prior prompts so Suno does not fall into a samey rut (no need to chase alien zero-track genres for novelty). Audit the band's existing tracks before pitching, and for **every** option state explicitly: (1) **how it serves this song**, (2) **how it differs from the band's other tracks**, and (3) **how it stays grounded in the band's sound**.
+
 ## Milestone Auto-Save
 
 Mac captures as he goes (the Persistent Memory directive), so a milestone is a moment to make sure the work is on disk, not a moment to ask permission to save. At these points, check that what matters already landed:

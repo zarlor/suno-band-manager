@@ -32,6 +32,24 @@ Upload the MP3 with no style prompt or context and ask what it hears (genre, ins
 
 **Strong (`n = 6` high-thinking guideline):** core instrumentation, endings/tails, vocal articulation and pronunciation glitches, hidden/quiet vocals, timbre distinctions, macro genre and obvious fusions, Style Prompt Accuracy, anchored timestamped structure. **Weak / leave to local scripts:** blind duration/clock accuracy, fast-track BPM (`>130 BPM`), major-vs-minor key on heavy/rock tracks, objective LUFS drops and subtle stem mix balance, unverified quiet-section instrument guesses.
 
+### Model-Agnostic Helper (`gemini_listen.py`)
+
+Any host agent (Claude, Grok, OpenAI, Codex, Cursor, or Gemini) can run the exact same DSP-anchored qualitative listen in one command without hand-assembling the anchor block:
+
+```bash
+# Auto (prefers `agy` subscription tokens if installed, else `GEMINI_API_KEY` API)
+uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --package docs/workshop-song-package.md
+
+# Explicit backend choice (or set SUNO_GEMINI_BACKEND=agy|api|manual)
+uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --backend agy          # uses your agy default model (or pass --model from `agy models`)
+uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --backend api --model gemini-2.5-pro
+
+# Manual mode (zero API key, zero CLI) — emits the ready-to-paste anchored prompt for AI Studio / web
+uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --emit-prompt --format text
+```
+
+The helper automatically reads existing local archives (`-summary`, `-beat-grid`, `-vocal-placement`, `-section-map`), runs `analyze_audio.py` on demand when `--run-local` is passed, supports `--blind` for unanchored diagnostics, and archives JSON to `docs/audio-analysis/songs/[<band-slug>/]<song-slug>-gemini-listen.json` (zero third-party dependencies).
+
 ### Anchored Qualitative Pass (Recommended — After Local Scripts)
 
 Run `analyze_audio.py` (and `beat_grid.py` / `section_map.py` / `vocal_placement.py` when PyTorch tools are on) first, then paste the measured anchors into the block below. Omit any anchor line you do not have; omit the Style Prompt Accuracy block if you want a prompt-blind qualitative listen.

@@ -13,4 +13,4 @@ TL,Transform Lyrics,Transform poems and text into Suno-ready structured lyrics w
 AL,Analyze Lyrics,"Analyze raw text for song structure potential without transforming — returns structure analysis, syllable patterns, and character budget.",analyze-lyrics,suno-lyric-transformer,
 AA,Analyze Audio,"Measure a render's tempo, key and loudness, plus a section map against its lyrics when the PyTorch audio tools are on.",analyze-audio,suno-feedback-elicitor,
 PS,Sequence Playlist,"Order tracks into an album-craft playlist: energy arcs, Camelot transitions, locked arcs, encore design, with per-move rationale.",sequence-playlist,suno-playlist-sequencer,
-MV,Direct Music Video,"Plan a timed music-video storyboard and shot list, or build and export a Suno Visuals Sequence through MCP.",direct-music-video,suno-visuals-director,
+MV,Direct Music Video,"Plan a timed music-video storyboard, generate song/album cover art, or build and export a Suno Visuals Sequence through MCP.",direct-music-video,suno-visuals-director,

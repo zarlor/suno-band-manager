@@ -235,3 +235,51 @@ def test_scan_validates_magic_bytes_and_upload_skeleton(tmp_path: Path) -> None:
     bad_data = json.loads(proc_bad.stdout)
     assert bad_data["status"] == "blocked"
     assert any("shot-02" in msg for msg in bad_data["blocked"])
+
+
+def test_cover_manual_and_scan_cover_with_song_ids(tmp_path: Path) -> None:
+    out_dir = tmp_path / "covers"
+    proc = _run(
+        "cover",
+        "--title",
+        "Distant Mourning",
+        "--prompt",
+        "Moonlit gothic stone tomb with mist creeping from an open iron gate",
+        "--kind",
+        "album",
+        "--out-dir",
+        str(out_dir),
+        "--provider",
+        "manual",
+        "--song-ids",
+        "song-1,song-2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["status"] == "pass"
+    assert data["review_required"] is True
+    assert data["visuals_credits_cost"] == 0
+    assert Path(data["prompt_card"]).is_file()
+    assert Path(data["manifest"]).is_file()
+
+    # Now drop a valid PNG and run scan --cover
+    cover_file = out_dir / "distant-mourning-cover.png"
+    cover_file.write_bytes(PNG_BYTES)
+    scan_proc = _run(
+        "scan",
+        "--cover",
+        str(cover_file),
+        "--kind",
+        "album",
+        "--song-ids",
+        "song-1,song-2",
+    )
+    assert scan_proc.returncode == 0, scan_proc.stderr
+    sdata = json.loads(scan_proc.stdout)
+    assert sdata["status"] == "ready"
+    assert sdata["content_type"] == "image/png"
+    assert sdata["visuals_credits_cost"] == 0
+    assert len(sdata["audio_edit_calls"]) == 2
+    assert sdata["audio_edit_calls"][0]["tool"] == "audio-edit"
+    assert sdata["audio_edit_calls"][0]["arguments"]["id"] == "song-1"
+    assert any("no album-edit" in n.lower() for n in sdata["notes"])

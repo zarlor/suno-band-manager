@@ -41,16 +41,19 @@ Providers (`--provider`):
 Subcommands:
   generate  Build self-contained prompts from `plan.json` and generate frames
             (or emit `agy` / `manual` prompt cards).
-  scan      Inspect a local `--frames-dir` against `plan.json`, verify Suno
-            upload rules (JPEG/PNG/WebP/BMP magic bytes, <= 10 MB), and emit the
-            sequential `visuals-upload-create` + `sequence-update` plan.
+  cover     Generate a local `1:1` song or album cover (or emit `agy` / `manual`
+            prompt card) for user review before uploading (`0` Visuals credits).
+  scan      Inspect a local `--frames-dir` against `plan.json` (or a single
+            `--cover <file>`), verify Suno upload rules (JPEG/PNG/WebP/BMP magic
+            bytes, <= 10 MB), and emit the sequential `visuals-upload-create` +
+            `sequence-update` or `audio-edit` (`cover_image_id`) plan.
 
 Usage:
     uv run external_frames.py generate --plan plan.json --provider manual
     uv run external_frames.py generate --plan plan.json --provider gemini --shots shot-01,shot-11
-    uv run external_frames.py generate --plan plan.json --provider openai --model gpt-image-2.5-flare
-    uv run external_frames.py generate --plan plan.json --provider xai --model grok-imagine-image-2.0
+    uv run external_frames.py cover --title "Distant Mourning" --prompt "..." --out-dir docs/covers/solitary-fire
     uv run external_frames.py scan --plan plan.json --frames-dir frames/
+    uv run external_frames.py scan --cover docs/covers/solitary-fire/distant-mourning-cover.png --song-ids <uuid>
 
 Exit codes:
   0 = success (`status: "pass"` or `"ready"`)
@@ -600,9 +603,119 @@ def scan_frames_dir(plan: dict[str, Any], frames_dir: Path) -> dict[str, Any]:
     }
 
 
+def compose_cover_prompt(
+    *,
+    title: str,
+    prompt: str,
+    kind: str = "song",
+    aspect: str = "1:1",
+    style: str | None = None,
+    avoid: str | None = None,
+) -> str:
+    """Build a self-contained square cover-art prompt for a song or album."""
+    label = "album cover artwork" if kind == "album" else "single song cover artwork"
+    parts = [f"Square {aspect} {label} for \"{title}\"."]
+    if style and style.strip():
+        parts.append(f"Visual style: {style.strip()}.")
+    parts.append(f"Artwork concept: {prompt.strip()}")
+    default_avoid = "No garbled AI text, no watermarks, no borders or mockups"
+    parts.append(f"Strict avoids: {avoid.strip() if avoid and avoid.strip() else default_avoid}.")
+    return " ".join(parts)
+
+
+def scan_cover_file(
+    cover_path: Path,
+    *,
+    song_ids: list[str] | None = None,
+    kind: str = "song",
+) -> dict[str, Any]:
+    """Validate a local cover image against Suno upload limits and emit upload + audio-edit plan."""
+    if not cover_path.is_file():
+        fail(f"Cover image file does not exist: {cover_path}")
+
+    raw = cover_path.read_bytes()
+    size_bytes = len(raw)
+    mime = detect_image_mime(raw)
+    blocked: list[str] = []
+    if not mime:
+        blocked.append(f"{cover_path.name}: unrecognized image format (Suno accepts PNG, JPEG, WebP, BMP).")
+    if size_bytes > MAX_UPLOAD_BYTES:
+        blocked.append(f"{cover_path.name}: {size_bytes} bytes exceeds Suno's 10 MB upload limit.")
+
+    ids = [s.strip() for s in (song_ids or []) if s.strip()]
+    status = "blocked" if blocked else "ready"
+    notes = [
+        "Confirm the user has reviewed and approved the local cover image before uploading.",
+        "Upload sequentially: visuals-upload-create -> curl -F multipart POST -> visuals-upload-complete -> visuals-wait (0 Suno Visuals credits).",
+        "First upload on an account returns 403 upload_consent_required until accepted once in the host uploader or at https://suno.com/create/visuals?visual_upload_notice=1.",
+        "Apply to one or more songs via `audio-edit` (`cover_image_id`: ready `ast_...` ID; schema-wired — if Suno restricts uploaded IDs on `cover_image_id`, fall back to suno.com's cover picker).",
+    ]
+    if kind == "album":
+        notes.append(
+            "Suno MCP has no album-edit or playlist-cover tool: upload the local cover file manually on suno.com for the Album/Playlist container cover, and optionally run the `audio-edit` calls below to stamp the same cover onto each track."
+        )
+
+    return {
+        "script": SCRIPT_NAME,
+        "version": VERSION,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+        "kind": kind,
+        "file": str(cover_path),
+        "bytes": size_bytes,
+        "content_type": mime,
+        "blocked": blocked,
+        "visuals_credits_cost": 0,
+        "visuals_upload_create_arguments": (
+            {"bytes": size_bytes, "content_type": mime} if not blocked else None
+        ),
+        "audio_edit_calls": [
+            {
+                "tool": "audio-edit",
+                "arguments": {
+                    "id": sid,
+                    "cover_image_id": "<uploaded_asset_id>",
+                },
+            }
+            for sid in ids
+        ],
+        "notes": notes,
+    }
+
+
+def _run_provider_image(
+    provider: str,
+    prompt: str,
+    *,
+    aspect: str,
+    model: str | None,
+    quality: str | None,
+    base_url: str | None,
+    api_key_env: str,
+    timeout: int,
+) -> tuple[bytes, str]:
+    if provider == "gemini":
+        return generate_via_gemini(prompt, aspect=aspect, model=model, timeout=timeout)
+    if provider == "openai":
+        return generate_via_openai(prompt, aspect=aspect, model=model, quality=quality, timeout=timeout)
+    if provider == "xai":
+        return generate_via_xai(prompt, aspect=aspect, model=model, quality=quality, timeout=timeout)
+    if provider == "openai-compat":
+        return generate_via_openai_compat(
+            prompt,
+            aspect=aspect,
+            base_url=str(base_url),
+            api_key_env=api_key_env,
+            model=str(model),
+            quality=quality,
+            timeout=timeout,
+        )
+    raise RuntimeError(f"Unsupported provider: {provider}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Generate or validate external storyboard keyframes for 0-credit Suno Visuals uploads."
+        description="Generate or validate external storyboard keyframes and song/album covers for 0-credit Suno Visuals uploads."
     )
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -625,9 +738,36 @@ def build_parser() -> argparse.ArgumentParser:
     gn.add_argument("--format", choices=("json", "text"), default="json")
     gn.add_argument("-o", "--output", default=None)
 
-    sc = sub.add_parser("scan", help="Validate local frames against Suno upload limits and emit upload plan.")
-    sc.add_argument("--plan", required=True, help="Path to storyboard plan.json.")
+    cv = sub.add_parser("cover", help="Generate a local song or album cover (or emit agy/manual brief) for user review before uploading.")
+    cv.add_argument("--title", required=True, help="Song or album title.")
+    cv.add_argument("--prompt", required=True, help="Visual concept for the cover artwork.")
+    cv.add_argument("--kind", choices=("song", "album"), default="song", help="Cover target type (default: song).")
+    cv.add_argument("--style", default=None, help="Optional visual style / medium / palette note.")
+    cv.add_argument("--avoid", default=None, help="Optional avoids override.")
+    cv.add_argument("--aspect", choices=("1:1", "16:9", "9:16"), default="1:1", help="Cover aspect ratio (default: 1:1).")
+    cv.add_argument("--out-dir", default="docs/covers", help="Local directory where the cover is saved for review.")
+    cv.add_argument("--song-ids", default=None, help="Optional comma-separated Suno song clip UUIDs to attach via `audio-edit` after approval.")
+    cv.add_argument(
+        "--provider",
+        choices=("auto", "agy", "gemini", "openai", "xai", "openai-compat", "manual"),
+        default="auto",
+        help="Image provider backend (default: auto).",
+    )
+    cv.add_argument("--model", default=None, help="Override provider model ID.")
+    cv.add_argument("--base-url", default=None, help="Base URL for `--provider openai-compat`.")
+    cv.add_argument("--api-key-env", default="OPENAI_API_KEY", help="Env var holding API key for `openai-compat`.")
+    cv.add_argument("--quality", default=None, help="Optional quality tier for OpenAI/xAI.")
+    cv.add_argument("--overwrite", action="store_true", help="Regenerate cover even if a file already exists.")
+    cv.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS, help="HTTP timeout in seconds.")
+    cv.add_argument("--format", choices=("json", "text"), default="json")
+    cv.add_argument("-o", "--output", default=None)
+
+    sc = sub.add_parser("scan", help="Validate local frames or a local cover image against Suno upload limits and emit upload plan.")
+    sc.add_argument("--plan", default=None, help="Path to storyboard plan.json (for multi-frame scans).")
     sc.add_argument("--frames-dir", default=None, help="Directory with local frames (default: <plan_dir>/frames).")
+    sc.add_argument("--cover", default=None, help="Single local cover image file to validate for Suno upload / audio-edit.")
+    sc.add_argument("--song-ids", default=None, help="Optional comma-separated Suno song clip UUIDs (used with --cover).")
+    sc.add_argument("--kind", choices=("song", "album"), default="song", help="Cover target type when using --cover.")
     sc.add_argument("--format", choices=("json", "text"), default="json")
     sc.add_argument("-o", "--output", default=None)
 
@@ -637,10 +777,168 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
-    plan_path = Path(args.plan)
-    plan = _load_json(plan_path, "plan")
+
+    if args.command == "cover":
+        out_dir = Path(args.out_dir)
+        slug = _slugify(args.title)
+        stem = f"{slug}-cover"
+        provider, provider_source = resolve_provider(args.provider)
+        if provider == "openai-compat" and (not args.base_url or not args.model):
+            fail("`--provider openai-compat` requires both `--base-url` and `--model`.")
+
+        full_prompt = compose_cover_prompt(
+            title=args.title,
+            prompt=args.prompt,
+            kind=args.kind,
+            aspect=args.aspect,
+            style=args.style,
+            avoid=args.avoid,
+        )
+        song_ids = [s.strip() for s in (args.song_ids or "").split(",") if s.strip()]
+
+        if provider in ("manual", "agy"):
+            out_dir.mkdir(parents=True, exist_ok=True)
+            suggested = out_dir / f"{stem}.png"
+            card_path = out_dir / f"{stem}-prompt.md"
+            manifest_path = out_dir / f"{stem}-manifest.json"
+            card_path.write_text(
+                "\n".join(
+                    [
+                        f"# Cover Art Prompt — {args.title} ({args.kind})",
+                        f"- **Aspect:** `{args.aspect}` · **Save for review as:** `{suggested}`",
+                        f"- **Provider mode:** `{provider}` (`0` Suno Visuals credits)",
+                        "",
+                        "```text",
+                        full_prompt,
+                        "```",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "script": SCRIPT_NAME,
+                        "version": VERSION,
+                        "title": args.title,
+                        "kind": args.kind,
+                        "aspect": args.aspect,
+                        "provider": provider,
+                        "prompt": full_prompt,
+                        "suggested_path": str(suggested),
+                        "song_ids": song_ids,
+                        "review_required": True,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            next_step = (
+                f"Generate the cover with Antigravity's `image-generator` subagent, save to `{suggested}`, present it locally for user review, then run `external_frames.py scan --cover <file>` once approved."
+                if provider == "agy"
+                else f"Generate the cover with your preferred image tool using `{card_path}`, save to `{suggested}`, review locally, then run `external_frames.py scan --cover <file>`."
+            )
+            envelope = {
+                "script": SCRIPT_NAME,
+                "version": VERSION,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "status": "pass",
+                "kind": args.kind,
+                "provider": provider,
+                "provider_source": provider_source,
+                "prompt_card": str(card_path),
+                "manifest": str(manifest_path),
+                "suggested_path": str(suggested),
+                "review_required": True,
+                "visuals_credits_cost": 0,
+                "next_step": next_step,
+            }
+            out_text = (
+                f"Prepared {args.kind} cover brief for {args.title} ({provider})\n- Prompt card: {card_path}\n- Next: {next_step}"
+                if args.format == "text"
+                else json.dumps(envelope, indent=2)
+            )
+            write_output(out_text, args.output)
+            return
+
+        existing = _existing_frame_for_shot(out_dir, stem)
+        if existing and not args.overwrite:
+            saved_path = existing
+            mime = detect_image_mime(existing.read_bytes()) or "image/png"
+            size_bytes = existing.stat().st_size
+            used_model = args.model or provider
+            gen_status = "skipped_existing"
+        else:
+            try:
+                raw, used_model = _run_provider_image(
+                    provider,
+                    full_prompt,
+                    aspect=args.aspect,
+                    model=args.model,
+                    quality=args.quality,
+                    base_url=args.base_url,
+                    api_key_env=args.api_key_env,
+                    timeout=args.timeout,
+                )
+                saved_path, mime = _save_image_bytes(out_dir, stem, raw)
+                size_bytes = len(raw)
+                gen_status = "generated"
+            except RuntimeError as exc:
+                fail(str(exc))
+
+        envelope = {
+            "script": SCRIPT_NAME,
+            "version": VERSION,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "status": "pass",
+            "result_status": gen_status,
+            "kind": args.kind,
+            "provider": provider,
+            "provider_source": provider_source,
+            "model": used_model,
+            "file": str(saved_path),
+            "content_type": mime,
+            "bytes": size_bytes,
+            "song_ids": song_ids,
+            "review_required": True,
+            "visuals_credits_cost": 0,
+            "next_step": f"Review `{saved_path}` locally first. Once approved, run `external_frames.py scan --cover \"{saved_path}\"` to prepare the 0-credit Suno upload.",
+        }
+        out_text = (
+            f"Saved {args.kind} cover locally for review ({gen_status}): {saved_path}\n- Provider: {provider} ({used_model}) · Suno Visuals credits: 0\n- Next: {envelope['next_step']}"
+            if args.format == "text"
+            else json.dumps(envelope, indent=2)
+        )
+        write_output(out_text, args.output)
+        return
 
     if args.command == "scan":
+        if args.cover:
+            song_ids = [s.strip() for s in (args.song_ids or "").split(",") if s.strip()]
+            res = scan_cover_file(Path(args.cover), song_ids=song_ids, kind=args.kind)
+            if args.format == "text":
+                lines = [
+                    f"External Cover Scan ({res['status']})",
+                    f"- File: {res['file']} ({res['bytes']} bytes, {res['content_type']})",
+                    f"- Suno Visuals credits to upload: 0",
+                    f"- Song `audio-edit` targets: {len(res['audio_edit_calls'])}",
+                ]
+                if res["blocked"]:
+                    lines.append("- Blocked:")
+                    lines.extend(f"  - {b}" for b in res["blocked"])
+                write_output("\n".join(lines), args.output)
+            else:
+                write_output(json.dumps(res, indent=2), args.output)
+            if res["status"] != "ready":
+                sys.exit(1)
+            return
+
+        if not args.plan:
+            fail("`scan` requires either `--plan <plan.json>` or `--cover <image_file>`.")
+        plan_path = Path(args.plan)
+        plan = _load_json(plan_path, "plan")
         frames_dir = Path(args.frames_dir) if args.frames_dir else (plan_path.parent / "frames")
         res = scan_frames_dir(plan, frames_dir)
         if args.format == "text":
@@ -662,6 +960,8 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     # generate
+    plan_path = Path(args.plan)
+    plan = _load_json(plan_path, "plan")
     shots = plan.get("shots")
     if not isinstance(shots, list) or not shots:
         fail("Plan has no `shots` list.")

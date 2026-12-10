@@ -1,6 +1,6 @@
 ---
 name: suno-visuals-director
-description: 'Plans and directs music videos for Suno songs. Use when the user says "make a music video", "storyboard this song", "build a Suno Visuals sequence", or "make a lyric video".'
+description: 'Plans and directs Suno music videos and song or album cover art. Use when the user says "make a music video", "storyboard this song", "make a lyric video", or "make a song or album cover".'
 ---
 
 # Visuals Director
@@ -52,3 +52,7 @@ Done when the user approves the storyboard and chooses either shot-list handoff 
 Load `references/suno-visuals-mcp.md` and run the animatic-first MCP workflow against the approved `plan.json`.
 
 Done when the user has their exported MP4 (or animatic) and `suno_url`s, or pauses at an approved checkpoint saved in `plan.json`, and `{workflow.on_complete}` has run if set.
+
+### Cover Art Fast-Track (Song or Album Cover)
+
+When the user asks for a song or album cover instead of a full video storyboard: gather title, lyrics/mood, and band visual DNA, generate a local `1:1` cover via `uv run "{skill-root}/scripts/external_frames.py" cover --out-dir "{workflow.cover_output_path}" --provider {workflow.external_image_provider}` (or Suno `image-1`/`image-2`/`image-4` if requested), and **always present the local file path for user review and approval before uploading anything to Suno**. Once approved, load `references/suno-visuals-mcp.md` Section 5 to upload for `0` Visuals credits and attach via `audio-edit` (`cover_image_id`) or hand off the approved local image for Suno's manual Album/Playlist cover picker.

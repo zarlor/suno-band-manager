@@ -45,3 +45,11 @@ Fix every `blocked` issue before calling MCP; on `ready`, surface `warnings` and
 Call `visuals-download` on the exported render's `asset_id` only when the user wants the MP4 file locally:
 - If it returns `403` with `reason: "clip_not_unlocked"`, call `audio-download` on `song_id` **without `confirm`** first; if it answers `requires_credit`, tell the user it costs 1 song download credit (with `download_credits_remaining`) and wait for explicit approval before sending `confirm: true`. Once unlocked, retry `visuals-download`.
 - Fetch the signed URL with `curl -fL -o <path> "<url>"` (links expire in ~1 hour); ask before overwriting an existing local file.
+
+## 5. Song & Album Cover Art (Local Review First, `0` Visuals Credits)
+
+1. **Generate & Review Locally First:** run `uv run "{skill-root}/scripts/external_frames.py" cover --title "<title>" --prompt "<brief>" --kind <song|album> --out-dir "{workflow.cover_output_path}" --provider {workflow.external_image_provider}` (on Antigravity, invoke `image-generator` from the emitted manifest and save locally). Always show the saved local file path (and image when supported) and wait for explicit user approval before uploading anything to Suno.
+2. **Validate & Upload (`0` Visuals credits):** run `uv run "{skill-root}/scripts/external_frames.py" scan --cover <path> --kind <song|album> --song-ids <csv>`, then upload sequentially via `visuals-upload-create` → `curl -F` → `visuals-upload-complete` → `visuals-wait` (same one-time upload-notice consent gate as Section 3 if triggered).
+3. **Attach to Song(s) or Hand Off for Album:**
+   - **Single song or every track in an album:** call `audio-edit` (`id`, `cover_image_id: "<ready_ast_id>"`) once per explicitly approved song ID (`0` Visuals credits; schema-wired — if Suno restricts uploaded `ast_...` IDs on `cover_image_id`, fall back cleanly to Suno's manual cover picker using the approved local file).
+   - **Album container cover or Playlist cover on `suno.com`:** Suno MCP has no album-edit or playlist-cover tool (`albums-list` explicitly forbids offering album creation/editing). Hand the user the approved local `1:1` file to drop into Suno's web cover picker, and offer to stamp that same cover onto the album's individual tracks via `audio-edit`.

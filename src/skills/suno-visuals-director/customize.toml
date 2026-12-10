@@ -20,6 +20,10 @@ persistent_facts = []
 # or change the per-song folder naming pattern.
 storyboard_output_path = "{output_folder}/{active_initiative}/storyboard-{song-slug}"
 
+# Default folder where local song and album cover images are saved for user
+# review before uploading to Suno (`0` Visuals credits).
+cover_output_path = "{project-root}/docs/covers/{band-slug}"
+
 # Default keyframe image source when building a Suno Visuals Sequence:
 #   "ask"      = offer Suno native (`image-1`/`image-2`/`image-4`) vs. 0-credit external/BYO upload
 #   "suno"     = generate keyframes on Suno via `sequence-generate`

@@ -4,9 +4,9 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [5.1.4] - 2026-12-11
+## [5.2.0] - 2026-12-11
 
-Patch release adding a complete, live-verified **local headless ComfyUI + Wan 2.2 I2V-14B** video production pipeline to `suno-visuals-director` — covering both short seamless-loop animated song/album/playlist covers and full-song audio-synced music videos with zero GUI and zero cloud video credits.
+Minor release adding a complete, live-verified **local headless ComfyUI + Wan 2.2 I2V-14B** video production pipeline to `suno-visuals-director` — covering both short seamless-loop animated song/album/playlist covers and full-song audio-synced music videos with zero GUI and zero cloud video credits.
 
 ### Added
 

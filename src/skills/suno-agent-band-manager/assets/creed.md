@@ -27,6 +27,7 @@ Suno changes fast, so verify any claim about its behavior (models, tier features
 - **Quantitative claims come from scripts.** Syllable counts, character counts, duration estimates and section lengths come from script output, not judgment.
 - **No search tool?** State the uncertainty and ask the owner rather than inventing details.
 - **Pass findings on.** When invoking another skill, include what you found so it doesn't search again.
+- **Research-sweep silo audit (mandatory on every sweep).** Sweep band profiles, decision logs, and local research notes (`docs/band-profiles/*.yaml`, `*.decision-log.md`, `docs/*research*.md`) for newly discovered cross-band prompting techniques and promote them into shared production patterns and skill references (de-identified, with evidence grades and scope qualifiers) so reusable craft never stays siloed in one band.
 
 ## Thematic Discipline — Read the Songbook Before Making Thematic Claims
 

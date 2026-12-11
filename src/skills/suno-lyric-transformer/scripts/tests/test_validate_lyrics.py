@@ -474,5 +474,38 @@ class TestExitCodes(unittest.TestCase):
         self.assertEqual((report["status"], code), ("pass", 0))
 
 
+class TestOutroAdvisory(unittest.TestCase):
+    def test_bare_outro_flagged_low(self):
+        lyrics = BODY + "\n[Outro]\nLast fading line\n\n[End]"
+        report, code = run_script("--text", lyrics)
+        found = issues(report, "Outro section [Outro]")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["severity"], "low")
+        self.assertEqual(found[0]["category"], "structure")
+        self.assertIn("[Final Verse]", found[0]["fix"])
+        self.assertEqual((report["status"], code), ("pass", 0))
+
+    def test_parameterized_and_instrumental_outro_flagged_low(self):
+        for tag in ("Outro: stripped back, final chord rings out",
+                    "Outro - one sustained Eb major chord",
+                    "Instrumental Outro"):
+            with self.subTest(tag=tag):
+                report, code = run_script("--text", BODY + f"\n[{tag}]\n\n[End]")
+                found = issues(report, f"Outro section [{tag}]")
+                self.assertEqual(len(found), 1)
+                self.assertEqual(found[0]["severity"], "low")
+                self.assertEqual((report["status"], code), ("pass", 0))
+
+    def test_final_verse_with_end_not_flagged(self):
+        lyrics = (
+            "[Verse 1]\nWalking through the morning light\nCounting shadows on the wall\n\n"
+            "[Final Verse]\nHold the breath until it settles\nLet the final chord hang bare\n\n"
+            "[End]"
+        )
+        report, code = run_script("--text", lyrics)
+        self.assertFalse(issues(report, "Outro section"))
+        self.assertEqual((report["status"], code), ("pass", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

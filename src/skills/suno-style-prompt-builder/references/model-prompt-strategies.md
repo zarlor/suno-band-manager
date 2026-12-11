@@ -56,7 +56,11 @@ Studio's BPM-aware tools are Premier-only (OFFICIAL).
 ### Voices on v6 (PREVIEW)
 
 - **v6 doubles the lead and adds backing vocals without being asked** (LOCAL-OBSERVED: one Professional Voice, 2 songs; the vocal stem measured 5-7 dB wider in stereo than the same voice on v5.5). Don't spend prompt words on "dual vocals" or harmonies. If the doubling is too much, the next test is "backing vocals" in Exclude Styles (untested).
-- **Grit words roughen a Voice sample** (LOCAL-OBSERVED). "Grit", "gravel" and "rasp" anywhere near the vocal description or the genre head make a clean-leaning Voice sing rougher. Attach grit to instruments ("guitars with a gritty saturated tone") and keep the vocal line clean.
+- **Grit words — AND heavy/doom/sludge genre framing — roughen a Voice sample** (LOCAL-OBSERVED, n=3 songs). "Grit", "gravel" and "rasp" anywhere near the vocal description or the genre head make a clean-leaning Voice sing rougher. Attach grit to instruments ("guitars with a gritty saturated tone") and keep the vocal line clean — and expect heavy/doom/sludge genre framing itself to add chesty distortion or excess grit even with zero grit words on the vocal. Leaving Vocal Gender unset leaned cleaner and truer to the Voice (LOCAL, n=1 hedged).
+- **Voice UI `Styles (optional)` bleed & no in-place upgrade (OFFICIAL UI + ANECDOTAL):** a Voice's saved `Styles (optional)` field in Suno UI can bleed genre or vocal accent ("twang") into unrelated songs — clear it if unwanted. Pre-v6 Voices cannot be upgraded in place (`Voice (new)` vs `Style Voice (legacy)` exists only at creation time).
+- **Vocal range tempering on v6 (LOCAL, n=2 songs / 6+ takes):** naming `"falsetto"` (even in Exclude) invites falsetto; bare `"tenor"` pushes high; `"chest-voiced"` can pull emphatic final words too low. `"baritenor"` + `"full-voiced, grounded, weight in the middle of the voice"` + Exclude `high belting, soaring high notes` held mid-range cleanly.
+- **Voice harmonic key gravity — watch for album key-rut (LOCAL, n=41 keepers):** when key was left unspecified with a single Voice attached, **`49%` (`20/41`)** landed in one relative major/minor key cluster. That makes relative-major modulations inside the Voice's natural pocket effortless, but **specify varied explicit keys across tracks** when building an album or EP so songs don't pool into one tonal rut.
+- **Cold-exposure vs. hushed-groove defense & artificial grit (LOCAL, n=4+ songs, v5.5):** expressive Voice clones tend to over-dramatize in *cold sparse exposure*, not low energy per se — keep bass and drums carrying a hushed groove instead of stripping completely bare. Clean/soft clones forced into gritty arrangements produce artificial-sounding grit; match clone choice to the arrangement's grit and evaluate over 2 Creates (4 takes) minimum.
 - **Blend:** on v6 the Voice sat at the old heavy-genre Persona's level against the band. The same voice on v5.5 sat well forward (LOCAL-OBSERVED, one song). Harsh-vocal triggers such as "metal" fired less often with the clean-leaning Voice than they did with the Persona (LOCAL-OBSERVED, one listener's read).
 - **Loudness:** both v6 renders came out about 3 LU quieter than the same band's v5-era catalog (LOCAL-OBSERVED, n=2). Check playlist loudness seams when mixing eras.
 - **Official status:** Suno's Voices FAQ (last edited 2026-03-26) still says to select v5.5 and that *"Other models do not support"* Voices, although every pre-v6 model is retired, so official v6 support is undocumented. Voices work on v6 in this module's own testing (above). The Voice profile also has an optional *"Skill level"* field (beginner / intermediate / advanced), which users call "Singer level"; Suno doesn't say what it changes. One user suggests moving it when a Voice misbehaves, and another uploads "as professional level and not beginner", with Audio Influence raised, for a closer likeness (ANECDOTAL each; it matches the v5.5 "Professional, always" finding below).
@@ -81,7 +85,7 @@ A shorter, partial version at the end of the style prompt fits a tight character
 - **Late-song degradation** — the mix muffles, cymbals turn tinny, drums go synthetic in the back half, past ~2-4 minutes. First reported worst in rock/metal; it is the most-reported v6 defect across genres (COMMUNITY, 68 users against 9 in early 2026-11, 61 against 5 plus 7 conditional late in the month; about 90 in 2026-10). Onset clusters near 2:00 or halfway through, and dense metal is worst, so for a long heavy song plan the ending as its own generation from the start. For the symptoms and the repairs (split-Cover-stitch, songs under about 4 minutes, Max Mode split), invoke the `suno-feedback-elicitor` skill.
 - **Narrower genre reach** — metal and high-gain guitar, DnB/EDM, reggae skank, Italo disco, and glam are the most-reported failures; pop, lighter rock, and folk the strongest. High-gain metal users report that any Persona or Voice pulls guitars and drums toward a synthetic timbre. Metal and hard rock remain the weakest area (COMMUNITY, 18 users against 9, 2026-11; 15+ against 3 late in the month), and 11 users prefer v6-wild or v6-mini for styles outside the mainstream, 3 reporting the opposite; the single-user metal recipes are in the genre notes of `references/v6-build-core.md`.
 - **Genre words pull stock sounds** (COMMUNITY, late 2026-11): a bare genre tag pulls toward that genre's stock sound (24 users), `rock` brings a boogie shuffle (3), and mood or texture words bring their elements (20): strings from `cinematic`/`epic`/`emotional`/`dark`, hiss from `lo-fi`/`tape`/`vinyl`/`analog`, a crowd from `concert`/`chanted`, ghostly sounds from `haunting`. Name the sounds instead; details in `references/v6-build-core.md`.
-- **Odd meters get rounded** to 4/4 or 6/8 (COMMUNITY, 8+ against 2, 2026-11); an uploaded audio guide helps partly. **Solo instruments get filled out** (5 against 3). **Classical and orchestral split** (5 against 5).
+- **Odd meters get rounded** to `4/4` or `6/8` (COMMUNITY, 8+ against 2, 2026-11; **LOCAL, `0/41` (`0%`) non-`4/4` modal holds across rock/metal keepers on v6**, even with explicit per-section `7/8` & `5/4` tags); an uploaded audio guide helps partly. **Solo instruments get filled out** (5 against 3). **Classical and orchestral split** (5 against 5).
 - **Take-to-take variance can exceed the effect of a prompt edit** (VENDOR). Judge both takes, and change one control per generation.
 - **v6-wild on covers — contradiction, not a rule** (ANECDOTAL, 2026-10-14): one user's cover recipe (v6-wild, Weirdness 50, Variety 25, My Taste off, plain-language style box) says wild "seems to follow instructions better" than v6, and two or three others prefer wild for covers or first drafts. Suno describes wild as pushing "further from the prompt." One user has since tried the recipe and "got it working in one go" (ANECDOTAL, 2026-10); a reasonable thing to try on a cover that v6 keeps ignoring, not a default.
 - **Voices** — reports are split between clones that stay themselves and clones that "sound like another artist." LOCAL-OBSERVED (one Professional clone, 2026-09-12): the clone blended into mixes better on v6 than it had on v5.5, including in a heavier band's lane.
@@ -298,7 +302,7 @@ These descriptors produce consistent, predictable results across v5 generations:
 
 ## Duration Slider (shipped on v5.5 web 2026-07-20; carried onto v6)
 
-**v6 (observed in the Pro Create form, 2026-09-12):** Auto, or a Custom target from 0:10 to 6:00; a generation can run up to 8 minutes (OFFICIAL). On v6, 4 users report a set duration not held (COMMUNITY, 2026-11). The rest of the v5.5-era behavior below has not yet been re-reported on v6 — treat it as the working expectation until it is.
+**v6 (observed in the Pro Create form, 2026-09-12; calibrated by `LOCAL n=41` keepers):** Auto, or a Custom target from 0:10 to 6:00; a generation can run up to 8 minutes (OFFICIAL). On v6, 4 users report a set duration not held (COMMUNITY, 2026-11). Under **`Duration: Auto`**, v6 gravitates toward `~3:20–3:45` and pads short lyric sheets (`<120` words) into both unprompted mid-song breaks (`68%` of non-Solo tracks) and long closing tails (`<100` words = `27.6 s` median, `33%` `>35 s` vs `>=220` words = `19.3 s` median, `11%` `>35 s`; `7/10` longest tails had `<120` words). Style-field `"abrupt / clean stop"` wording showed **essentially zero median effect** on v6 tails (`23.4 s` asked, mean `30.6 s` vs `24.7 s` not asked, mean `28.1 s`) — expand short song bodies (`[Solo]` / `[Guitar Solo]` or repeated Chorus/Reprise) or use post-gen surgical cut rather than relying on abrupt-stop phrasing. The rest of the v5.5-era behavior below has not yet been re-reported on v6 — treat it as the working expectation until it is.
 
 A **Duration slider** now sits in the web Create form: "Drag the new Duration slider in the Create form to pick your song length." OFFICIAL — [release note](https://suno.com/release-notes/duration-slider-on-web). **Web only, V5.5 only.** Suno published no min/max range, and the "How long will my song be?" help article was **not** updated — it still documents only Extend and the ~8-minute one-shot cap ([help](https://help.suno.com/en/articles/2409473)). Mobile support is unconfirmed.
 
@@ -340,7 +344,8 @@ Three guitar mentions in 200 characters looks like over-correction; for brass-ba
 
 The Exclude Styles field (Pro/Premier only) is a separate input from the style prompt. Key behaviors:
 
-- **Functions as probability reduction, not a hard ban** — excluded elements are less likely but can still appear. Treat it as strong guidance, not a guarantee. On v6, users report specific misses: the bass kick, vocal gender, vocal repeats, synth loops and the opening swell (COMMUNITY, 2026-10).
+- **Functions as probability reduction, not a hard ban — and can be used intentionally as a grit limiter (LOCAL, v5 Persona catalog):** excluded elements are less likely but can still appear. With a gritty Persona, excluding `harsh vocals` doesn't fully sterilize the singer — it trims full screams while preserving sharp harsh accents on key words, functioning as a useful **limiter rather than a wall**. On v6, users report specific misses: the bass kick, vocal gender, vocal repeats, synth loops and the opening swell (COMMUNITY, 2026-10).
+- **Exclude steers vocal accent and twang, not just instruments (LOCAL, n=1, v5.5):** adding `country, honky tonk` to Exclude stopped southern-twang vocal drift even when `"country"` did not appear in the positive prompt. Conversely, Exclude cannot strip a named genre's intrinsic DNA instrument (e.g., `horn section, brass` failed on skacore; change the genre anchor itself, LOCAL, n=2, v6), and excluding one sibling term does not automatically block its neighbors (excluding `baroque pop` did not block `synthpop`/`synthesizer`, LOCAL, n=5+, v5.5 — name concrete family members).
 - **v6 leans on it:** users report Exclude is "far more necessary than previous versions" (COMMUNITY). Keep it to categories.
 - **Its reliability on v6 is disputed:** unreliable for 16 users, worked for 9 (COMMUNITY, 2026-11; about 21 against 6 in 2026-10). Five users write the list as bare words, not "no X" (no tested outcome). One user finds an exclude loses when a related word sits in the style prompt (ANECDOTAL, 2026-11), so when an exclude keeps failing, look in the style prompt for a word that pulls toward it before adding terms.
 - **Length cap: 1,000 characters** (the live page markup, read in the 2026-10-03 sweep; the counter in the form is the final word). An earlier "no cap" claim doesn't hold for the web form.
@@ -355,7 +360,7 @@ The rule for choosing excludes — **excludes defend against drift from the CURR
 
 The **Scream/Harsh Vocal Triggers**, the **"live" word family**, and **Crowd, Choir, and Extra-Vocal Avoidance** are in `references/safety-tables.md`.
 
-### Ad-Lib Suppression (COMMUNITY, 3+ users)
+### Ad-Lib & Added-Word Suppression (COMMUNITY, 3+ users; LOCAL, v6)
 
 Unrequested ad-libs — improvised runs, "yeah"s, vocal fills — have two reported style-side levers:
 
@@ -363,6 +368,8 @@ Unrequested ad-libs — improvised runs, "yeah"s, vocal fills — have two repor
 2. **A denser style prompt with no empty space.** The reported contrast is stark: `Hard Rock, male vocal` is described as near-guaranteed ad-libs, while a ~20-descriptor prompt produces essentially none. The model appears to fill unspecified space with performance decoration.
 
 SI 80+ buys ad-lib suppression at the cost of vocal phrasing variety, so reach for the density lever first (more *specific* descriptors, not merely more) and treat SI 80+ as the targeted fix when ad-libs are the problem being solved. Parenthetical density in the lyrics is the third contributor — see the parentheses risk note in the metatag reference.
+
+**Anti-added-words obedience stack & near-match cue-leak scanning (LOCAL, v6):** when a track keeps adding unprompted words, combining `"sings every lyric word for word"` in the style field + `"sung exactly as written"` in section tags + `W35/SI90` + dropping call-and-response reduced extra words (`n=2` confounded). Also scan section cues for **phonetic/lexical near-echoes** of nearby lyrics (e.g., `"down-tuned"` near `"knock down"`, `"pressure"` near `"pleasure"`, `n=2`), which can leak into the sung line.
 
 ### "Technical" as a Modifier
 
@@ -384,15 +391,22 @@ Drum descriptors are highly context-dependent — the same term produces differe
   - `swinging drums` + `blues-metal intensity` → Bill Ward-style groove (loose, behind-the-beat swagger)
   - `pounding drums` → rigid, mechanical, metronomic feel (use when you want deliberate, machine-like precision)
 
-### Bass Prominence (Working Observation, Suno v5.5)
+### Bass Prominence (Updated for v6 — Concrete Method Measured)
 
-On Suno v5.5, our prompt approaches have not produced bass-forward rock or metal mixes. Whether this is a model-level limitation or a prompt-strategy limitation we haven't cracked is not yet established. What was tried (extensive iteration on one metal-lane track):
+On **v5.5**, simple descriptor asks (`"bass-forward"`, `"prominent bass"`) left bass buried in full-band rock/metal unless guitars were stripped out entirely (`bass and drums only`), and `funk metal` pulled slap/pop bass rather than overdriven fingerstyle.
 
-- Requesting "bass-forward" or "prominent bass" in the style prompt produced marginal results at best — bass remained buried in the mix
-- `bass and drums only, no guitar` combined with guitar in the Exclude Styles field was the most effective approach found, but this requires removing guitar entirely rather than simply featuring bass
-- `funk metal` as a genre term triggered slap/pop bass (Flea-style), NOT overdriven fingerstyle (Geddy Lee-style) — none of the approaches tried produced prominent overdriven bass in a full-band rock/metal context
+**v6 concrete bass-forward method & global vs. per-section nuance (LOCAL, n=41 measured keepers):**
+- **Global average vs. per-section reality (`n=41`):** across full metal tracks, bass-forward prompting does **not** shift global `bass - other` stem LUFS on average (`-4.14 LU` prompted vs `-3.16 LU` standard) because distorted guitars dominate full-band choruses and solos. **Per-section**, however, bare/sparse vocal-groove passages land strongly bass-forward (`+5.34` to `+8.63 LU` measured), and sparse/stripped tracks reach `+0.86` to `+3.08 LU` globally.
+- **Give fuzz/overdriven bass the bare riff alone, with guitars stacking on top** — this arrangement put bass **`+0.9 LU` ahead of guitars** globally on stem measurements (vs. `-3.2` to `-3.6 LU` for riff-doubling/gallop and `-5.4 LU` for a grunge guitar wall). Treat this as a song- or section-specific arrangement lever when a track actually wants bass in front, not a universal metal default (and note loudness ≠ melodic complexity).
+- **Watch `"bass-driven"` / `"bass carries the song"`:** on v6 those phrases tended to read as low-end guitar chug rather than prominent bass guitar.
+- **Watch `"groove"`:** `"groove"` tends to pull unrequested slap-and-pop bass (`LOCAL n=1 v6 + n=1 v5`). When groove without slap is wanted, specify pick or finger tone and add `slap bass` to Exclude Styles.
+- **Measurement caveat:** stem LUFS understates bright/trebly bass (`-4.3 LU` on stems yet clearly audible to the ear); verify prominence by ear, not LUFS alone.
 
-**Treat bass-forward rock/metal as not-yet-cracked on v5.5.** If a song concept depends on prominent bass, consider the "bass and drums only" approach, try prompt strategies not yet attempted, or accept that bass will sit in a typical supporting-instrument position in the mix. Worth re-testing on future Suno model releases.
+### Piano Demotion, Room-Size Ensemble Cues & Anti-Homophony (Classical / Ensemble)
+
+- **Unqualified `"piano"` defaults to lead instrument (`COMMUNITY + ANECDOTAL`):** when piano should accompany rather than dominate, demote it via explicit role assignment and qualifiers (`soft piano beneath the strings`), rather than excluding `solo piano` (which risks killing accompaniment too).
+- **Room-size wording cues ensemble size (`COMMUNITY + LOCAL n=2–3, v5.5`):** `"dry chamber room"` tends to yield ~3 players, whereas `"full sections"` + `"warm resonant hall"` cues a full ensemble.
+- **Equal-voice anti-homophony prompting (`COMMUNITY + LOCAL n=2–3, v5.5`):** Suno homophonizes by default, and lead+accompaniment role grammar reinforces it. For genuine polyphony/counterpoint, name zero single lead instrument and assign every voice or section an independent moving line.
 
 ### Instrument Bleed-Through
 
@@ -426,6 +440,15 @@ Getting Suno to bring energy back down is harder than building up. Patterns that
 
 Getting Suno to execute a full quiet-to-massive-to-quiet arc requires redundancy. State the arc **twice** in the style prompt using different phrasing: `building from gentle to crushing then returning to gentle` AND `dynamic arc quiet to massive to quiet`. One statement is not enough — Suno latches onto "crushing" and rides it out through the end of the song. The redundancy forces Suno to register the full arc rather than just the peak.
 
+**Watch literal timing wording, abrupt-stop phrasing, & energetic verbs on dynamic ladders (LOCAL, v6):** `"abrupt / clean stop"` wording had essentially **zero effect** on v6 tail medians (`n=41`: `23.4 s` asked vs `24.7 s` not asked; short lyric word count `<120` words under `Duration: Auto` is the real tail driver); `"the singer finishes as the band leaves"` waited until after the singer finished, overriding a Final Verse `"the band falls away"` cue (`n=1`); energetic verbs (`"hammers"`, `"opens wide"`, `"soaring"`) inverted descent/crescendo ladders straight to peak (`n=1`); and strong-lane style prompts override soft lyric outro tags.
+
+### Musical Dynamics, Score Notation, Cadence Endings & Movement Arcs (Classical / Acoustic Scope)
+
+- **Real musical dynamics & Italian score notation (`LOCAL n=1 v6` hedged *"seems to do terraced dynamics"* + `OFFICIAL` v5 precedent):** terms such as `ppp…fff`, `subito`, `fp`, `sfz`, `ritardando`, `diminuendo`, `tacet`, and `al niente` can replace English prose directly in style and section cues — **strictly scoped to classical, orchestral, chamber, acoustic, and keyboard-native genres.**
+  - **CRITICAL non-piano genre warning (`LOCAL n=1 song / 4 takes, v6`):** NEVER use `piano`, `mezzo-piano`, or `pianissimo` as loudness markings in metal, rock, or other non-piano genres — Suno tokenizes `"piano"` literally and **spawns an acoustic piano into the mix** (and across 12 metal takes, neither prose dynamics, initials `f/p/mf/mp`, nor Italian dynamics moved v6 word-by-word across 1-word staircases). Use `quiet`, `subdued`, `hushed`, `soft`, or `palm-muted` in non-piano genres.
+- **Specific musical cadences for non-fade endings (`COMMUNITY / OFFICIAL`):** name the cadence explicitly in the style prompt (`resolving into a calm, luminous cadence`, `quick cadential turns`, `accelerando last 4 bars`, `Coda (perpetual-motion tag)`).
+- **3-stage prose movement arcs & adjacent Italian tempo + BPM (`COMMUNITY / OFFICIAL`):** because multi-movement works aren't natively supported, encode `opening states → middle thins/enriches → finale surges/resolves` in one style prompt, and pair an Italian tempo character term directly with numeric BPM (`Presto 2/4 at 192 bpm`, `slow lyrical adagio (60–70 BPM)`).
+
 ### Brass-Out-At-Outro Limitation (Brass-Band-Fusion Genres)
 
 **Documented platform limitation across v5 Pro and v5.5 Pro: brass-fade-out instructions in section tags or style prompts are unreliably honored for brass-band-fusion genres.**
@@ -455,6 +478,7 @@ The most actionable external slider material found in the 2026-08 sweep (updated
 
 | Goal | Weirdness | Style Influence | Audio Influence | Named failure mode |
 |---|---|---|---|---|
+| Fidelity-inversion (period / rare-instrument strict adherence, `COMMUNITY`, untested locally on v6) | 10-25 | 85-100 | — | rigidity — drop SI 5–10 points before rewriting prompt; SI 100 reported decisive for forcing rare instruments |
 | Clean and predictable | 25-40 | 60-75 | — | "competent but anonymous" |
 | Strong genre identity | 25-40 | 75-90 | — | genre cliché |
 | Stable hook with variation | 35-50 | 65-80 | — | — |
@@ -513,6 +537,10 @@ Rhythm nouns (`halftime`, `double-time`, `shuffle`, `breakbeat`) land more relia
 Example counter-genre slow prompt against a driving rock identity: `heartland rock at 72 BPM halftime feel with patient southern slow-build dynamics` stacks all three (genre with slower default, BPM number, rhythm noun).
 
 Production observation (same counter-genre test): switching from single-signal (`slow`) to triple-signal stacking dropped felt tempo ~6 BPM, raw tempo ~32 BPM, and improved halftime cleanness from a 2.2× non-clean ratio to a 1.95× near-clean ratio. The strongest confirmed-win technique of the three.
+
+**Secondary-descriptor tempo-contradiction audit & 4-signal clean-guitar stack (`LOCAL n=1 each, v5.5`):**
+- Audit secondary instrument descriptors for hidden tempo contradictions — e.g., `"driving technical bass"` sabotaged a slow ballad until swapped to `"patient melodic bass undertow"` + excluding `"driving anthem rock"`.
+- Keeping rock guitars genuinely clean against rock's overdrive gravity required a **4-signal clean stack** (clean tone/voicing descriptors aligned across the prompt) plus `distorted guitars` in Exclude Styles.
 
 ### 6/8 and 12/8 Compound Meter — Buys Feel, Not Meter (LOCAL-CONFIRMED)
 
@@ -605,6 +633,8 @@ Cover re-performs an existing song in a new style — it preserves the melody, l
 
 Using your own songs as Inspo playlist entries homogenizes the sound across generations. Suno pulls tonal and structural patterns from Inspo tracks, which flattens out the distinctiveness of new songs. **Drop Inspo when a song needs its own identity** — particularly for songs that are meant to stand apart from the rest of a catalog.
 
+**Single-song self-Inspiration distinction (`LOCAL, v6`):** attaching a single song as self-Inspiration is distinct from multi-song Inspo playlist homogenization — it still confounds prompt A/B comparisons (you cannot tell whether a change came from the prompt wording or from the attached track), so keep single-song self-Inspiration off during clean prompt A/B runs.
+
 ### Persona / Audio Influence on Era
 
 Personas pull the overall sound toward the era of the source song used to create them. A persona built from a 70s-sounding track will drag new generations toward 70s production aesthetics, even when the style prompt targets a different era.
@@ -647,6 +677,8 @@ When a user says "sounds like X meets Y," decompose it into concrete attributes.
 - **Instrumentation signature** — what instruments define their sound?
 - **Energy/dynamics** — how does the song move? build? stay flat? explode?
 - **Emotional tone** — what feeling does it evoke?
+
+**Reliability split (`LOCAL n=3 v5.5 + n=2 v6`):** reference-artist decomposition works **reliably on acoustically concrete gear and playing-style signatures** (amp/fuzz type, picking style, drum pocket, specific instruments), and **poorly on vague atmospheric-production descriptions**. Anchor decompositions in tangible instruments and playing mechanics rather than abstract studio-vibe adjectives.
 
 ### Example Decomposition
 

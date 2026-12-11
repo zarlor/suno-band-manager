@@ -403,6 +403,28 @@ def validate_lyrics(text: str) -> list[dict]:
                 "fix": "Add lyrics to this section or remove the tag if it's meant to be instrumental."
             })
 
+    # Advisory for [Outro] / [Instrumental Outro]: on v6 (n=41), [Outro] raises
+    # mean/extreme tail risk slightly (mean 31.3s vs 27.5s, >35s in 27% vs 19%),
+    # compounded when short lyrics (<120 words) pad under Duration: Auto.
+    for section in sections:
+        parts = split_section_tag(section["tag"])
+        if parts and parts["base"] in ("outro", "instrumental outro"):
+            findings.append({
+                "severity": "low",
+                "category": "structure",
+                "location": {"line": section["line"]},
+                "issue": (
+                    f"Outro section [{section['tag']}] at line {section['line']}: on v6 (n=41), [Outro] "
+                    "raises extreme-tail risk slightly (mean 31.3s vs 27.5s, >35s in 27% vs 19%), "
+                    "especially on short lyrics (<120 words) where Duration: Auto pads runtime into the tail."
+                ),
+                "fix": (
+                    "Prefer closing inside [Final Verse] (or the final sung section) followed by [End] "
+                    "on the absolute last line, and on short poems (<120 words) expand the body with a "
+                    "[Solo]/[Guitar Solo] or repeated Chorus/Reprise unless a closing buffer is wanted."
+                ),
+            })
+
     return findings
 
 

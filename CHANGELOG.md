@@ -4,6 +4,31 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.1.3] - 2026-12-10
+
+Patch release consolidating cross-band Suno prompting techniques into the shipped skill references, resolving five direct contradictions against measured `v6` behavior, calibrating guidance with a `41`-track `v6` cross-catalog audio meta-analysis, and adding two validator checks (`v6` `[Outro]` advisory + non-piano dynamic-`piano` literal-token guard).
+
+### Fixed
+
+- **Five shipped-reference contradictions resolved (`metatag-reference.md`, `v6-build-core.md`, `model-prompt-strategies.md`, `safety-tables.md`):**
+  - **`[Guitar Solo]` / `[Solo]` duration budget (`metatag-reference.md`):** updated from `10–25 s` (pre-v6) to `v6` measured `median 47.6 s` (`30–78 s` typical, up to `102 s`, `n = 18` solos across `13` tracks), noting its role as a primary mid-song length lever for short poems without inventing lyrics.
+  - **Vocal-in-front placement (`v6-build-core.md`):** retired global `"lead vocal loudest in the mix"` / `"close-mic'd and dry, the loudest element"` advice (`n = 41` measured null effect: `-3.46 LU` with vs. `-3.40 LU` without; fast tempos `>=120 BPM` recess vocals more than slow `<95 BPM`) in favor of per-section band thinning / arrangement headroom and warning that forcing a user Voice `"dry, narrow, centred"` risks likeness loss.
+  - **Ending control & `[Breakdown]` behavior (`metatag-reference.md`, `v6-build-core.md`, `model-prompt-strategies.md`):** retired lyric-free `[Outro]` as the default `v6` first try and retired the v5 assumption that `[Breakdown]` drops loudness in metal (`n = 11` measured `+1.00 LU` median, rose in `6/11`, dropped in only `1/11`). Added `n = 41` tail-length calibration showing low lyric word count (`<120` words under `Duration: Auto`) is the primary driver of `>35 s` tails (`7/10` longest tails) alongside `[Outro]` extreme-tail risk (`mean 31.3 s vs. 27.5 s`), while `"abrupt / clean stop"` wording showed no median tail reduction (`23.4 s vs. 24.7 s`); documented MCP `reference_audio_ids` Simple-mode surgical cut and Suno UI Crop→Fade Out as the deterministic ending repairs.
+  - **Doubled-word parentheticals (`metatag-reference.md`):** marked `(word! word!)` exclamation-separator and chant-intro workarounds as `v5.5` legacy (solved on `v6`).
+  - **Public-domain composers & `"baroque"` scope (`safety-tables.md`):** refined artist-name handling with public-domain composer compression nuance and scoped `"baroque"` drift warnings to mixed-genre vs. dedicated all-classical prompts, adding the Orchestral Cloud cluster, choir-attractor venue words (`church`/`sacred`/`opera` vs. `cathedral`), and sibling-exclude non-coverage.
+
+### Added
+
+- **Cross-band prompting promotions + `n = 41` `v6` meta-analysis findings (`v6-build-core.md`, `model-prompt-strategies.md`, `metatag-reference.md`, `safety-tables.md`):**
+  - Single constant BPM reliability (`21/30 = 70%` within `±3 BPM`, `19/22 = 86%` in `64–160 BPM`; `170+ BPM` drifts), `17/17` (`100%`) Chorus-over-Verse contrast (`+1.73 LU`), `41/41` (`100%`) Third 1→Third 3 build (`+2.79 LU`), `38/41` (`93%`) lyric word accuracy even without `"word for word"`, `0/41` odd-meter (`7/8`, `5/4`) modal holds in rock/metal, `19/28` (`68%`) non-Solo unprompted `15–46 s` mid-song breaks, and Voice harmonic key-gravity clustering (`49%` in one key family when key is unspecified).
+  - Relative-major inline chord modulation (`2/2` live songs, `0` chords sung across `16+` takes), strictly-scoped Italian score dynamics (classical/acoustic/keyboard-native only — warning that `mezzo-piano`/`piano` spawns a literal acoustic piano in non-piano genres), ambient/arpeggio New-Age bleed in metal, per-section bass-forward method (`+5.3` to `+8.6 LU` in sparse vocal sections), two-level vocal tagging, `[Silence]` line-fusion separator, Voice `Styles (optional)` UI bleed & legacy engine note, Exclude accent-steering & grit-limiter framing, fidelity-inversion sliders, and room-size/anti-homophony cues.
+- **Two new validator checks (+6 unit tests — `1,939 passed, 1 skipped`):**
+  - `validate_lyrics.py`: `low` / `structure` advisory on `[Outro]` / parameterized `[Outro ...]` / `[Instrumental Outro]` citing `n = 41` extreme-tail risk and `<120`-word `Duration: Auto` padding.
+  - `validate_prompt.py`: `medium` / `trigger` warning (`find_dynamic_piano_terms`) when Italian dynamic `piano` terms (`mezzo-piano`, `pianissimo`, dynamic `piano`) appear in non-piano genres, exempting classical/baroque/jazz and intentional piano roles.
+- **Research-sweep silo check (`suno-agent-band-manager/assets/creed.md`):** requires periodic research sweeps to audit band profiles and decision logs for cross-band techniques so reusable craft does not stay siloed.
+
+---
+
 ## [5.1.2] - 2026-12-10
 
 Patch release codifying Band Manager direction-pitch craft — balancing single-band sonic cohesion against Suno's prompting rut — and a pre-send Emotional-Slope & Headroom Audit grounded in the canonical source text, directly in Mac's shipped `create-song` workflow and sanctum creed seed.

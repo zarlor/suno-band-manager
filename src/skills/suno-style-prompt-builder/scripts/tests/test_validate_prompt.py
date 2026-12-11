@@ -1317,5 +1317,48 @@ class TestYamlInput(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
 
+class TestDynamicPianoTrigger(unittest.TestCase):
+    """Italian dynamic piano terms in non-piano genres spawn a literal acoustic piano."""
+
+    def test_mezzo_piano_and_pianissimo_in_metal_rock_flagged_medium(self):
+        for prompt, expected in (
+            ("dark precision prog-metal, raw melodic singing, mezzo-piano bridge, palm-muted guitars", "mezzo-piano"),
+            ("hard rock, clean vocal, pianissimo verse building to loud chorus, driving drums", "pianissimo"),
+            ("punk rock, raw shouting, mezzo piano break before final chorus", "mezzo piano"),
+        ):
+            with self.subTest(prompt=prompt):
+                findings = validate_prompt.validate_style_prompt(prompt)
+                found = [f for f in findings if f["category"] == "trigger" and "dynamic piano" in f["issue"].lower()]
+                self.assertEqual(len(found), 1)
+                self.assertEqual(found[0]["severity"], "medium")
+                self.assertIn(expected, found[0]["data"]["terms"])
+
+    def test_dynamic_bare_piano_in_non_piano_genre_flagged_medium(self):
+        for prompt in (
+            "hard rock, clean vocal, drops to piano on the bridge, palm-muted guitars",
+            "punk rock, subito piano before the final chorus, raw vocal",
+            "heavy swamp metal, clean sung vocal, forte to piano dynamic shift",
+        ):
+            with self.subTest(prompt=prompt):
+                findings = validate_prompt.validate_style_prompt(prompt)
+                found = [f for f in findings if f["category"] == "trigger" and "dynamic piano" in f["issue"].lower()]
+                self.assertEqual(len(found), 1)
+                self.assertEqual(found[0]["severity"], "medium")
+
+    def test_intentional_piano_and_classical_contexts_not_flagged(self):
+        for prompt in (
+            "piano ballad, warm female vocal, gentle acoustic guitar, intimate mix",
+            "baroque harpsichord and soft piano, chamber strings, pianissimo opening",
+            "jazz piano trio, upright bass, brushed drums, mezzo-piano intro",
+            "classical string quartet, pianissimo opening, subito forte climax",
+            "blues rock with upright piano, warm male vocal, driving groove",
+            "indie rock, warm piano chords, driving drums, clean vocal",
+        ):
+            with self.subTest(prompt=prompt):
+                findings = validate_prompt.validate_style_prompt(prompt)
+                found = [f for f in findings if f["category"] == "trigger" and "dynamic piano" in f["issue"].lower()]
+                self.assertEqual(found, [], f"False positive on: {prompt}")
+
+
 if __name__ == "__main__":
     unittest.main()

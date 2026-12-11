@@ -6,7 +6,9 @@ When the validator can't run, check by hand: the model's character limit (1,000;
 
 ## Artist and Song Names
 
-Suno strips artist names from prompts by policy (OFFICIAL) and redirects them to generic characteristics, so a name, an album or a song title spends budget and steers nothing. Decompose the reference into concrete sonic descriptors: genre, era and production, vocal character, signature instruments, energy, emotional tone. Decompose only an artist you confidently know; otherwise web-search their sound first, or, with no search, ask the user what they like about it. A wrong decomposition produces a prompt that sounds nothing like the intent, and the user can't tell why. A decomposition can carry a trigger of its own ("thrash", "doom", "anthemic"), so check its words against the lists below. The validator holds no artist catalog: it flags only the names the package lists in `reference_names`, so list every artist, band, album and song name the request gave, and keep any other name out yourself.
+Suno strips modern/commercial artist names from prompts by policy (OFFICIAL) and redirects them to generic characteristics, so a name, an album or a song title spends budget and steers nothing. Decompose the reference into concrete sonic descriptors: genre, era and production, vocal character, signature instruments, energy, emotional tone. Decompose only an artist you confidently know; otherwise web-search their sound first, or, with no search, ask the user what they like about it. A wrong decomposition produces a prompt that sounds nothing like the intent, and the user can't tell why. A decomposition can carry a trigger of its own ("thrash", "doom", "anthemic"), so check its words against the lists below. The validator holds no artist catalog: it flags only the names the package lists in `reference_names`, so list every artist, band, album and song name the request gave, and keep any other name out yourself.
+
+**Public-domain composer nuance & filter false positives (`COMMUNITY + OFFICIAL + LOCAL n=6 A/B v5.5`):** Suno's artist filter behaves as a fame/legal blocklist rather than a categorical ban on all composers. Official classical playlist prompts use public-domain composers (`Vivaldi`, `Mozart`, `Pachelbel`, `Gershwin`, `Haendel`) as style **compression** in sparse prompts — in dense, fully specified prompts they are largely inert (`LOCAL n=6 A/B`). Active/trademarked estates such as `Chopin` are blocked, and crude single-token filter matching causes false positives on ordinary musical words (`skank`, `swift`, `necro`, `capo`, `Bushido`). Keep decomposing modern/commercial artists; only retain a public-domain composer name intentionally in sparse classical/period prompts where compression is wanted.
 
 ## Vocal Triggers
 
@@ -33,7 +35,7 @@ When the song needs **one singer** and nothing else, three layers work together.
 
 1. **Positive solo-singer language in the style prompt** — "solo lead vocal, one singer only," and where the energy is supposed to come from instead: "chorus energy from instruments and arrangement, one voice throughout" (phrased positively: "not extra voices" is an inline negative, which hands Suno "extra voices"). Filling the role is stronger than forbidding the filler.
 2. **Excludes covering the whole family** — `choir, backing vocals, gang vocals, layered vocals, crowd chants`. With a Voice attached, this is a second step, not a first build's default: v6 doubles a Voice on its own, and excluding backing vocals for it is untested, so add the family only after a take doubled too much, and say so in its rationale. Excluding "choir" alone leaves gang vocals and stacked doubles untouched; they are different arrangement conventions and Suno reaches for whichever one the genre suggests.
-3. **Avoid the trigger words entirely** — `anthemic`, `festival`, `stadium`, `concert`, `crowd`, `audience`, and **the whole "live" family** invite group vocals and audience texture by association. Excludes cannot reliably override a prompt that is asking for group energy in its adjectives.
+3. **Avoid the trigger words entirely** — `anthemic`, `festival`, `stadium`, `concert`, `crowd`, `audience`, **the whole "live" family**, and **choir-attractor venue words (`church`, `sacred`, `opera`)** invite group vocals and audience texture by association. `church` is the strongest gospel/worship choir attractor (`COMMUNITY + OFFICIAL`); use `cathedral` when resonant acoustic space is wanted without choir pull. Excludes cannot reliably override a prompt that is asking for group energy in its adjectives.
 
 The lyric side of this stack — section-tag wording that invites choirs, and the anti-choir tag forms — is the `suno-lyric-transformer` skill's job; when one singer matters, say so in the handoff notes.
 
@@ -59,13 +61,33 @@ Certain words reliably pull Suno into unwanted instrumental territory — typica
 
 | Word/Phrase | What Suno Does | Fix |
 |---|---|---|
-| `baroque` | Maps to theatrical/classical keyboard territory — Disney-adjacent | Describe Baroque qualities without the word: Bach counterpoint = `intricate interlocking guitar and bass melodies`; minor key ornamentation = `dark minor key, precise and ornate` |
-| `orchestral`, `orchestral accents` | Defaults to light/cinematic strings, not heavy | Specify HEAVY orchestral instruments explicitly: `cello, heavy strings, kettle drums` — these live in metal's frequency range |
-| `cinematic` | Pulls keyboard/synth-heavy arrangements | Use `dynamic shifts`, `building from gentle to crushing` instead |
+| `baroque` (mixed-genre prompts) | Maps to theatrical/classical keyboard territory (baroque-pop gravity) — Disney-adjacent in rock/metal/mixed prompts | In mixed-genre prompts, describe Baroque qualities without the word: Bach counterpoint = `intricate interlocking guitar and bass melodies`; minor key ornamentation = `dark minor key, precise and ornate`. **All-classical scope qualifier (`COMMUNITY + OFFICIAL`):** in all-classical/period prompts, `"baroque"` works as a **trailing anchor** (`, baroque`) |
+| `orchestral`, `orchestral accents` | Part of the **"Orchestral Cloud" drift cluster** (`orchestral ↔ epic ↔ cinematic ↔ dramatic ↔ piano`, `COMMUNITY + OFFICIAL`) — defaults to light/cinematic film-score washes, not heavy | Specify HEAVY orchestral instruments explicitly: `cello, heavy strings, kettle drums` — these live in metal's frequency range |
+| `cinematic` | Pulls keyboard/synth-heavy arrangements and film-score strings | Use `dynamic shifts`, `building from gentle to crushing` instead |
 | `rock opera` | Pulls keyboard/synth-heavy, theatrical arrangements | Use `power ballad`, `dynamic shifts`, `building from gentle to crushing` instead |
+| `mezzo-piano`, `pianissimo`, dynamic `piano` in **non-piano genres** (v6) | **Token-literalism trap (`LOCAL n=1 song / 4 takes, v6`):** spawns a literal acoustic piano into metal/rock mixes (the validator flags this as `medium` in non-piano genres) | Keep Italian `piano` dynamic terms strictly in classical/acoustic/keyboard-native genres; use `quiet`, `subdued`, `hushed`, `soft`, or `palm-muted` in non-piano genres |
 | `big`, `emotional`, `epic` as the **chorus** instruction (v6) | Rock and metal choruses slow into a dramatic ballad (COMMUNITY) | Write the chorus's job: `choruses stay rhythmically driving and hit harder than the verses` |
 
-**"Baroque" workaround in detail:** If the song concept calls for Baroque-influenced metal, never use the word. Instead, describe the specific qualities you want — `intricate interlocking guitar and bass melodies` for counterpoint, `dark minor key, precise and ornate` for ornamentation. For orchestral weight, specify instruments that live in metal's frequency range: `cello, heavy strings, kettle drums`. Avoid `orchestral` as a standalone descriptor. No community report covers prompting Baroque, harpsichord or counterpoint on v6 in the 2026-11 sweep, and earlier sweeps found no method with outcomes, so no outside evidence confirms or contradicts this workaround.
+**"Baroque" workaround in detail:** Scope depends on whether the prompt is mixed-genre or all-classical. In **mixed-genre** prompts (such as Baroque-influenced metal or rock), avoid the word `"baroque"` (baroque-pop keyboard gravity) and describe the qualities directly — `intricate interlocking guitar and bass melodies` for counterpoint, `dark minor key, precise and ornate` for ornamentation. In **all-classical** period prompts, `"baroque"` works as a trailing anchor (`, baroque`, `COMMUNITY + OFFICIAL`). For orchestral weight in heavy genres, specify instruments that live in metal's frequency range: `cello, heavy strings, kettle drums`, and avoid the `"Orchestral Cloud"` cluster (`orchestral`, `epic`, `cinematic`, `dramatic`, `piano`).
+
+### Literal Acoustic-Artifact & Wording-Trigger Traps (LOCAL)
+
+Words Suno interprets literally or associates with unintended instruments/genres:
+
+| Wording / Combination | What Suno Produces | Fix / Scope |
+|---|---|---|
+| `snaps` (descriptive phrasing) | Literal finger-snapping clicks (`LOCAL n=1, v5.5`) | Use rhythmic/percussive verbs without `"snaps"` |
+| `cadence held long` | Runaway held end note (`LOCAL n=1, v5.5`) | Use `closes on` or `broad cadence` |
+| forte / biting `harpsichord` | Tambourine-like high-frequency artifact (`LOCAL n=1, v5.5`, hypothesis) | Use soft harpsichord descriptors unless explicitly featured |
+| `harmonized` in guitar cues (even `"twin harmonized lead guitars"`) | Can still bleed harmonized vocals onto a Voice (`LOCAL n=1, v6`) | Drop `"harmonized"` (`dual lead guitars trading flashy licks`) + group-vocal excludes if needed |
+| `low tubular chimes` | Tinkly wind chimes (`LOCAL n=1, v6`) | Use `Huge deep bronze church bell` — and name it inside the target section cue too, or it lands only at intro/outro (`LOCAL n=4 takes, v6`) |
+| `early-1970s heavy metal` | Reads as '90s metal (`LOCAL n=1, v6`) | Use `proto-metal` for early-'70s targets |
+| `nylon-string classical guitar` (in quiet metal verses) | Pulls heavy Spanish guitar (`LOCAL n=1, v6`) | Describe clean acoustic/electric voicing without `"nylon-string"` or `"classical"` |
+| `soulful` + `Hammond B3` + brass (~112 BPM) | Smooth adult-contemporary lounge (`LOCAL n=1, v6`) | Replace `"soulful"` with raw/gritty descriptors or drop B3/brass stacking |
+| `lone clean electric guitar arpeggio`, `sparse clean guitar decay`, `bare and unhurried`, `austere` (in metal) | Injects Ambient / New Age spaciness into metal (`LOCAL n=1, v6`) | Use dry palm-muted low chords + muted bass to keep rock/metal grit in quiet passages |
+| bare `accordion` | Heavy mix dominance (`LOCAL n=1, v5.5`) | Demote late in prompt to `subtle accordion accents` or `occasional accordion jabs` |
+| `Rhodes` + `trumpet` + `congas` + `tropical rock` | Jazz drift (`LOCAL n=1, v5.5`) | Separate the jazz-associated combo or reinforce rock rhythm instruments |
+| `swamp rock` + `clavinet` + `brass` | '70s funk/soul drift (`LOCAL n=1, v5.5`) | Keep guitars dominant and demote clavinet/brass to subtle accents |
 
 ### Genre Term Behavior Table
 
@@ -98,7 +120,8 @@ Suno is stateless: a Create knows only what is submitted with it — the style p
 
 **The test for every candidate:** what in this style prompt could plausibly pull Suno toward it? If nothing does, the exclude defends against a ghost and wastes the field.
 
-- **Genre defaults count as a pull from this prompt.** A genre that habitually brings an element (a modulation, steel guitar, a choir) justifies excluding it, because the genre is named here; leave it out where the element would be welcome.
+- **Genre defaults count as a pull from this prompt — and Exclude cannot strip a named genre's intrinsic DNA instrument (`LOCAL n=2, v6`):** a genre that habitually brings an element (a modulation, steel guitar, a choir) justifies excluding it, because the genre is named here; leave it out where the element would be welcome. However, when an instrument is intrinsic to the named genre itself (e.g., horns in `skacore`), neither Exclude (`horn section, brass`) nor prompt reordering removes it reliably — change the genre anchor itself.
+- **Sibling-exclude non-coverage (`LOCAL n=5+ takes, v5.5`):** excluding one sibling term does not automatically block its neighbors (e.g., excluding `baroque pop` did **not** block `synthpop` or `synthesizer`). Name the concrete unwanted family members in Exclude, and reinforce positively in the style prompt (`only acoustic 18th century period instruments` held where inline `"No modern instruments"` failed 5+ times).
 - **Parallel-band renderings** (the same song in two bands' catalogs) are where this goes wrong most: an exclude framed as defense against the other band's version defends against something Suno never sees. Build each rendering's excludes fresh from its own prompt.
 - **Refine after drift:** "the last take drifted toward X" justifies excluding X only while this prompt still holds a descriptor, or names a genre, that pulls toward X; changing that descriptor is often the better fix. If nothing in the prompt pulls toward X, take-to-take variance is the likelier cause and the exclude is a ghost.
 

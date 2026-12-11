@@ -110,6 +110,54 @@ NEGATION_SOFT = (
 NEGATION_PREFIXES = ("no ", "without ", "not ", "avoid")
 
 
+# Dynamic Italian piano terms (mezzo-piano, pianissimo, or dynamic bare "piano")
+# in non-piano genres: Suno tokenizes "piano" literally and can spawn an acoustic
+# piano into a metal/rock mix (LOCAL, v6, 2026-12-10).
+PIANO_NATIVE_CONTEXT_RE = re.compile(
+    r"\b(?:classical|baroque|chamber|orchestral|orchestra|symphon(?:y|ic)|opera|operatic|"
+    r"concerto|sonata|choral|choir|requiem|nocturne|etude|prelude|fugue|jazz|cabaret|"
+    r"ragtime|stride|harpsichord|"
+    r"(?:solo|acoustic|grand|upright|electric|felt|tack|soft|warm|gentle|jazz|blues|"
+    r"classical|baroque|gospel|soul|pop|rock|country|prepared|vintage|ambient|delicate|"
+    r"subtle|faint|distant|muted)\s+piano|"
+    r"piano\s+(?:ballad|solo|chords?|riff|riffs|melody|line|part|lead|stabs?|arpeggios?|"
+    r"accompaniment|comping|runs?|fills?|motif|ostinato|keys|roll|rolls|notes?|playing|"
+    r"voicings?|intro|outro|interlude|theme|hook|licks?|patterns?|hits?|foundation|"
+    r"backing|layer|texture|flourish(?:es)?|trio|duet)|"
+    r"(?:with|and|on)\s+piano)\b",
+    re.IGNORECASE,
+)
+ITALIAN_PIANO_DYNAMICS_RE = re.compile(
+    r"\b(?:mezzo[- ]piano|pianississimo|pianissimo)\b",
+    re.IGNORECASE,
+)
+DYNAMIC_BARE_PIANO_RE = re.compile(
+    r"\b(?:subito\s+piano|"
+    r"(?:drop(?:s|ping)?|pull(?:s|ing)?\s+back|fall(?:s|ing)?|fade(?:s|ing)?|"
+    r"sink(?:s|ing)?|descend(?:s|ing)?|shift(?:s|ing)?|step(?:s|ping)?)\s+(?:down\s+)?to\s+piano|"
+    r"piano\s+(?:to|->|\u2192)\s+(?:mezzo[- ]?(?:piano|forte)|forte|fortissimo|ff|mf|f)|"
+    r"(?:mezzo[- ]?forte|forte|fortissimo)\s+(?:to|->|\u2192)\s+piano|"
+    r"(?:sung|singing|vocals?|played|playing|dynamics?|volume)\s+(?:at\s+|in\s+)?piano|"
+    r"piano\s+(?:dynamic(?:s)?|volume|delivery|passage|section|bridge|verse|chorus|whisper|drop))\b",
+    re.IGNORECASE,
+)
+
+
+def find_dynamic_piano_terms(text: str) -> list[str]:
+    """Return Italian dynamic piano terms used in a non-piano context."""
+    lowered = _straighten(text).lower()
+    if PIANO_NATIVE_CONTEXT_RE.search(lowered):
+        return []
+    hits = [m.group(0) for m in ITALIAN_PIANO_DYNAMICS_RE.finditer(lowered)]
+    hits.extend(m.group(0) for m in DYNAMIC_BARE_PIANO_RE.finditer(lowered))
+    seen, ordered = set(), []
+    for h in hits:
+        if h not in seen:
+            seen.add(h)
+            ordered.append(h)
+    return ordered
+
+
 def _straighten(text: str) -> str:
     """Curly apostrophes to straight ones, so "don\u2019t" reads as "don't"."""
     return text.replace("\u2019", "'").replace("\u2018", "'")
@@ -214,6 +262,23 @@ def detect_triggers(text: str, instrumental: bool = False) -> list[dict]:
             "issue": f"Keyboard-pull dangerous word(s): {found_kb}. These pull theatrical/keyboard/synth-heavy or cinematic-light arrangements when guitars/bass should lead.",
             "fix": "Replace per the Dangerous Words table — e.g. 'cinematic' -> 'dynamic shifts, building from gentle to crushing'; 'orchestral' -> 'cello, heavy strings, kettle drums'; 'rock opera' -> 'power ballad, dynamic shifts, building from gentle to crushing'; avoid 'baroque' (describe the qualities instead).",
             "data": {"words": found_kb},
+        })
+
+    # Italian dynamic piano markings in non-piano genres spawn a literal acoustic piano.
+    found_dynamic_piano = find_dynamic_piano_terms(text)
+    if found_dynamic_piano:
+        findings.append({
+            "severity": "medium",
+            "category": "trigger",
+            "issue": (
+                f"Dynamic piano term(s) {found_dynamic_piano} in a non-piano context: Suno tokenizes "
+                "'piano' literally and can spawn an acoustic piano into a non-piano mix."
+            ),
+            "fix": (
+                "Keep Italian 'piano' dynamic markings strictly in classical/acoustic/keyboard-native "
+                "genres; use non-piano loudness wording ('quiet', 'subdued', 'hushed', 'soft', 'palm-muted')."
+            ),
+            "data": {"terms": found_dynamic_piano},
         })
 
     # The "live" word family and crowd/audience words pull crowd noise.

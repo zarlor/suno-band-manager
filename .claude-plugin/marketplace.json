@@ -11,7 +11,7 @@
       "source": "./",
       "strict": false,
       "description": "AI-powered music production assistant for creating Suno-ready song packages — a BMad Method module, created with BMad.",
-      "version": "5.1.2",
+      "version": "5.1.3",
       "author": {
         "name": "zarlor"
       },

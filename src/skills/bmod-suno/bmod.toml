@@ -2,7 +2,7 @@
 
 [bmod]
 code = "suno"
-version = "5.1.2"
+version = "5.1.3"
 update_source = "github:zarlor/suno-band-manager/src/skills"
 skills = ["suno-agent-band-manager", "suno-band-profile-manager", "suno-style-prompt-builder", "suno-lyric-transformer", "suno-feedback-elicitor", "suno-playlist-sequencer", "suno-visuals-director"]
 required_skills = [{ skill = "bmad", version = "7.0.1", source = "github:bmad-code-org/BMAD-METHOD/skills" }]

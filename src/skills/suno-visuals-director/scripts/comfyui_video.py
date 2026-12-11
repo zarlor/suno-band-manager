@@ -1,0 +1,898 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["av", "numpy", "pillow", "requests", "scipy", "websocket-client"]
+# ///
+"""Headless local ComfyUI + Wan 2.2 I2V-14B CLI toolkit for suno-visuals-director.
+
+Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
+100% stock ComfyUI nodes for:
+  - `preflight`: verify GPU/VRAM, stock Wan 2.2 nodes, and model files
+  - `animate`:   render draft (4-step LightX2V LoRA) or quality (20-step full CFG)
+                 clips, native seamless loops (`--loop`), or shot-to-shot bridges (`--end-image`)
+  - `frames`:    extract labeled keyframes + a visual-review contact sheet
+  - `composite`: merge isolated regional-crop MP4s onto a native-res still cover with
+                 feathered polygon masks, Frame-0 color matching, tail-wrap looping,
+                 and optional mathematically synchronized mirror/reflection warps
+  - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
+                 full-song H.264 + AAC MP4 using PyAV (no system `ffmpeg` required)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import sys
+import time
+import urllib.parse
+import uuid
+from pathlib import Path
+from typing import Any
+
+DEFAULT_MODELS = {
+    "clip": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    "vae": "wan_2.1_vae.safetensors",
+    "unet_high": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+    "unet_low": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+    "lora_high": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+    "lora_low": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+}
+
+REQUIRED_STOCK_NODES = (
+    "CLIPLoader",
+    "VAELoader",
+    "UNETLoader",
+    "LoraLoaderModelOnly",
+    "ModelSamplingSD3",
+    "LoadImage",
+    "CLIPTextEncode",
+    "WanImageToVideo",
+    "WanFirstLastFrameToVideo",
+    "KSamplerAdvanced",
+    "VAEDecode",
+    "CreateVideo",
+    "SaveVideo",
+)
+
+DEFAULT_NEGATIVE = (
+    "static frozen image, blurry details, low quality, worst quality, JPEG artifacts, "
+    "text, subtitles, watermark, camera drift, distorted limbs, flickering artifacts"
+)
+
+
+def validate_dimensions(width: int, height: int, frames: int) -> None:
+    """Enforce Wan 2.2 latent geometry constraints (width/height % 16 == 0, frames % 4 == 1)."""
+    if width < 64 or height < 64 or width % 16 != 0 or height % 16 != 0:
+        raise ValueError(
+            f"width ({width}) and height ({height}) must be >= 64 and multiples of 16 for Wan 2.2."
+        )
+    if frames < 5 or (frames - 1) % 4 != 0:
+        raise ValueError(
+            f"frames ({frames}) must satisfy (frames - 1) % 4 == 0 (e.g., 49, 65, 81) for Wan 2.2."
+        )
+
+
+def resolve_mode_defaults(
+    mode: str,
+    steps: int | None,
+    split_step: int | None,
+    cfg: float | None,
+    use_lora: bool | None,
+) -> tuple[int, int, float, bool]:
+    """Resolve draft vs quality sampler presets while honoring explicit CLI overrides."""
+    if mode == "draft":
+        d_steps, d_split, d_cfg, d_lora = 4, 2, 1.0, True
+    elif mode == "quality":
+        d_steps, d_split, d_cfg, d_lora = 20, 10, 4.0, False
+    else:
+        raise ValueError(f"Unsupported mode {mode!r}; expected 'draft' or 'quality'.")
+
+    final_steps = steps if steps is not None else d_steps
+    final_split = split_step if split_step is not None else (
+        d_split if steps is None else max(1, final_steps // 2)
+    )
+    final_cfg = cfg if cfg is not None else d_cfg
+    final_lora = use_lora if use_lora is not None else d_lora
+    if not (1 <= final_split < final_steps):
+        raise ValueError(
+            f"split_step ({final_split}) must satisfy 1 <= split_step < steps ({final_steps})."
+        )
+    return final_steps, final_split, final_cfg, final_lora
+
+
+def build_wan22_workflow(
+    image_name: str,
+    prompt: str,
+    negative: str = DEFAULT_NEGATIVE,
+    *,
+    end_image_name: str | None = None,
+    loop: bool = False,
+    width: int = 640,
+    height: int = 640,
+    frames: int = 81,
+    fps: int = 16,
+    steps: int = 20,
+    split_step: int = 10,
+    cfg: float = 4.0,
+    shift: float = 5.0,
+    seed: int = 42,
+    use_lora: bool = False,
+    models: dict[str, str] | None = None,
+    prefix: str = "video/sbm_wan22_i2v",
+) -> dict[str, Any]:
+    """Build 100% stock-node ComfyUI API workflow JSON for Wan 2.2 I2V-14B FP8."""
+    validate_dimensions(width, height, frames)
+    if not (1 <= split_step < steps):
+        raise ValueError(f"split_step ({split_step}) must satisfy 1 <= split_step < steps ({steps}).")
+
+    m = {**DEFAULT_MODELS, **(models or {})}
+    use_flf = bool(loop or end_image_name)
+
+    wf: dict[str, Any] = {
+        "84": {
+            "class_type": "CLIPLoader",
+            "inputs": {"clip_name": m["clip"], "type": "wan", "device": "default"},
+        },
+        "90": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": m["vae"]},
+        },
+        "95": {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": m["unet_high"], "weight_dtype": "default"},
+        },
+        "96": {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": m["unet_low"], "weight_dtype": "default"},
+        },
+        "97": {
+            "class_type": "LoadImage",
+            "inputs": {"image": image_name},
+        },
+        "93": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": prompt, "clip": ["84", 0]},
+        },
+        "89": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": negative, "clip": ["84", 0]},
+        },
+    }
+
+    if use_flf:
+        if end_image_name and end_image_name != image_name:
+            wf["99"] = {"class_type": "LoadImage", "inputs": {"image": end_image_name}}
+            end_ref = ["99", 0]
+        else:
+            end_ref = ["97", 0]
+        wf["98"] = {
+            "class_type": "WanFirstLastFrameToVideo",
+            "inputs": {
+                "positive": ["93", 0],
+                "negative": ["89", 0],
+                "vae": ["90", 0],
+                "start_image": ["97", 0],
+                "end_image": end_ref,
+                "width": width,
+                "height": height,
+                "length": frames,
+                "batch_size": 1,
+            },
+        }
+    else:
+        wf["98"] = {
+            "class_type": "WanImageToVideo",
+            "inputs": {
+                "positive": ["93", 0],
+                "negative": ["89", 0],
+                "vae": ["90", 0],
+                "start_image": ["97", 0],
+                "width": width,
+                "height": height,
+                "length": frames,
+                "batch_size": 1,
+            },
+        }
+
+    if use_lora:
+        wf["101"] = {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {"model": ["95", 0], "lora_name": m["lora_high"], "strength_model": 1.0},
+        }
+        wf["102"] = {
+            "class_type": "LoraLoaderModelOnly",
+            "inputs": {"model": ["96", 0], "lora_name": m["lora_low"], "strength_model": 1.0},
+        }
+        high_src = ["101", 0]
+        low_src = ["102", 0]
+    else:
+        high_src = ["95", 0]
+        low_src = ["96", 0]
+
+    wf["104"] = {"class_type": "ModelSamplingSD3", "inputs": {"model": high_src, "shift": float(shift)}}
+    wf["103"] = {"class_type": "ModelSamplingSD3", "inputs": {"model": low_src, "shift": float(shift)}}
+    wf["86"] = {
+        "class_type": "KSamplerAdvanced",
+        "inputs": {
+            "model": ["104", 0],
+            "add_noise": "enable",
+            "noise_seed": seed,
+            "steps": steps,
+            "cfg": float(cfg),
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "positive": ["98", 0],
+            "negative": ["98", 1],
+            "latent_image": ["98", 2],
+            "start_at_step": 0,
+            "end_at_step": split_step,
+            "return_with_leftover_noise": "enable",
+        },
+    }
+    wf["85"] = {
+        "class_type": "KSamplerAdvanced",
+        "inputs": {
+            "model": ["103", 0],
+            "add_noise": "disable",
+            "noise_seed": 0,
+            "steps": steps,
+            "cfg": float(cfg),
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "positive": ["98", 0],
+            "negative": ["98", 1],
+            "latent_image": ["86", 0],
+            "start_at_step": split_step,
+            "end_at_step": steps,
+            "return_with_leftover_noise": "disable",
+        },
+    }
+    wf["87"] = {"class_type": "VAEDecode", "inputs": {"samples": ["85", 0], "vae": ["90", 0]}}
+    wf["94"] = {"class_type": "CreateVideo", "inputs": {"images": ["87", 0], "fps": float(fps)}}
+    wf["108"] = {
+        "class_type": "SaveVideo",
+        "inputs": {
+            "video": ["94", 0],
+            "filename_prefix": prefix,
+            "format": "mp4",
+            "codec": "h264",
+        },
+    }
+    return wf
+
+
+def _extract_combo_choices(node_info: dict[str, Any], node_name: str, field: str) -> list[str]:
+    req = node_info.get(node_name, {}).get("input", {}).get("required", {})
+    spec = req.get(field)
+    if isinstance(spec, list) and spec and isinstance(spec[0], list):
+        return [str(x) for x in spec[0]]
+    return []
+
+
+def run_preflight(server: str, models: dict[str, str] | None = None) -> dict[str, Any]:
+    """Probe a running ComfyUI server for GPU/VRAM, required stock nodes, and Wan 2.2 weights."""
+    import requests
+
+    m = {**DEFAULT_MODELS, **(models or {})}
+    report: dict[str, Any] = {
+        "server": server,
+        "reachable": False,
+        "status": "error",
+        "devices": [],
+        "missing_nodes": [],
+        "missing_models": [],
+        "warnings": [],
+    }
+    try:
+        stats = requests.get(f"http://{server}/system_stats", timeout=5).json()
+    except Exception as exc:
+        report["error"] = f"Cannot reach ComfyUI at http://{server}: {exc}"
+        report["hint"] = "Start headless ComfyUI: cd ~/ComfyUI && .venv/bin/python main.py --listen 127.0.0.1 --port 8188"
+        return report
+
+    report["reachable"] = True
+    sys_info = stats.get("system", {})
+    report["comfyui_version"] = sys_info.get("comfyui_version")
+    report["pytorch_version"] = sys_info.get("pytorch_version")
+    devices = stats.get("devices", [])
+    report["devices"] = [
+        {
+            "name": d.get("name"),
+            "type": d.get("type"),
+            "vram_total_gb": round((d.get("vram_total") or 0) / 1e9, 2),
+            "vram_free_gb": round((d.get("vram_free") or 0) / 1e9, 2),
+        }
+        for d in devices
+    ]
+    if devices and (devices[0].get("vram_total") or 0) < 15e9:
+        report["warnings"].append(
+            "Detected <15 GB VRAM: dual-14B FP8 Wan 2.2 may offload heavily; consider Wan 2.2 TI2V-5B or GGUF Q4/Q8."
+        )
+
+    info = requests.get(f"http://{server}/object_info", timeout=15).json()
+    missing_nodes = [n for n in REQUIRED_STOCK_NODES if n not in info]
+    report["missing_nodes"] = missing_nodes
+
+    checks = [
+        ("CLIPLoader", "clip_name", m["clip"]),
+        ("VAELoader", "vae_name", m["vae"]),
+        ("UNETLoader", "unet_name", m["unet_high"]),
+        ("UNETLoader", "unet_name", m["unet_low"]),
+        ("LoraLoaderModelOnly", "lora_name", m["lora_high"]),
+        ("LoraLoaderModelOnly", "lora_name", m["lora_low"]),
+    ]
+    missing_models = []
+    for node_name, field, expected in checks:
+        if node_name in info:
+            avail = _extract_combo_choices(info, node_name, field)
+            if expected not in avail:
+                missing_models.append({"node": node_name, "field": field, "expected": expected})
+    report["missing_models"] = missing_models
+    report["status"] = "ready" if (not missing_nodes and not missing_models) else "incomplete"
+    return report
+
+
+def upload_image(server: str, image_path: Path) -> str:
+    import requests
+
+    mime = "image/png" if image_path.suffix.lower() == ".png" else "image/jpeg"
+    with open(image_path, "rb") as f:
+        r = requests.post(
+            f"http://{server}/upload/image",
+            files={"image": (image_path.name, f, mime)},
+            data={"overwrite": "true"},
+            timeout=60,
+        )
+    r.raise_for_status()
+    return r.json()["name"]
+
+
+def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout: int = 600) -> dict[str, Any]:
+    import requests
+    import websocket
+
+    client_id = str(uuid.uuid4())
+    ws = websocket.create_connection(f"ws://{server}/ws?clientId={client_id}", timeout=30)
+    ws.settimeout(ws_timeout)
+    t0 = time.time()
+    try:
+        r = requests.post(
+            f"http://{server}/prompt",
+            json={"prompt": wf, "client_id": client_id},
+            timeout=30,
+        )
+        if r.status_code != 200:
+            raise RuntimeError(f"ComfyUI rejected prompt ({r.status_code}): {r.text}")
+        prompt_id = r.json()["prompt_id"]
+        print(f"Queued prompt_id={prompt_id}", flush=True)
+
+        while True:
+            raw = ws.recv()
+            if not isinstance(raw, str):
+                continue
+            msg = json.loads(raw)
+            mtype = msg.get("type")
+            data = msg.get("data", {})
+            if mtype == "executing" and data.get("prompt_id") == prompt_id:
+                node = data.get("node")
+                if node is None:
+                    break
+                print(f"  node {node} ({wf.get(str(node), {}).get('class_type', '?')})...", flush=True)
+            elif mtype == "progress" and data.get("prompt_id") == prompt_id:
+                print(f"    step {data.get('value')}/{data.get('max')}", flush=True)
+            elif mtype == "execution_error" and data.get("prompt_id") == prompt_id:
+                raise RuntimeError(f"ComfyUI execution error: {json.dumps(data, indent=2)}")
+    finally:
+        ws.close()
+
+    elapsed = round(time.time() - t0, 1)
+    hist = requests.get(f"http://{server}/history/{prompt_id}", timeout=30).json()
+    outputs = hist.get(prompt_id, {}).get("outputs", {})
+    video_info = None
+    for out in outputs.values():
+        for key in ("videos", "gifs", "images"):
+            for cand in out.get(key) or []:
+                if str(cand.get("filename", "")).lower().endswith((".mp4", ".webm", ".mkv", ".gif")):
+                    video_info = cand
+                    break
+            if video_info:
+                break
+        if video_info:
+            break
+    if not video_info:
+        raise RuntimeError(f"No video output found in ComfyUI history: {json.dumps(outputs)[:600]}")
+
+    params = urllib.parse.urlencode(
+        {
+            "filename": video_info["filename"],
+            "subfolder": video_info.get("subfolder", ""),
+            "type": video_info.get("type", "output"),
+        }
+    )
+    vr = requests.get(f"http://{server}/view?{params}", timeout=120)
+    vr.raise_for_status()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(vr.content)
+    return {"prompt_id": prompt_id, "elapsed_s": elapsed, "output": str(out_path), "bytes": len(vr.content)}
+
+
+def read_video_frames(path: Path) -> tuple[list[Any], float]:
+    import av
+    import numpy as np
+
+    frames = []
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 16)
+        for frame in container.decode(video=0):
+            frames.append(np.asarray(frame.to_image().convert("RGB"), dtype=np.float32))
+    if not frames:
+        raise RuntimeError(f"No video frames decoded from {path}")
+    return frames, fps
+
+
+def write_video_frames(
+    frames: list[Any],
+    out_path: Path,
+    fps: float = 16.0,
+    crf: int = 17,
+    audio_path: Path | None = None,
+) -> Path:
+    """Encode RGB uint8/float32 numpy frames to H.264 MP4, optionally muxing audio via PyAV."""
+    import av
+    import numpy as np
+
+    if not frames:
+        raise ValueError("Cannot write an empty frame sequence.")
+    h, w, _ = frames[0].shape
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with av.open(str(out_path), mode="w") as out_container:
+        vstream = out_container.add_stream("libx264", rate=int(round(fps)))
+        vstream.width, vstream.height = w, h
+        vstream.pix_fmt = "yuv420p"
+        vstream.options = {"crf": str(crf), "preset": "medium"}
+
+        astream = None
+        in_audio = None
+        if audio_path is not None:
+            in_audio = av.open(str(audio_path))
+            in_as = in_audio.streams.audio[0]
+            astream = out_container.add_stream("aac", rate=in_as.rate or 48000)
+
+        for arr in frames:
+            u8 = np.clip(arr, 0, 255).astype(np.uint8)
+            vf = av.VideoFrame.from_ndarray(u8, format="rgb24")
+            for pkt in vstream.encode(vf):
+                out_container.mux(pkt)
+        for pkt in vstream.encode():
+            out_container.mux(pkt)
+
+        if in_audio is not None and astream is not None:
+            max_dur_s = len(frames) / float(fps)
+            resampler = av.AudioResampler(format="fltp", layout="stereo", rate=astream.rate)
+            samples_written = 0
+            max_samples = int(round(max_dur_s * astream.rate))
+            for aframe in in_audio.decode(audio=0):
+                for rf in resampler.resample(aframe):
+                    if samples_written >= max_samples:
+                        break
+                    for pkt in astream.encode(rf):
+                        out_container.mux(pkt)
+                    samples_written += rf.samples
+                if samples_written >= max_samples:
+                    break
+            for pkt in astream.encode():
+                out_container.mux(pkt)
+            in_audio.close()
+
+    return out_path
+
+
+def extract_contact_sheet(video_path: Path, out_dir: Path, count: int = 6) -> dict[str, Any]:
+    """Extract evenly spaced labeled keyframes and a 3-column contact sheet."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    frames, fps = read_video_frames(video_path)
+    total = len(frames)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    indices = [round(i * (total - 1) / max(1, count - 1)) for i in range(count)]
+    imgs = []
+    saved_frames = []
+    for k, idx in enumerate(indices):
+        im = Image.fromarray(np.clip(frames[idx], 0, 255).astype(np.uint8))
+        t_sec = idx / fps
+        fp = out_dir / f"frame_{k:02d}_f{idx:03d}_{t_sec:.2f}s.jpg"
+        im.save(fp, quality=92)
+        saved_frames.append(str(fp))
+        labeled = im.copy()
+        draw = ImageDraw.Draw(labeled)
+        draw.rectangle([8, 8, 195, 34], fill=(0, 0, 0))
+        draw.text((14, 14), f"f{idx}/{total - 1} ({t_sec:.2f}s)", fill=(255, 255, 255))
+        imgs.append(labeled)
+
+    w, h = imgs[0].size
+    cols = min(3, len(imgs))
+    rows = (len(imgs) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * w, rows * h), (15, 15, 15))
+    for i, im in enumerate(imgs):
+        r, c = divmod(i, cols)
+        sheet.paste(im, (c * w, r * h))
+    sheet_path = out_dir / "contact_sheet.jpg"
+    sheet.save(sheet_path, quality=92)
+    return {
+        "video": str(video_path),
+        "total_frames": total,
+        "fps": round(fps, 2),
+        "duration_s": round(total / fps, 2),
+        "contact_sheet": str(sheet_path),
+        "frames": saved_frames,
+    }
+
+
+def make_polygon_mask(size: tuple[int, int], polygon: list[list[int]], feather: float = 6.0) -> Any:
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).polygon([tuple(pt) for pt in polygon], fill=255)
+    if feather > 0:
+        mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
+    return (np.asarray(mask, dtype=np.float32) / 255.0)[..., None]
+
+
+def compute_color_match(src_f0: Any, ref_crop: Any, mask: Any) -> tuple[Any, Any, Any]:
+    """Match Frame-0 per-channel mean and std back to the original still crop to hide VAE edge seams."""
+    import numpy as np
+
+    w = mask[..., 0] > 0.5
+    if not np.any(w):
+        z = np.zeros(3, dtype=np.float32)
+        return z, z, np.ones(3, dtype=np.float32)
+    s_vals = src_f0[w]
+    r_vals = ref_crop[w]
+    s_mean = s_vals.mean(axis=0)
+    r_mean = r_vals.mean(axis=0)
+    s_std = np.maximum(s_vals.std(axis=0), 1e-4)
+    r_std = r_vals.std(axis=0)
+    return s_mean, r_mean, r_std / s_std
+
+
+def apply_tail_wrap(frames: list[Any], wrap_frames: int) -> list[Any]:
+    """Smoothly crossfade the final `wrap_frames` frames back into Frame 0 for seamless looping."""
+    if wrap_frames <= 0 or len(frames) <= wrap_frames + 1:
+        return frames
+    out = [f.copy() for f in frames]
+    n = len(out)
+    for k in range(wrap_frames):
+        alpha = (k + 1) / (wrap_frames + 1)
+        idx = n - wrap_frames + k
+        out[idx] = out[idx] * (1.0 - alpha) + out[0] * alpha
+    return out
+
+
+def apply_sync_warp(base_arr: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Apply a mathematically periodic synchronized displacement field to primary + mirrored targets."""
+    import numpy as np
+    from scipy.ndimage import map_coordinates
+
+    h, w, c = base_arr.shape
+    theta = 2.0 * math.pi * (frame_idx / float(total_frames))
+    sway = math.sin(theta)
+    breath = math.sin(2.0 * theta)
+    amp_x = float(cfg.get("sway_px", 6.0))
+    amp_y = float(cfg.get("breath_px", 3.0))
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = np.zeros((h, w), dtype=np.float32)
+    dy = np.zeros((h, w), dtype=np.float32)
+
+    for target in cfg.get("targets", []):
+        cx, cy = float(target["center"][0]), float(target["center"][1])
+        rx, ry = float(target["radius"][0]), float(target["radius"][1])
+        scale = float(target.get("scale", 1.0))
+        inv_x = -1.0 if target.get("invert_x", False) else 1.0
+        inv_y = -1.0 if target.get("invert_y", False) else 1.0
+        weight = np.exp(-0.5 * (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2))
+        dx += weight * (amp_x * sway * scale * inv_x)
+        dy += weight * (-amp_y * breath * scale * inv_y)
+
+    sx = np.clip(xx - dx, 0, w - 1)
+    sy = np.clip(yy - dy, 0, h - 1)
+    out = np.empty_like(base_arr)
+    for ch in range(c):
+        out[..., ch] = map_coordinates(base_arr[..., ch], [sy, sx], order=1, mode="nearest")
+    return out
+
+
+def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
+    """Composite isolated regional-crop MP4 clips onto a native-res cover per JSON spec."""
+    import numpy as np
+    from PIL import Image
+
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    base_path = Path(spec["base_image"])
+    if not base_path.is_absolute():
+        base_path = (spec_path.parent / base_path).resolve()
+    base_im = Image.open(base_path).convert("RGB")
+    base_arr = np.asarray(base_im, dtype=np.float32)
+    fps = float(spec.get("fps", 16.0))
+    drop_last = bool(spec.get("drop_last_frame", False))
+
+    loaded_regions = []
+    min_frames = None
+    for reg in spec.get("regions", []):
+        vpath = Path(reg["video"])
+        if not vpath.is_absolute():
+            vpath = (spec_path.parent / vpath).resolve()
+        rframes, rfps = read_video_frames(vpath)
+        fps = float(spec.get("fps", rfps))
+        if drop_last and len(rframes) > 1:
+            rframes = rframes[:-1]
+        wrap_n = int(reg.get("tail_wrap_frames", 0))
+        if wrap_n > 0:
+            rframes = apply_tail_wrap(rframes, wrap_n)
+        min_frames = len(rframes) if min_frames is None else min(min_frames, len(rframes))
+
+        x0, y0 = int(reg["offset"][0]), int(reg["offset"][1])
+        ch, cw, _ = rframes[0].shape
+        poly = reg.get("polygon") or [[0, 0], [cw, 0], [cw, ch], [0, ch]]
+        feather = float(reg.get("feather", 6.0))
+        mask = make_polygon_mask((cw, ch), poly, feather=feather)
+        ref_crop = base_arr[y0 : y0 + ch, x0 : x0 + cw]
+        if reg.get("color_match", True):
+            s_m, r_m, gain = compute_color_match(rframes[0], ref_crop, mask)
+        else:
+            s_m = np.zeros(3, dtype=np.float32)
+            r_m = np.zeros(3, dtype=np.float32)
+            gain = np.ones(3, dtype=np.float32)
+        loaded_regions.append((x0, y0, cw, ch, mask, ref_crop, s_m, r_m, gain, rframes))
+
+    total_frames = int(spec.get("frames") or min_frames or 80)
+    sync_warp = spec.get("sync_warp")
+
+    out_frames = []
+    for i in range(total_frames):
+        canvas = apply_sync_warp(base_arr, sync_warp, i, total_frames) if sync_warp else base_arr.copy()
+        for x0, y0, cw, ch, mask, ref_crop, s_m, r_m, gain, rframes in loaded_regions:
+            rf = (rframes[i % len(rframes)] - s_m) * gain + r_m
+            bg = canvas[y0 : y0 + ch, x0 : x0 + cw] if sync_warp else ref_crop
+            canvas[y0 : y0 + ch, x0 : x0 + cw] = bg * (1.0 - mask) + rf * mask
+        out_frames.append(canvas)
+
+    write_video_frames(out_frames, out_path, fps=fps, crf=int(spec.get("crf", 17)))
+    return {
+        "output": str(out_path),
+        "frames": total_frames,
+        "fps": fps,
+        "duration_s": round(total_frames / fps, 2),
+        "resolution": f"{base_im.width}x{base_im.height}",
+        "regions": len(loaded_regions),
+    }
+
+
+def _fit_clip_frames(frames: list[Any], target_n: int, target_size: tuple[int, int]) -> list[Any]:
+    import numpy as np
+    from PIL import Image
+
+    w, h = target_size
+    resized = []
+    for arr in frames:
+        if arr.shape[1] != w or arr.shape[0] != h:
+            im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).resize((w, h), Image.Resampling.LANCZOS)
+            resized.append(np.asarray(im, dtype=np.float32))
+        else:
+            resized.append(arr)
+    if len(resized) >= target_n:
+        return resized[:target_n]
+    if len(resized) == 1:
+        return [resized[0]] * target_n
+    # Seamless ping-pong extend if a clip is shorter than its shot slot
+    out = list(resized)
+    rev = list(reversed(resized[:-1])) + resized[1:]
+    idx = 0
+    while len(out) < target_n:
+        out.append(rev[idx % len(rev)])
+        idx += 1
+    return out
+
+
+def assemble_music_video(
+    plan_path: Path,
+    clips_dir: Path,
+    audio_path: Path,
+    out_path: Path,
+    fps: float = 16.0,
+    crossfade_s: float = 0.0,
+    size: tuple[int, int] | None = None,
+) -> dict[str, Any]:
+    """Assemble timed shots from `plan.json` (MP4 clips or still-image fallbacks) + audio into an MP4."""
+    import numpy as np
+    from PIL import Image
+
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    shots = plan.get("shots") or []
+    if not shots:
+        raise ValueError(f"No shots found in {plan_path}")
+
+    resolved_shots = []
+    target_size = size
+    for idx, shot in enumerate(shots, 1):
+        sid = str(shot.get("shot_id") or shot.get("id") or f"shot_{idx:02d}")
+        dur = float(
+            shot.get("duration_s")
+            or (float(shot.get("end_s", 0)) - float(shot.get("start_s", 0)))
+            or 5.0
+        )
+        clip_cand = clips_dir / f"{sid}.mp4"
+        if not clip_cand.exists():
+            alt = clips_dir / f"shot_{idx:02d}.mp4"
+            if alt.exists():
+                clip_cand = alt
+
+        still_cand = None
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            p = clips_dir / f"{sid}{ext}"
+            if p.exists():
+                still_cand = p
+                break
+
+        if clip_cand.exists():
+            frames, _ = read_video_frames(clip_cand)
+            if target_size is None:
+                target_size = (frames[0].shape[1], frames[0].shape[0])
+            resolved_shots.append((sid, dur, frames, "video"))
+        elif still_cand is not None:
+            im = Image.open(still_cand).convert("RGB")
+            arr = np.asarray(im, dtype=np.float32)
+            if target_size is None:
+                target_size = (im.width, im.height)
+            resolved_shots.append((sid, dur, [arr], "still"))
+        else:
+            raise FileNotFoundError(
+                f"Missing clip or still for {sid} inside {clips_dir} (expected {sid}.mp4 or {sid}.jpg/.png)."
+            )
+
+    assert target_size is not None
+    xfade_n = max(0, int(round(crossfade_s * fps)))
+    timeline: list[Any] = []
+    for sid, dur, raw_frames, _kind in resolved_shots:
+        n_frames = max(1, int(round(dur * fps)))
+        fitted = _fit_clip_frames(raw_frames, n_frames, target_size)
+        if xfade_n > 0 and timeline and len(fitted) > xfade_n and len(timeline) >= xfade_n:
+            for k in range(xfade_n):
+                alpha = (k + 1) / (xfade_n + 1)
+                timeline[-xfade_n + k] = timeline[-xfade_n + k] * (1.0 - alpha) + fitted[k] * alpha
+            timeline.extend(fitted[xfade_n:])
+        else:
+            timeline.extend(fitted)
+
+    write_video_frames(timeline, out_path, fps=fps, audio_path=audio_path)
+    return {
+        "output": str(out_path),
+        "shots_assembled": len(resolved_shots),
+        "total_frames": len(timeline),
+        "fps": fps,
+        "duration_s": round(len(timeline) / fps, 2),
+        "resolution": f"{target_size[0]}x{target_size[1]}",
+        "audio": str(audio_path),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Headless ComfyUI + Wan 2.2 local video CLI toolkit.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_pre = sub.add_parser("preflight", help="Verify ComfyUI API readiness, GPU/VRAM, nodes, and models.")
+    p_pre.add_argument("--server", default="127.0.0.1:8188")
+
+    p_anim = sub.add_parser("animate", help="Render a single Wan 2.2 I2V clip, seamless loop, or shot bridge.")
+    p_anim.add_argument("--server", default="127.0.0.1:8188")
+    p_anim.add_argument("--image", type=Path, required=True)
+    p_anim.add_argument("--end-image", type=Path, default=None)
+    p_anim.add_argument("--loop", action="store_true", help="Seamless loop via WanFirstLastFrameToVideo (start=end).")
+    p_anim.add_argument("--drop-last-frame", action="store_true", help="Drop duplicate end frame for seamless loop.")
+    p_anim.add_argument("--prompt", required=True)
+    p_anim.add_argument("--negative", default=DEFAULT_NEGATIVE)
+    p_anim.add_argument("--mode", choices=("draft", "quality"), default="quality")
+    p_anim.add_argument("--width", type=int, default=640)
+    p_anim.add_argument("--height", type=int, default=640)
+    p_anim.add_argument("--frames", type=int, default=81)
+    p_anim.add_argument("--fps", type=int, default=16)
+    p_anim.add_argument("--steps", type=int, default=None)
+    p_anim.add_argument("--split-step", type=int, default=None)
+    p_anim.add_argument("--cfg", type=float, default=None)
+    p_anim.add_argument("--shift", type=float, default=5.0)
+    p_anim.add_argument("--seed", type=int, default=-1)
+    p_anim.add_argument("--output", type=Path, required=True)
+    p_anim.add_argument("--contact-sheet", type=Path, default=None, help="Optional dir for 6-frame review contact sheet.")
+
+    p_fr = sub.add_parser("frames", help="Extract evenly spaced keyframes and a labeled contact sheet.")
+    p_fr.add_argument("video", type=Path)
+    p_fr.add_argument("--out-dir", type=Path, required=True)
+    p_fr.add_argument("--count", type=int, default=6)
+
+    p_comp = sub.add_parser("composite", help="Composite isolated regional-crop MP4s onto a full-res still cover.")
+    p_comp.add_argument("--spec", type=Path, required=True)
+    p_comp.add_argument("--output", type=Path, required=True)
+
+    p_asm = sub.add_parser("assemble", help="Assemble timed clips from plan.json + mux master audio into MP4.")
+    p_asm.add_argument("--plan", type=Path, required=True)
+    p_asm.add_argument("--clips-dir", type=Path, required=True)
+    p_asm.add_argument("--audio", type=Path, required=True)
+    p_asm.add_argument("--output", type=Path, required=True)
+    p_asm.add_argument("--fps", type=float, default=16.0)
+    p_asm.add_argument("--crossfade", type=float, default=0.0)
+    p_asm.add_argument("--width", type=int, default=None)
+    p_asm.add_argument("--height", type=int, default=None)
+
+    args = ap.parse_args(argv)
+
+    if args.cmd == "preflight":
+        rep = run_preflight(args.server)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["status"] == "ready" else 1
+
+    if args.cmd == "animate":
+        steps, split_step, cfg, use_lora = resolve_mode_defaults(
+            args.mode, args.steps, args.split_step, args.cfg, None
+        )
+        seed = args.seed if args.seed >= 0 else random.randint(1, 2**31 - 1)
+        img_name = upload_image(args.server, args.image)
+        end_name = upload_image(args.server, args.end_image) if args.end_image else None
+        wf = build_wan22_workflow(
+            image_name=img_name,
+            prompt=args.prompt,
+            negative=args.negative,
+            end_image_name=end_name,
+            loop=args.loop,
+            width=args.width,
+            height=args.height,
+            frames=args.frames,
+            fps=args.fps,
+            steps=steps,
+            split_step=split_step,
+            cfg=cfg,
+            shift=args.shift,
+            seed=seed,
+            use_lora=use_lora,
+        )
+        res = execute_workflow(args.server, wf, args.output)
+        if args.drop_last_frame:
+            fr, rfps = read_video_frames(args.output)
+            if len(fr) > 1:
+                write_video_frames(fr[:-1], args.output, fps=rfps)
+        if args.contact_sheet:
+            res["review"] = extract_contact_sheet(args.output, args.contact_sheet)
+        res["seed"] = seed
+        res["mode"] = args.mode
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "frames":
+        res = extract_contact_sheet(args.video, args.out_dir, count=args.count)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "composite":
+        res = composite_from_spec(args.spec, args.output)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "assemble":
+        sz = (args.width, args.height) if (args.width and args.height) else None
+        res = assemble_music_video(
+            args.plan, args.clips_dir, args.audio, args.output,
+            fps=args.fps, crossfade_s=args.crossfade, size=sz,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

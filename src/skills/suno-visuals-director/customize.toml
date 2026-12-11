@@ -24,6 +24,12 @@ storyboard_output_path = "{output_folder}/{active_initiative}/storyboard-{song-s
 # review before uploading to Suno (`0` Visuals credits).
 cover_output_path = "{project-root}/docs/covers/{band-slug}"
 
+# Default folder for locally rendered ComfyUI animated covers and music videos.
+local_video_output_path = "{project-root}/docs/videos/{band-slug}"
+
+# Local headless ComfyUI API host:port used by `scripts/comfyui_video.py`.
+comfyui_server = "127.0.0.1:8188"
+
 # Default keyframe image source when building a Suno Visuals Sequence:
 #   "ask"      = offer Suno native (`image-1`/`image-2`/`image-4`) vs. 0-credit external/BYO upload
 #   "suno"     = generate keyframes on Suno via `sequence-generate`

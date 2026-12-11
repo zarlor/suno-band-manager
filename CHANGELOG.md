@@ -4,6 +4,25 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.1.4] - 2026-12-11
+
+Patch release adding a complete, live-verified **local headless ComfyUI + Wan 2.2 I2V-14B** video production pipeline to `suno-visuals-director` — covering both short seamless-loop animated song/album/playlist covers and full-song audio-synced music videos with zero GUI and zero cloud video credits.
+
+### Added
+
+- **Local Headless ComfyUI Playbook (`src/skills/suno-visuals-director/references/local-comfyui-video.md`):**
+  - Cross-OS setup and live-verified install gotchas: WSL2 native CUDA pass-through, `PyTorch >= 2.8` (`cu128`+) requirement to avoid the `comfy_kitchen` / Python 3.12 `list[int]` `infer_schema` crash on `2.6.0`, **100% stock ComfyUI nodes** (zero custom node packs), `NORMAL_VRAM` async 2-stream offloading (avoiding `--highvram` on 24 GB cards + 8–12 GB fallback guidance), `av` (PyAV) + `imageio-ffmpeg` instead of system `ffmpeg`, and symlinking HF cache (`hf-xet`) into `ComfyUI/models/`.
+  - **Draft vs. Quality kinetics:** Documents why 4-step LightX2V LoRA (`cfg=1.0`) ignores negative prompts and softens expressive physical motion, reserving `--mode draft` for camera/ambient checks and defaulting expressive action/orientation locks to `--mode quality` (`20` steps, `cfg=4.0–4.5`, LoRA off).
+  - **Seamless-loop animated cover & VFX craft:** Native stock `WanFirstLastFrameToVideo` looping (`start=end`, dropping duplicate end frame for exact `5.00 s` loops) + tail-wrap crossfade fallback; regional crop-isolate → native-res HD compositing with feathered polygon masks and Frame-0 mean/std color matching (eliminates Wan 2.2 cross-subject self-attention pose bleed and enables fast single-region re-rolls); separate head/neck + body orientation locking for strict back-only figures; mathematical periodic displacement warps for frame-exact mirrored/inverted reflection synchrony; and mandatory dense **12-frame** (`~0.44 s`) visual review contact sheets.
+  - **Full-song audio-synced music video pipeline:** Timed `visuals_plan.py scaffold` shot maps → keyframe continuity → shot-to-shot `--end-image` bridging (`WanFirstLastFrameToVideo`) → hybrid draft/hero batch strategy → PyAV audio muxing.
+- **Headless ComfyUI CLI Toolkit (`src/skills/suno-visuals-director/scripts/comfyui_video.py`, PEP 723 `uv run`):**
+  - Five subcommands: `preflight`, `animate`, `frames`, `composite`, and `assemble` (full-song multi-clip + still-fallback + crossfade + audio mux to H.264/AAC MP4).
+  - `+7` unit tests in `src/skills/suno-visuals-director/scripts/tests/test_comfyui_video.py` (including end-to-end synthetic PyAV MP4 encode, regional polygon composite + sync warp, contact-sheet extraction, and audio-muxed assembly).
+- **Skill & Config Wiring (`SKILL.md`, `customize.toml`, `suno-visuals-mcp.md`):**
+  - Added local ComfyUI execution and animated-cover fast-track routing, `local_video_output_path` and `comfyui_server` defaults, and live-verified Suno MCP video-cover guidance (`visuals-upload-create` uploads `video/mp4` to Visuals library for `0` credits, while `audio-edit`'s `cover_image_id` accepts `image` assets only and returns `404 not_found` for video IDs).
+
+---
+
 ## [5.1.3] - 2026-12-10
 
 Patch release consolidating cross-band Suno prompting techniques into the shipped skill references, resolving five direct contradictions against measured `v6` behavior, calibrating guidance with a `41`-track `v6` cross-catalog audio meta-analysis, and adding two validator checks (`v6` `[Outro]` advisory + non-piano dynamic-`piano` literal-token guard).

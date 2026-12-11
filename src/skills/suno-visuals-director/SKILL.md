@@ -27,6 +27,7 @@ Act as a music-video director who builds around the song's real timing and meani
 
 - `references/storyboard-guide.md` — Style Bible, cast/set continuity, energy-driven pacing, and platform-agnostic shot lists.
 - `references/suno-visuals-mcp.md` — opt-in live execution through the user's connected Suno Visuals MCP.
+- `references/local-comfyui-video.md` — zero-credit local headless ComfyUI + Wan 2.2 pipeline for seamless-loop animated cover videos and full-song audio-synced music videos.
 - `references/headless-contract.md` — JSON schema and rules for headless invocations.
 
 ## Workflow
@@ -47,12 +48,15 @@ Run `uv run "{skill-root}/scripts/visuals_plan.py" budget` to show side-by-side 
 
 Done when the user approves the storyboard and chooses either shot-list handoff (run `{workflow.on_complete}` if set and stop here — complete for Suno web / external tools) or Suno Visuals MCP execution (Step 3).
 
-### Step 3: Suno Visuals MCP Execution (Opt-In)
+### Step 3: Execution — Suno Visuals MCP OR Local ComfyUI (Opt-In)
 
-Load `references/suno-visuals-mcp.md` and run the animatic-first MCP workflow against the approved `plan.json`.
+- **Suno Visuals MCP:** load `references/suno-visuals-mcp.md` and run the animatic-first MCP workflow against the approved `plan.json`.
+- **Local Headless ComfyUI (`0` Visuals credits):** load `references/local-comfyui-video.md`, verify the local daemon with `uv run "{skill-root}/scripts/comfyui_video.py" preflight --server {workflow.comfyui_server}`, render draft/quality clips (`animate`) or regional-isolation composites (`composite`), visually inspect contact sheets (`frames`), and mux timed full-song renders (`assemble`) into `{workflow.local_video_output_path}`.
 
-Done when the user has their exported MP4 (or animatic) and `suno_url`s, or pauses at an approved checkpoint saved in `plan.json`, and `{workflow.on_complete}` has run if set.
+Done when the user has their exported MP4 (or animatic) and `suno_url`s (or local MP4 path), or pauses at an approved checkpoint saved in `plan.json`, and `{workflow.on_complete}` has run if set.
 
-### Cover Art Fast-Track (Song or Album Cover)
+### Cover Art & Animated Cover Fast-Track (Song or Album Cover)
 
-When the user asks for a song or album cover instead of a full video storyboard: gather title, lyrics/mood, and band visual DNA, generate a local `1:1` cover via `uv run "{skill-root}/scripts/external_frames.py" cover --out-dir "{workflow.cover_output_path}" --provider {workflow.external_image_provider}` (or Suno `image-1`/`image-2`/`image-4` if requested), and **always present the local file path for user review and approval before uploading anything to Suno**. Once approved, load `references/suno-visuals-mcp.md` Section 5 to upload for `0` Visuals credits and attach via `audio-edit` (`cover_image_id`) or hand off the approved local image for Suno's manual Album/Playlist cover picker.
+When the user asks for a song or album cover (static or short animated loop) instead of a full video storyboard: gather title, lyrics/mood, and band visual DNA, generate a local `1:1` cover via `uv run "{skill-root}/scripts/external_frames.py" cover --out-dir "{workflow.cover_output_path}" --provider {workflow.external_image_provider}` (or Suno `image-1`/`image-2`/`image-4` if requested), and **always present the local file path for user review and approval before uploading anything to Suno**. Once the still is approved:
+- **Static cover:** load `references/suno-visuals-mcp.md` Section 5 to upload for `0` Visuals credits and attach via `audio-edit` (`cover_image_id`) or hand off the approved local image for Suno's manual Album/Playlist cover picker.
+- **Short seamless-loop animated cover video (`0` Visuals credits):** load `references/local-comfyui-video.md` Section 3 and drive `scripts/comfyui_video.py` (`animate --mode quality --loop`, regional `composite` for multi-subject isolation or mirrored sync, and mandatory `frames` visual review) before presenting the local MP4.

@@ -507,5 +507,29 @@ class TestOutroAdvisory(unittest.TestCase):
         self.assertEqual((report["status"], code), ("pass", 0))
 
 
+class TestFailFastBandProfilePath(unittest.TestCase):
+    def test_missing_profile_exits_2_and_lists_yaml_candidates(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            (p / "solitary-fire-redux.yaml").write_text("name: Solitary Fire Redux\n")
+            bad = p / "solitary-fire.md"
+            result = subprocess.run(
+                [sys.executable, SCRIPT, "--text", BODY + "\n[End]", "--profile", str(bad)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("band profile not found", result.stderr)
+            self.assertIn("solitary-fire-redux.yaml", result.stderr)
+
+    def test_valid_profile_passes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "band.yaml"
+            good.write_text("name: Band\n")
+            report, code = run_script("--text", BODY + "\n[End]", "--profile", str(good))
+            self.assertEqual((report["status"], code), ("pass", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

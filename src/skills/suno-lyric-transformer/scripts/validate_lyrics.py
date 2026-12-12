@@ -49,7 +49,7 @@ except ImportError as exc:
     fail(f"{exc}: this skill's scripts/_shared folder is missing or incomplete; reinstall the skill")
 
 SCRIPT_NAME = "validate-lyrics"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 # Style cues that should NOT be in lyrics
 STYLE_CONTAMINATION_PATTERNS = [
@@ -483,6 +483,28 @@ def build_report(findings: list, text: str, skill_path: str = "") -> dict:
     }
 
 
+def verify_profile_path(profile_path: str) -> Path:
+    """Fail fast when a named band-profile path is missing or unreadable."""
+    raw = (profile_path or "").strip()
+    if not raw:
+        fail("--profile must be a non-empty file path")
+    path = Path(raw)
+    if not path.is_file():
+        candidates = []
+        if path.parent.is_dir():
+            candidates = sorted(p.name for p in path.parent.iterdir()
+                                if p.is_file() and p.suffix.lower() in (".yaml", ".yml"))
+        hint = f" Available YAML profiles in {path.parent}: {candidates}" if candidates else ""
+        fail(f"band profile not found: {raw}.{hint}")
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"could not read band profile {raw}: {exc}")
+    if not content.strip():
+        fail(f"band profile is empty: {raw}")
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Validate transformed lyrics structure for Suno compatibility.",
@@ -500,11 +522,16 @@ Exit codes: 0=pass, 1=fail/warning, 2=unreadable input or unwritable output
     parser.add_argument("file", nargs="?", help="Path to lyrics text file")
     parser.add_argument("--text", help="Lyrics text to validate directly")
     parser.add_argument("--stdin", action="store_true", help="Read lyrics from stdin")
+    parser.add_argument("--profile", default="",
+                        help="Band-profile YAML path to verify exists before validating (fails fast with exit 2 if missing)")
     parser.add_argument("-o", "--output", help="Output file path (defaults to stdout)")
     parser.add_argument("--verbose", action="store_true", help="Print diagnostics to stderr")
     parser.add_argument("--skill-path", default="", help="Skill path for report context")
 
     args = parser.parse_args()
+
+    if args.profile:
+        verify_profile_path(args.profile)
 
     text = read_text_input(args, parser)
 

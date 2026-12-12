@@ -4,6 +4,33 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.1] - 2026-12-11
+
+Patch release closing the silent missing-band-profile failure across both headless skills and validators, adding two new v6 validator guards (`>= 4×` Exclude Styles `"vocal"`-token spam + Extend-with-Voice `audio_influence` floor warning), and codifying live-verified v6 Multi-Act Extend Chain, High-Influence Self-Cover Seam-Weld, and MCP keeper-lock discipline.
+
+### Fixed
+
+- **Fail-fast band-profile path verification (no more silent fallback):**
+  - Updated `suno-style-prompt-builder/references/headless-contract.md`, `suno-lyric-transformer/references/headless-contract.md`, and `suno-agent-band-manager/assets/creed.md` so naming a missing or unparseable `band_profile` file returns `status: "blocked"` (listing available `.yaml` profiles in `{band_profiles_folder}`) instead of silently building without the band's `audio_influence`, `voice_handling`, and `generation_lessons`.
+  - Added `--profile <path>` (and package field `band_profile_path` in `validate_prompt.py` v1.6.0, plus `--profile <path>` in `validate_lyrics.py` v1.5.0) that exits `2` loudly with candidate `.yaml` filenames when a requested profile path is missing, empty, or invalid YAML.
+- **Suno MCP ground-truth & transport discipline (`send-to-suno.md`):**
+  - Never substitute free `audio-analysis`, `audio-lyrics-alignment`, or `audio-listen` for a download the owner explicitly requested without asking, and never treat them as ground truth over local Demucs/Whisper/Beat This! scripts.
+  - Report opaque `Unauthorized: rejected by transport` errors factually without guessing causes before running the two spaced read-only probes.
+
+### Added
+
+- **New validator checks (+10 unit tests — `1,763 passed, 1 skipped` across all 7 skills):**
+  - `validate_prompt.py` (`v1.6.0`): `medium` / `trigger` check when Exclude Styles repeats `'vocal'`/`'vocals'` `>= 4` times (which suppressed articulated singing into wordless `'ooooohs'` across `n=4` v6 Extend takes; threshold `4` avoids colliding with the 3-phrase `CHOIR_FAMILY` group) and updated Voice `audio_influence` range warning noting that `audio-extensions-create` shares one `audio_influence` slider between clip continuity and `voice_id` likeness (never `< 40%`).
+  - `validate_lyrics.py` (`v1.5.0`): fail-fast `--profile` verification with available `.yaml` hints.
+- **Live-verified v6 Multi-Act Extend Chain, Self-Cover Seam-Weld & Ending Playbook (`v6-build-core.md`, `metatag-reference.md`, `send-to-suno.md`, `post-publish.md`):**
+  - **Conservative step-by-step Extend gating:** immediately run free `audio-full-song` + `workspaces-update-clips` (`audio-full-song` has no `workspace_id`) and verify every seam with the owner before firing downstream acts.
+  - **Extend & Duration mechanics:** pass `duration_strict: false` (or `15–20 s` runway) on slow initial `audio-create` takes to avoid mid-word cutoff; cut `continue_at` right after vocals end (never deep in an outro tail); avoid pairing short `duration` (`45–50 s`) with tiny lyric blocks (`<= 6` lines) after a vocal climax (`Auto` + full lyrical mass launches a new movement cleanly); keep Voice `audio_influence` anchored on Extends.
+  - **High-Influence Self-Cover Seam-Weld (`audio-covers-create` @ `AI 80–85 / SI 80 / W 45`, `v6`, Max Mode ON, `voice_id`):** welds hard Extend seams and abrupt endings into one unbroken native Suno track while preserving tempo shifts and paid-plan commercial/public-playlist rights; documents Replace Section boundaries (works inside steady grooves, fails across `2×` tempo jumps / hard Extend seams).
+  - **`"jazzy"` descriptor drift in metal/prog (`v6-build-core.md`)** and **v6 whispered-close / `[Silence]` + `[Vocal Style: acapella]` findings (`metatag-reference.md`)**.
+  - **Keeper lock discipline (`send-to-suno.md`, `post-publish.md`):** restore canonical poem spellings inside prompted section tags via `audio-edit` when phonetic respellings steered generation, and always find optimal playlist placement (`validate_sequence.py --slot-table`) + reorder both YAML and live Suno playlist on lock rather than appending.
+
+---
+
 ## [5.2.0] - 2026-12-11
 
 Minor release adding a complete, live-verified **local headless ComfyUI + Wan 2.2 I2V-14B** video production pipeline to `suno-visuals-director` — covering both short seamless-loop animated song/album/playlist covers and full-song audio-synced music videos with zero GUI and zero cloud video credits.

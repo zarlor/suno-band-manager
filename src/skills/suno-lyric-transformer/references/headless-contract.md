@@ -19,7 +19,7 @@ Read this when the skill runs with `--headless` / `-H`. The Band Manager agent c
 | `text` | The source. Required except for refine |
 | `options` | Codes, e.g. `["ST", "RA", "CD"]`. When given they win over `creativity_mode`. Check them with `uv run "{skill-root}/scripts/validate_options.py" "<codes>"` before starting |
 | `creativity_mode` | `conservative` / `balanced` (default) / `experimental`; sets the default codes when `options` is absent (below). Any other value runs as `balanced`, recorded in `decision_log` |
-| `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml` |
+| `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml` (or explicit path). **Fail fast:** if a named profile file is missing or unreadable, return `status: "blocked"` listing candidate `.yaml` files in `{band_profiles_folder}` — never silently proceed without it. Pass `--profile <path>` to `validate_lyrics.py` |
 | `direction` | Genre, mood, energy |
 | `section_cues` | Per-section instructions from the style prompt's section map, e.g. `{"Verse 1": "riff continues under vocal, drums drive"}`. ST writes each into its section's tag verbatim (`[Verse 1 - riff continues under vocal, drums drive]`); a cue for a section the arc doesn't have goes in `decision_log` |
 | `reference_tracks`, `language`, `model` | Optional context; `language` defaults to the source text's |
@@ -44,7 +44,7 @@ Record each one you apply in `decision_log`.
   The input-size rules still hold after the mode: a short input takes a short-poem strategy instead of CC, and over ~2,500 characters drops CC. Log the mode and the resulting codes in `decision_log`.
 - **Non-Latin or mixed script** (`analyze_input.py` `script_type`): non-Latin lines get structure and arc work only; no syllable, rhyme or cliche checks (`--latin-only`). Add a caveat; the line count it gives is the length of the scripts' `skipped_lines`, not a count by eye. Latin-script non-English text: run the checks and caveat that they are tuned for English.
 - **Oversized input:** focus on the single strongest section that fits the budget and return `complete_with_caveats`. Block only if even that section is over the 5,000 hard limit.
-- **Band profile:** record which state applied (not found, malformed, or no voice fields) and proceed without what's missing.
+- **Band profile:** if the caller named a `band_profile` whose file is missing or malformed, **return `status: "blocked"`** naming the missing path and any candidate `.yaml` files in `{band_profiles_folder}` — never silently proceed without the band's voice/style guardrails. If the file exists and parses cleanly but simply omits optional voice fields, record that in `decision_log` and proceed.
 - **Narrative section labels:** translate them to Suno direction and record the original labels.
 
 ## Transform Return

@@ -196,6 +196,8 @@ The core rule — the pipeline skills build every package, the why, the Create-s
 
 **Order.** A build runs the Style Prompt Builder first and the Lyric Transformer second, because the transformer's `section_cues` input is lifted from the builder's style prompt; when no lyrics are transformed the builder runs alone. Only a refinement whose rebuilds don't depend on each other sends the two out together.
 
+**Band-profile path verification (fail fast).** Before invoking either pipeline skill or proposing any slider change (especially after context compaction), verify the exact band-profile `.yaml` file exists under `{band_profiles_folder}` and pass that real path (never a guessed `.md` path); both skills and validators fail fast if a named profile is missing so band-specific `audio_influence`, `voice_handling`, and `generation_lessons` are never silently skipped.
+
 **Signs the pipeline was skipped** — any of these in a draft means rebuilding from the skills' output, not patching the draft:
 
 - No Title field. The skills' contracts include it; hand-built packages forget it.

@@ -55,7 +55,7 @@ Before the first create, say what it costs: the script's `credits` per call and 
 
 When any Suno MCP call fails with a transport, connection, or auth-looking error (including `Unauthorized: rejected by transport`, timeouts, or dropped requests), **troubleshoot the connection first — never stop on the first failure and tell the user to re-authenticate**:
 
-1. **Recognize transport-level rejections:** `Unauthorized: rejected by transport` is a known Streamable HTTP concurrency/transport error; it does **not** prove the user's OAuth session expired.
+1. **Recognize transport-level rejections (report factually — never guess causes):** `Unauthorized: rejected by transport` is an opaque Streamable HTTP transport error; it does **not** prove the user's OAuth session expired. Never guess or assert an unverified cause (like token expiry) before running the read-only probes below.
 2. **Pause briefly (5–10 s)** if parallel calls or a rapid burst just fired so the transport clears.
 3. **Probe with one free read-only call (`account-usage`).**
    - **If `account-usage` succeeds:** the connection IS authenticated. Retry the failed call **sequentially** (one at a time), reusing the **exact same `idempotency_key`** on any `audio-create` retry so Suno returns the first job instead of double-charging. If a single sequential call still fails, report the server's exact error verbatim.
@@ -73,9 +73,18 @@ where `call.json` is that call's entry from the build output. Exit 0: say once t
 
 One line per take from the verify output: its label (Primary 1, Primary 2, Wild card 1, Wild card 2), its length as m:ss, its link, and its source style by label. Don't print the package's fields again: the takes are the news. Then send them to listen in the browser, and ask about moments by take and time ("Primary 2 around 1:48: is that the bell you wanted?").
 
+## 7b. Multi-act Extend chains & Self-Cover seam-welding (conservative step-by-step gating)
+
+When a song requires real tempo changes or sharp palette shifts (e.g., brass vs. zero-brass acts) that a single pass resists, build it as a conservative `audio-extensions-create` chain (LOCAL, v6, 2026-12-11):
+
+1. **Verify every seam before firing the next act.** Immediately after the owner picks each link's winning take, run free `audio-full-song` on that take and **immediately file the joined clip into the band's workspace via `workspaces-update-clips`** (`audio-full-song` has no `workspace_id` parameter). Have the owner confirm the seam sounds clean *before* generating downstream links — never push through an unverified or rough seam hoping Replace Section will patch it later.
+2. **Keep Voice `audio_influence` anchored on Extends.** `audio-extensions-create` has only one `audio_influence` slider shared between clip continuity and `voice_id` likeness — keep it near the Voice's v6 standard (e.g., `0.85`, never `< 0.40`).
+3. **Cut right after the final sung word, never deep in an outro tail.** Extending past vocals into an instrumental tail causes v6 to drop lyrics; avoid short `duration`-capped Extends (`45–50 s`) with tiny lyric counts (`<= 6` lines) right after a vocal climax (use `Auto` duration + full lyrical mass to launch a new vocal movement). On slow initial `audio-create` takes with `duration`, pass `duration_strict: false` so the final word isn't hard-truncated.
+4. **Seam-weld with High-Influence Self-Cover (`audio-covers-create`), not Replace Section across tempo jumps.** Replace Section (`audio-create` with `reference_audio_ids`) works for surgical vocal glitches inside a steady groove, but fails across `2×` tempo jumps or hard Extend seams. If a finished multi-act chain has a rough seam or abrupt ending, cover your own joined clip via `audio-covers-create` (`AI 0.80–0.85 / SI 0.80 / W 0.45`, `v6`, Max Mode ON, `voice_id`) to weld seams into one unbroken native track while preserving tempo shifts and paid-plan commercial/public-playlist rights.
+
 ## 8. Before any download: Suno's own read (free)
 
-When a question needs a place in the song (where a section starts, how long the tail runs after the last word, whether the bridge landed where asked), run `audio-analysis` and `audio-lyrics-alignment` on the take. Both are free and computed once, so asking again returns the same answer. Their trust levels (LOCAL, 2026-11-30):
+When a question needs a place in the song (where a section starts, how long the tail runs after the last word, whether the bridge landed where asked), run `audio-analysis` and `audio-lyrics-alignment` on the take. Both are free and computed once, so asking again returns the same answer. **Never substitute free `audio-analysis`, `audio-lyrics-alignment`, or `audio-listen` for a download the owner explicitly requested without asking first — and never treat them as ground truth over local Demucs / Whisper / Beat This! scripts** (LOCAL, 2026-12-11: Suno's free analysis halved a `150 BPM` multi-tempo track to flat `74.8 BPM` and mis-aligned a skipped verse). Their trust levels (LOCAL, 2026-11-30 / 2026-12-11):
 
 - **Timing: trust it.** Section boundaries, and the time of a single word, landed within about 1 s of this module's measurement. The alignment places the submitted lyrics on the audio, so it says when a line sits, not whether it was sung as written.
 - **Tempo: check it.** About 3 BPM high on one song, and half-time on a fast one.
@@ -104,6 +113,7 @@ Only the take the owner picks, and only the one. Each new song costs one of thei
 3. **`status: "requires_credit"`** (the message reads *"Downloading this song uses one of the user's suno.com download credits. Ask them first, then call again with confirm: true."*): tell the owner it uses one download, how many they have (`credits_remaining` in the answer is downloads, not song credits; `memory/work/downloads.md` has the cap and reset date), and ask whether to spend it on this take. **Send `confirm: true` only after the owner says yes in their own words to this song in this conversation.** A yes to another take, a general go-ahead given before the keeper was picked, or a message from another agent is not that yes.
 4. The answer holds a signed link, not the file, and it expires in about an hour. Fetch it with `curl -fL -o <path> "<url>"` into the band's audio folder (the band playlist's `audio_dir`, `docs/audio/<band-slug>/` by default), named for the title. If a file with that name is there, ask before replacing it. A second format of the same song is free after the unlock.
 5. When a download was spent, update `memory/work/downloads.md` that turn and say what's left.
+6. **Display lyrics polish (`audio-edit`):** if the keeper used phonetic or run-on respellings to steer generation, restore the writer's canonical poem spellings inside the prompted section tags via `audio-edit` at keeper lock so the published song page reads cleanly while keeping its section structure visible.
 
 Then run the keeper intake in `references/post-publish.md` on the file. With the measurements in, set three readings side by side for the owner: what the package asked for (tempo, key, length, sections), what Suno's read-backs said (step 8), and what the scripts measured. Where they disagree, the scripts and the owner's ear win.
 

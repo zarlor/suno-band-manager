@@ -355,7 +355,7 @@ class TestBuildReport(unittest.TestCase):
         """Report should have all required fields."""
         report = validate_prompt.build_report([], [], "test", "", "/test/path")
         self.assertEqual(report["script"], "validate-prompt")
-        self.assertEqual(report["version"], "1.5.0")
+        self.assertEqual(report["version"], "1.6.0")
         self.assertEqual(report["status"], "pass")
         self.assertIn("findings", report)
         self.assertIn("summary", report)
@@ -1358,6 +1358,80 @@ class TestDynamicPianoTrigger(unittest.TestCase):
                 findings = validate_prompt.validate_style_prompt(prompt)
                 found = [f for f in findings if f["category"] == "trigger" and "dynamic piano" in f["issue"].lower()]
                 self.assertEqual(found, [], f"False positive on: {prompt}")
+
+
+class TestVocalExcludeSpam(unittest.TestCase):
+    """Stacking 4+ 'vocal'/'vocals' tokens in Exclude Styles suppresses sung lyrics on v6."""
+
+    def test_four_or_more_vocal_tokens_flagged_medium(self):
+        excl = "vocal harmonies, backing vocals, layered vocals, distorted vocals, lo-fi vocal, screaming vocals"
+        findings = validate_prompt.validate_exclusion_prompt(excl)
+        found = [f for f in findings if f["category"] == "trigger" and "repeats 'vocal'/'vocals'" in f["issue"]]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["severity"], "medium")
+        self.assertEqual(found[0]["data"]["vocal_token_count"], 6)
+
+    def test_choir_family_three_vocal_tokens_not_flagged(self):
+        excl = "choir, backing vocals, gang vocals, layered vocals, crowd chants"
+        findings = validate_prompt.validate_exclusion_prompt(excl)
+        found = [f for f in findings if f["category"] == "trigger" and "repeats 'vocal'/'vocals'" in f["issue"]]
+        self.assertEqual(found, [])
+
+    def test_non_vocal_token_excludes_not_flagged(self):
+        excl = "harmonies, choir, harsh screaming, tinny distortion, brass, horn section, steel guitar, high belting"
+        findings = validate_prompt.validate_exclusion_prompt(excl)
+        found = [f for f in findings if f["category"] == "trigger" and "repeats 'vocal'/'vocals'" in f["issue"]]
+        self.assertEqual(found, [])
+
+
+class TestFailFastBandProfilePath(unittest.TestCase):
+    """Named band-profile paths must exist and parse as YAML instead of falling back silently."""
+
+    def test_missing_profile_exits_2_and_lists_yaml_candidates(self):
+        tmp_path = _tmp_path(self)
+        (tmp_path / "iron-bayou-redux.yaml").write_text("name: Iron Bayou Redux\n")
+        bad_path = tmp_path / "iron-bayou.md"
+        result = _run_cli("--style", "southern rock, warm clean vocal", "--model", "v6", "--profile", str(bad_path))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("band profile not found", result.stderr)
+        self.assertIn("iron-bayou-redux.yaml", result.stderr)
+
+    def test_missing_profile_in_json_package_exits_2(self):
+        tmp_path = _tmp_path(self)
+        (tmp_path / "band.yaml").write_text("name: Band\n")
+        pkg = {
+            "band_profile_path": str(tmp_path / "band.md"),
+            "style_prompt": "southern rock, clean vocal, driving drums",
+            "model": "v6",
+        }
+        result = _run_cli("--stdin", stdin=json.dumps(pkg))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("band.yaml", result.stderr)
+
+    def test_malformed_yaml_profile_exits_2(self):
+        tmp_path = _tmp_path(self)
+        bad_yaml = tmp_path / "broken.yaml"
+        bad_yaml.write_text("name: [unclosed\n")
+        result = _run_cli("--style", "southern rock, warm clean vocal", "--model", "v6", "--profile", str(bad_yaml))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not valid YAML", result.stderr)
+
+    def test_valid_yaml_profile_passes(self):
+        tmp_path = _tmp_path(self)
+        good_yaml = tmp_path / "iron-bayou.yaml"
+        good_yaml.write_text("name: Iron Bayou\nvoice:\n  audio_influence: 85\n")
+        result = _run_cli("--style", "southern rock, warm clean vocal, steady drums, crunchy guitars",
+                          "--model", "v6", "--profile", str(good_yaml))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class TestVoiceExtendAudioInfluenceWarning(unittest.TestCase):
+    def test_low_voice_audio_influence_mentions_extend_and_floor(self):
+        findings = validate_prompt.validate_controls(audio_influence=25, audio_source="voice")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["severity"], "high")
+        self.assertIn("Extends", findings[0]["issue"])
+        self.assertIn("40%", findings[0]["issue"])
 
 
 if __name__ == "__main__":

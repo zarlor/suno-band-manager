@@ -27,7 +27,7 @@ Headless skips the reference-decomposition confirmation; record the skip in `dec
 
 | Field | Notes |
 |---|---|
-| `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml`. A file that is missing or won't parse as YAML is a `warnings` entry: build from `genre_mood` and the other inputs, or return `blocked` when they leave nothing to build from |
+| `band_profile` | Profile name, read from `{band_profiles_folder}/{name}.yaml` (or explicit path). **Fail fast:** if a caller names a `band_profile` whose `.yaml` file is missing or won't parse as YAML, return `status: "blocked"` listing candidate `.yaml` files in `{band_profiles_folder}` — never silently fall back to defaults without the band's `audio_influence`, `voice_handling`, and `generation_lessons`. Pass the verified file path in `band_profile_path` (or `--profile`) to `validate_prompt.py` |
 | `genre_mood` | Required when there's no profile |
 | `model` | Default: the profile's `model_preference` if it names a current model, else v6 (v6-mini on Free). A retired model gets built for v6, logged |
 | `tier` | `free` / `pro` / `premier`. Default: the profile's `tier`, else `{suno_tier}`, else the plan Mac recorded in `{project-root}/_bmad/memory/suno-agent-band-manager/memory/owner/preferences.md`, else `free`, with a `warnings` entry saying the package was built for Free. Pass `tier` to the validator either way: `--emit` refuses without it |

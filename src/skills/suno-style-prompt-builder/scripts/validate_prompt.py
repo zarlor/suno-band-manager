@@ -52,7 +52,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SCRIPT_NAME = "validate-prompt"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 try:
@@ -74,6 +74,12 @@ except ImportError as exc:
 
 # Exclude Styles works best at 2-3 items; above this the notice fires.
 EXCLUSION_ITEM_NOTICE = 3
+# Repeating 'vocal'/'vocals' 4+ times across Exclude Styles suppresses articulated
+# singing into wordless vocalizations ('ooooohs') on v6, especially on Extends
+# (LOCAL, n=4 takes, 2026-12-11). Threshold 4 avoids colliding with the 3-phrase
+# CHOIR_FAMILY group ('backing vocals, gang vocals, layered vocals').
+VOCAL_EXCLUDE_TOKEN_RE = re.compile(r"\bvocals?\b", re.IGNORECASE)
+VOCAL_EXCLUDE_SPAM_THRESHOLD = 4
 
 
 class PackageError(ValueError):
@@ -686,6 +692,19 @@ def validate_exclusion_prompt(text: str) -> list[dict]:
                 "fix": "Replace with specific terms: 'electric guitar' instead of 'instruments'.",
             })
 
+    vocal_token_hits = VOCAL_EXCLUDE_TOKEN_RE.findall(text)
+    if len(vocal_token_hits) >= VOCAL_EXCLUDE_SPAM_THRESHOLD:
+        findings.append({
+            "severity": "medium",
+            "category": "trigger",
+            "issue": (f"Exclude Styles repeats 'vocal'/'vocals' {len(vocal_token_hits)} times. "
+                      "Stacking 4+ vocal-token excludes suppresses articulated singing into wordless "
+                      "vocalizations ('ooooohs') on v6, especially on Extends."),
+            "fix": ("Replace vocal-token phrasing with non-vocal-token excludes (e.g. "
+                    "'harmonies, choir, harsh screaming, tinny distortion' instead of repeating 'vocal'/'vocals')."),
+            "data": {"vocal_token_count": len(vocal_token_hits), "threshold": VOCAL_EXCLUDE_SPAM_THRESHOLD},
+        })
+
     return findings
 
 
@@ -708,10 +727,15 @@ def validate_controls(audio_influence=None, audio_source: str = "", vocal_gender
             })
         elif not lo <= value <= hi:
             other = "voice" if source == "persona" else "persona"
+            extend_note = (
+                " This also holds on Extends with a Voice attached: the single Audio Influence slider "
+                "governs both clip continuity and Voice likeness, and dropping below 40% triggers robotic/non-owner timbre."
+                if source == "voice" and value < lo else ""
+            )
             findings.append({
                 "severity": "high",
                 "category": "range",
-                "issue": f"Audio Influence {value:g}% is outside the {source} range ({lo}-{hi}%). A {other} value on a {source} slot is the usual cause.",
+                "issue": f"Audio Influence {value:g}% is outside the {source} range ({lo}-{hi}%). A {other} value on a {source} slot is the usual cause.{extend_note}",
                 "fix": f"Choose a value in {lo}-{hi}% for a {source}.",
                 "data": {"audio_influence": value, "audio_source": source, "range": [lo, hi]},
             })
@@ -901,6 +925,36 @@ def validate_reference_names(names: list[str], text: str, label: str) -> list[di
             "data": {"name": name},
         })
     return findings
+
+
+def verify_profile_path(profile_path: str) -> Path:
+    """Fail fast when a named band-profile path is missing or invalid YAML.
+
+    Prevents silent fallback to defaults when a caller passes a wrong extension
+    (e.g., .md instead of .yaml) or a typo'd profile name.
+    """
+    raw = (profile_path or "").strip()
+    if not raw:
+        raise PackageError("'band_profile_path' / --profile must be a non-empty file path")
+    path = Path(raw)
+    if not path.is_file():
+        candidates = []
+        if path.parent.is_dir():
+            candidates = sorted(p.name for p in path.parent.iterdir()
+                                if p.is_file() and p.suffix.lower() in (".yaml", ".yml"))
+        hint = f" Available YAML profiles in {path.parent}: {candidates}" if candidates else ""
+        raise PackageError(f"band profile not found: {raw}.{hint}")
+    try:
+        import yaml
+    except ImportError:
+        raise PackageError("reading YAML band profiles needs pyyaml (run with `uv run`, which installs it)")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise PackageError(f"band profile is not valid YAML ({raw}): {exc}")
+    if not isinstance(data, dict) or not data:
+        raise PackageError(f"band profile must be a non-empty YAML mapping: {raw}")
+    return path
 
 
 def _load_package_file(path: Path) -> dict:
@@ -1096,6 +1150,9 @@ def validate_package(package: dict, skill_path: str = "") -> dict:
 
     Raises PackageError when a field has the wrong type.
     """
+    profile_path = _text_field(package, "band_profile_path")
+    if profile_path:
+        verify_profile_path(profile_path)
     model = _text_field(package, "model")
     instrumental = package.get("instrumental", False)
     if instrumental is None:
@@ -1208,6 +1265,8 @@ Examples:
     parser.add_argument("--audio-influence", type=float, default=None, help="Audio Influence percentage to range-check")
     parser.add_argument("--audio-source", default="", choices=["", "voice", "persona"], help="What the Audio Influence slot holds")
     parser.add_argument("--vocal-gender", default="", help="Vocal Gender setting (should be empty with a Voice)")
+    parser.add_argument("--profile", default="",
+                        help="Band-profile YAML path to verify exists and parses before validating (fails fast with exit 2 if missing)")
     parser.add_argument("-o", "--output", help="Output file path (defaults to stdout)")
     parser.add_argument("--verbose", action="store_true", help="Include debug information on stderr")
     parser.add_argument("--skill-path", default="", help="Skill path for report context")
@@ -1261,6 +1320,8 @@ Examples:
             package["sliders"] = sliders
         if args.vocal_gender:
             package["vocal_gender"] = args.vocal_gender
+        if args.profile:
+            package["band_profile_path"] = args.profile
 
         if args.verbose:
             print(f"Validating style prompt ({len(str(package.get('style_prompt') or ''))} chars)...", file=sys.stderr)

@@ -14,7 +14,7 @@ The owner has a keeper: a take they downloaded, or a track they published, with 
 3. **Reconcile** (below).
 4. **Index.** `uv run "{skill-root}/scripts/genre_coverage.py" "{project-root}" --band {band-slug}` so the coverage index reflects the new song.
 
-Scripts are the source of truth for numbers. Outside LLM listening notes (Gemini and the like) help with qualitative description but are unreliable for BPM, duration and vocal-dynamics claims — check them against the script output, never the other way round. Playlist placement goes to the suno-playlist-sequencer skill rather than being done inline; it weighs key transitions, tempo flow, energy arc and thematic fit together.
+Scripts are the source of truth for numbers. Outside LLM listening notes (Gemini and the like) help with qualitative description but are unreliable for BPM, duration and vocal-dynamics claims — check them against the script output, never the other way round. Playlist placement goes to the suno-playlist-sequencer skill rather than being done inline; it weighs key transitions, tempo flow, energy arc and thematic fit together (`validate_sequence.py --slot-table`), and **locking a keeper always includes finding its optimal slot, updating the playlist YAML, and reordering the live Suno playlist when MCP is connected — never merely appending the new song to the end**.
 
 ## Reconciliation
 

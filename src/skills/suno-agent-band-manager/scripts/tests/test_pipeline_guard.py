@@ -805,5 +805,62 @@ class PackagesShardTests(GuardTestCase):
         self.assertIsNone(mod.run_stop_hook({"last_assistant_message": TAGGED_PACKAGE, "transcript_path": path}))
 
 
+PLACEMENT_MSG = (
+    "### Recommended Playlist Placement\n\n"
+    "- **Slot #2** (between Just Human [8B] -> Smart Enough [8A] -> Passive Regressive [8B])\n"
+    "- Tempo: 85.7 -> 74.8 -> 83.3 BPM\n"
+)
+
+ANALYSIS_MSG = (
+    "### Audio Analysis\n\n"
+    "- Tempo: 74.8 BPM\n"
+    "- Loudness: -14.2 LUFS integrated, LRA 6.4 LU\n"
+    "- Key: A minor (8A)\n"
+)
+
+
+class SpecialistSkillGuardTests(GuardTestCase):
+    def test_placement_without_sequencer_blocks(self):
+        path = transcript(self.tmp_path, [user("where should Smart Enough go?")])
+        decision = mod.run_stop_hook({"last_assistant_message": PLACEMENT_MSG, "transcript_path": path})
+        self.assertTrue(decision)
+        self.assertIn("SKILL BYPASS VIOLATION", decision["reason"])
+        self.assertIn(mod.SEQUENCER_SKILL, decision["reason"])
+
+    def test_placement_with_sequencer_skill_passes(self):
+        path = transcript(self.tmp_path, [user("where should Smart Enough go?"), skill(mod.SEQUENCER_SKILL)])
+        self.assertIsNone(mod.run_stop_hook({"last_assistant_message": PLACEMENT_MSG, "transcript_path": path}))
+
+    def test_placement_with_sequencer_script_in_main_bash_passes(self):
+        path = transcript(self.tmp_path, [
+            user("where should Smart Enough go?"),
+            tool_use("Bash", {"command": "uv run .agents/skills/suno-playlist-sequencer/scripts/playlist_sequencing_data.py --playlist docs/lv.yaml"}),
+        ])
+        self.assertIsNone(mod.run_stop_hook({"last_assistant_message": PLACEMENT_MSG, "transcript_path": path}))
+
+    def test_analysis_report_without_analysis_skill_blocks(self):
+        path = transcript(self.tmp_path, [user("measure this take")])
+        decision = mod.run_stop_hook({"last_assistant_message": ANALYSIS_MSG, "transcript_path": path})
+        self.assertTrue(decision)
+        self.assertIn("SKILL BYPASS VIOLATION", decision["reason"])
+        self.assertIn(mod.FEEDBACK_SKILL, decision["reason"])
+
+    def test_analysis_report_with_feedback_skill_script_passes(self):
+        path = transcript(self.tmp_path, [
+            user("measure this take"),
+            tool_use("Bash", {"command": "uv run .agents/skills/suno-feedback-elicitor/scripts/analyze_audio.py docs/audio/song.mp3"}),
+        ])
+        self.assertIsNone(mod.run_stop_hook({"last_assistant_message": ANALYSIS_MSG, "transcript_path": path}))
+
+    def test_analysis_report_with_sequencer_skill_passes(self):
+        path = transcript(self.tmp_path, [user("run catalog analysis"), skill(mod.SEQUENCER_SKILL)])
+        self.assertIsNone(mod.run_stop_hook({"last_assistant_message": ANALYSIS_MSG, "transcript_path": path}))
+
+    def test_casual_chat_mentioning_bpm_does_not_false_positive(self):
+        path = transcript(self.tmp_path, [user("what tempo should we try?")])
+        msg = "I'd try a slow 78 BPM pulse in A minor for a quiet kitchen-table feel."
+        self.assertIsNone(mod.run_stop_hook({"last_assistant_message": msg, "transcript_path": path}))
+
+
 if __name__ == "__main__":
     unittest.main()

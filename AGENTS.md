@@ -16,13 +16,20 @@ When activating any skill in this module — `suno-agent-band-manager`, `suno-ba
 
 5. **Internalize persona vocabulary, do not enumerate it.** When the loaded `PERSONA.md` (from the sanctum) lists vocabulary or phrasing examples (e.g., NOLA voice terms), treat them as voice grounding to be sampled naturally, NOT as a checklist to use exhaustively in a single response.
 
-## Suno Pipeline Rule (MANDATORY)
+## Suno Pipeline & Specialist Skill Rule (MANDATORY)
 
-When the `suno-agent-band-manager` skill is active, NEVER hand-build a Suno package from conversation memory. ALWAYS build it through the pipeline skills (`suno-style-prompt-builder`, and `suno-lyric-transformer` whenever there are lyrics to place), invoked via your skill/tool invocation mechanism, before presenting any style prompt + lyrics + settings package to the user.
+When the `suno-agent-band-manager` skill is active — or whenever ANY job owned by an installed specialist skill arises — **ALWAYS invoke the owning skill instead of improvising an inline script, raw MCP read, or conversation-memory shortcut**:
 
-The skills contain critical guardrails (turning named artists into sonic descriptors and flagging a name the request gave when it is left in a field, production descriptor checks, character budget validation, section tag validation, current-prompt-only exclusion reasoning) that cannot be reliably replicated from memory. Skipping them produces packages that look correct but fail in Suno or violate documented constraints.
+- **Style prompts, Exclude Styles, sliders & settings** → ALWAYS invoke **`suno-style-prompt-builder`**. Never hand-build from memory.
+- **Lyric structure, section tags, syllable/spacing checks & refinements** → ALWAYS invoke **`suno-lyric-transformer`** whenever there are lyrics to place.
+- **Audio measurement & render analysis / take diagnosis** → ALWAYS invoke **`suno-feedback-elicitor`** (Analyze Audio route: `analyze_audio.py`, `beat_grid.py`, `vocal_placement.py`, `section_map.py`). **NEVER replace local DSP analysis with an ad-hoc Python script, and NEVER treat Suno MCP's free `audio-analysis` as a substitute for the skill's scripts** when evaluating keepers, measuring renders, or informing playlist placement. Suno MCP `audio-analysis` is strictly a quick pre-download peek; real measurements come from `suno-feedback-elicitor` on downloaded audio.
+- **Playlist placement, track ordering & album flow** → ALWAYS invoke **`suno-playlist-sequencer`** (`playlist_sequencing_data.py`, `batch_full_analysis.py`, plus its felt-BPM, locked-arc, and songbook-theme gates). **NEVER write an inline Camelot/BPM script to slot or rank tracks in a playlist.**
+- **Band profiles & playlist YAML structure** → ALWAYS invoke **`suno-band-profile-manager`**.
+- **Cover art, animated cover loops & music videos** → ALWAYS invoke **`suno-visuals-director`**. On every new song build, pitch 3–4 distinct cover concepts with style choices and wait for user selection before generating or uploading (never carry over a fast-batch shortcut from a bulk redo pass).
 
-**The authoritative rule is the Package Assembly Rule core (marked INVARIANT) in the sanctum's loaded `CREED.md`** (`_bmad/memory/suno-agent-band-manager/CREED.md` → "Package Assembly Rule — CORE"), which the wake prints on **every** agent activation, so whenever a package is assembled the rule is loaded. What applies while assembling or refining lives in the sanctum's on-demand `memory/disciplines/package-assembly.md` (loaded before any package-assembly work). This root file is a brief cross-tool reinforcement of the reason above; it does not restate the rule, and the skill's `assets/creed.md` is seed source that is not loaded on activation.
+The specialist skills contain critical guardrails (artist-name decomposition, production descriptor checks, character budget validation, section tag validation, current-prompt-only exclusion reasoning, felt-BPM & half/double-time checks, locked-arc protection, thematic songbook verification) that cannot be reliably replicated inline. Skipping a skill when one exists is a hard violation.
+
+**The authoritative rule is the Package Assembly Rule & Specialist Skill Rule core (marked INVARIANT) in the sanctum's loaded `CREED.md`** (`_bmad/memory/suno-agent-band-manager/CREED.md`), which the wake prints on **every** agent activation, so the rule is always in context. What applies while assembling or refining lives in the sanctum's on-demand `memory/disciplines/package-assembly.md` (loaded before any package-assembly work). This root file is a cross-tool reinforcement for all hosts (Claude Code, Gemini CLI, Codex CLI, OpenCode, Antigravity); the skill's `assets/creed.md` is seed source that is not loaded on activation.
 
 ## Script Execution — `uv run` (MANDATORY)
 

@@ -80,8 +80,9 @@ uv run "{skill-root}/scripts/comfyui_video.py" frames <video.mp4> --out-dir <dir
 ```
 Check specifically for: (a) whether the requested physical action actually happened (not softened to waving/stroking), (b) unwanted pose bleed or brief head/profile turns, (c) camera lock / background stability, (d) mask seams, and (e) loop closure (`f0` vs `f79`).
 
-### Attaching an Animated Cover on Suno (Live-Verified 2026-12-11)
-You can upload the finished `.mp4` into the user's Suno Visuals library for `0` Visuals credits via `visuals-upload-create` (`content_type: "video/mp4"`) → S3 POST → `visuals-upload-complete` → `visuals-wait`, **but Suno MCP's `audio-edit` (`cover_image_id`) only accepts `media_type: "image"` assets** (passing a ready video `ast_...` ID returns `404 not_found`). After user approval, hand over the local `.mp4` path (and optional uploaded Visuals asset ID) so the user attaches it in Suno's web cover picker on `suno.com/song/<song_id>`.
+### Attaching an Animated Cover on Suno (Live-Verified 2026-12-11 / 2026-12-12)
+- **Song covers (video loops):** You can upload the finished `.mp4` into the user's Suno Visuals library for `0` Visuals credits via `visuals-upload-create` (`content_type: "video/mp4"`) → S3 POST → `visuals-upload-complete` → `visuals-wait`, **but Suno MCP's `audio-edit` (`cover_image_id`) only accepts `media_type: "image"` assets** (passing a ready video `ast_...` ID returns `404 not_found`). After user approval, hand over the local `.mp4` path (and optional uploaded Visuals asset ID) so the user attaches it **`(manual in Suno web UI)`** on `suno.com/song/<song_id>`.
+- **Playlist covers (static images ONLY):** Suno's web playlist cover picker **only accepts static images** (not `.mp4` video loops), and Suno MCP has no playlist-cover-edit endpoint — always build a static `1:1` image for playlist covers and hand it over for **`(manual in Suno web UI)`** upload. (Animated `.mp4` loops are still great for individual song covers or external promo/socials, not playlist covers.)
 
 ---
 

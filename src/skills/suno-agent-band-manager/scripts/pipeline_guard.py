@@ -106,8 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 STYLE_SKILL = "suno-style-prompt-builder"
 LYRIC_SKILL = "suno-lyric-transformer"
+FEEDBACK_SKILL = "suno-feedback-elicitor"
+SEQUENCER_SKILL = "suno-playlist-sequencer"
 AGENT_SKILL = "suno-agent-band-manager"
 PIPELINE_SKILLS = (STYLE_SKILL, LYRIC_SKILL)
+SPECIALIST_SKILLS = (STYLE_SKILL, LYRIC_SKILL, FEEDBACK_SKILL, SEQUENCER_SKILL)
 SANCTUM_REL = ("_bmad", "memory", AGENT_SKILL)
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
@@ -237,6 +240,52 @@ def needs_style_builder(message: str) -> bool:
     if not sections:
         return True
     return any(s in sections for s in STYLE_SECTIONS)
+
+
+# ---------------------------------------------------------------------------
+# Specialist-skill structural detection (playlist sequencing & audio analysis)
+# ---------------------------------------------------------------------------
+
+PLACEMENT_HEADING_RE = re.compile(
+    r"\b(?:recommended\s+(?:playlist\s+)?placement|playlist\s+placement|"
+    r"proposed\s+(?:playlist\s+|album\s+)?(?:order|sequence)|"
+    r"sequencing\s+(?:recommendation|proposal|data)|transition\s+analysis)\b",
+    re.IGNORECASE,
+)
+SLOT_RE = re.compile(r"\b(?:slot|position)\s*#\d+\b", re.IGNORECASE)
+CAMELOT_RE = re.compile(r"\b(?:1[0-2]|[1-9])[AB]\b")
+ANALYSIS_HEADING_RE = re.compile(
+    r"\b(?:audio\s+analysis|render\s+measurements?|measured\s+render|track\s+measurements?)\b",
+    re.IGNORECASE,
+)
+ANALYSIS_METRIC_PATTERNS = (
+    re.compile(r"\bLUFS\b"),
+    re.compile(r"\bLRA\b"),
+    re.compile(r"\bBPM\b"),
+    re.compile(r"\bCamelot\b", re.IGNORECASE),
+    CAMELOT_RE,
+)
+
+
+def detect_playlist_placement(message: str) -> bool:
+    """True when the message recommends playlist placement or track ordering."""
+    for heading, _, _ in heading_blocks(message):
+        if PLACEMENT_HEADING_RE.search(heading):
+            return True
+    if SLOT_RE.search(message) and CAMELOT_RE.search(message):
+        return True
+    return False
+
+
+def detect_audio_measurement_report(message: str) -> bool:
+    """True when the message presents a formal audio-measurement block
+    (an Audio Analysis / Render Measurements heading with >= 2 DSP metrics)."""
+    for heading, _, body in heading_blocks(message):
+        if ANALYSIS_HEADING_RE.search(heading):
+            hits = sum(1 for pat in ANALYSIS_METRIC_PATTERNS if pat.search(body))
+            if hits >= 2:
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +436,14 @@ def _shape_skill(obj: dict) -> str | None:
         k in obj for k in ("transformation_summary", "spacing_check", "source_hash", "changes")
     ):
         return LYRIC_SKILL
+    if any(k in obj for k in ("recommended_order", "placements", "transitions")) and (
+        "playlist" in obj or "tracks" in obj or "status" in obj
+    ):
+        return SEQUENCER_SKILL
+    if any(k in obj for k in ("tracks_analyzed", "integrated_lufs", "vocal_minus_band_lu", "adjustments")) and (
+        "script" in obj or "metrics" in obj or "status" in obj
+    ):
+        return FEEDBACK_SKILL
     return None
 
 
@@ -438,20 +495,37 @@ def _skill_from_skill_tool(tool_use: dict) -> set[str]:
 
 
 def _skills_from_subagent_tool_use(tool_use: dict) -> set[str]:
-    """Inside a subagent: the Skill tool, a Read of a pipeline skill's SKILL.md,
+    """Inside a subagent: the Skill tool, a Read of a specialist skill's SKILL.md,
     or a Bash run of a script in its scripts/ folder."""
     skills = _skill_from_skill_tool(tool_use)
     name = tool_use.get("name")
     tool_input = tool_use.get("input") or {}
     if name == "Read":
         path = str(tool_input.get("file_path", "")).replace("\\", "/")
-        skills |= {s for s in PIPELINE_SKILLS if path.endswith(f"/{s}/SKILL.md")}
+        skills |= {s for s in SPECIALIST_SKILLS if path.endswith(f"/{s}/SKILL.md")}
     elif name == "Bash":
         command = str(tool_input.get("command", "")).replace("\\", "/")
         # `uv run .../<skill>/scripts/x.py`, or `cd .../<skill> && uv run scripts/x.py`
         if "scripts/" in command:
-            skills |= {s for s in PIPELINE_SKILLS if re.search(rf"/{s}(?:/|\b)", command)}
+            skills |= {s for s in SPECIALIST_SKILLS if re.search(rf"/{s}(?:/|\b)", command)}
     return skills
+
+
+def _specialist_from_main_tool_use(tool_use: dict) -> set[str]:
+    """In the main conversation, interactive runs of suno-feedback-elicitor or
+    suno-playlist-sequencer read their SKILL.md or execute scripts in their
+    scripts/ folder directly."""
+    name = tool_use.get("name")
+    tool_input = tool_use.get("input") or {}
+    non_package = (FEEDBACK_SKILL, SEQUENCER_SKILL)
+    if name == "Read":
+        path = str(tool_input.get("file_path", "")).replace("\\", "/")
+        return {s for s in non_package if path.endswith(f"/{s}/SKILL.md")}
+    if name == "Bash":
+        command = str(tool_input.get("command", "")).replace("\\", "/")
+        if "scripts/" in command:
+            return {s for s in non_package if re.search(rf"/{s}(?:/|\b)", command)}
+    return set()
 
 
 def _subagent_transcript(
@@ -512,7 +586,7 @@ class Session:
         skills = set()
         for skill, obj in skill_returns(text):
             skills.add(skill)
-            for field in RETURN_FIELDS[skill]:
+            for field in RETURN_FIELDS.get(skill, ()):
                 if isinstance(obj.get(field), str) and obj[field].strip():
                     self.returned[skill].add(normalize(obj[field]))
         return skills
@@ -540,6 +614,7 @@ def scan_session(transcript_path: str) -> Session:
                 turn.skills |= _skills_from_subagent_tool_use(tool_use)
                 continue
             turn.skills |= _skill_from_skill_tool(tool_use)
+            turn.skills |= _specialist_from_main_tool_use(tool_use)
             tool_input = tool_use.get("input") or {}
             if tool_use.get("name") == "Read" and tool_input.get("file_path"):
                 session.reads.add(str(tool_input["file_path"]).replace("\\", "/"))
@@ -579,12 +654,14 @@ def scan_session(transcript_path: str) -> Session:
     return session
 
 
-def turn_evidence(session: Session, turn: Turn) -> tuple[set[str], list[str]]:
+def turn_evidence(
+    session: Session, turn: Turn, required: tuple[str, ...] = PIPELINE_SKILLS
+) -> tuple[set[str], list[str]]:
     """(skills that ran in the turn, subagents whose transcript couldn't be read)."""
     skills = set(turn.skills)
     unread: list[str] = []
     for key, (use_id, hint, since) in sorted(turn.agents.items()):
-        if all(s in skills for s in PIPELINE_SKILLS):
+        if all(s in skills for s in required):
             break
         if use_id:
             sub = _subagent_transcript(
@@ -716,53 +793,95 @@ def run_stop_hook(input_data: dict) -> dict | None:
     if input_data.get("stop_hook_active", False):
         return None
     message = input_data.get("last_assistant_message", "")
-    if not message or not detect_suno_package(message):
+    if not message:
         return None
+
+    has_package = detect_suno_package(message)
+    has_placement = detect_playlist_placement(message)
+    has_analysis = detect_audio_measurement_report(message)
+    if not (has_package or has_placement or has_analysis):
+        return None
+
+    required_skills: list[str] = []
+    if has_package:
+        required_skills.extend(PIPELINE_SKILLS)
+    if has_placement:
+        required_skills.append(SEQUENCER_SKILL)
+    if has_analysis:
+        required_skills.append(FEEDBACK_SKILL)
 
     skills: set[str] | None
     approved = None
+    session: Session | None = None
     try:
         session = scan_session(input_data.get("transcript_path", ""))
-        skills, unread = turn_evidence(session, session.turns[-1])
+        skills, unread = turn_evidence(session, session.turns[-1], required=tuple(required_skills))
     except TranscriptUnavailable as exc:
         note(f"{exc}; can't tell whether the pipeline skills ran, so no pipeline check.")
         skills, unread = None, []
-    missing, _ = build_violations(message, skills)
-    if missing:
-        # Only sections changed since the skill last produced them need it now.
-        approved = approved_content(session)
-    missing, order_problems = build_violations(message, skills, approved)
-    if missing and unread:
+
+    reasons = []
+    if has_package:
+        missing, _ = build_violations(message, skills)
+        if missing:
+            # Only sections changed since the skill last produced them need it now.
+            approved = approved_content(session)
+        missing, order_problems = build_violations(message, skills, approved)
+        if missing and unread:
+            note(
+                "subagent transcript(s) unreadable for "
+                + ", ".join(unread)
+                + f"; can't tell whether {', '.join(missing)} ran, so no pipeline check."
+            )
+            missing = []
+
+        shard = unread_preferences_shard(input_data, session if skills is not None else None)
+        if shard:
+            reasons.append(
+                f"PREFERENCES NOT LOADED: read `{shard}` in full before presenting a package. "
+                "It holds the owner's package rules (moved out of docs/mac-preferences.md so it "
+                "loads when a package is built), and this session hasn't read it."
+            )
+        if missing:
+            changed = sorted({sec for s in missing for sec in (changed_sections(message, s, approved or {}) or [])})
+            where = f" (changed or new: {', '.join(changed)})" if changed else ""
+            reasons.append(
+                f"PIPELINE VIOLATION: this package was presented without invoking "
+                f"the required skill(s) this turn: {', '.join(missing)}{where}. "
+                f"Invoke them now (headless, via Agent or the Skill tool), then "
+                f"re-present the package with their validated output."
+            )
+        if order_problems:
+            reasons.append(
+                "PACKAGE ORDER: present sections in Suno's Create-screen order "
+                "(Voice, Lyrics, Style Prompt, Exclude Styles, Settings, Title, "
+                "Save to, Wild Card). Fix: " + "; ".join(order_problems) + "."
+            )
+
+    if skills is not None and not unread:
+        if has_placement and SEQUENCER_SKILL not in skills:
+            reasons.append(
+                f"SKILL BYPASS VIOLATION ({SEQUENCER_SKILL}): this message recommends playlist "
+                f"placement or sequencing without invoking {SEQUENCER_SKILL} this turn. Never "
+                f"substitute an inline script or raw Suno MCP audio-analysis for the sequencing "
+                f"skill — invoke {SEQUENCER_SKILL} (playlist_sequencing_data.py + felt-BPM, "
+                f"locked-arc, and songbook-theme gates) before recommending placement."
+            )
+        if has_analysis and FEEDBACK_SKILL not in skills and SEQUENCER_SKILL not in skills:
+            reasons.append(
+                f"SKILL BYPASS VIOLATION ({FEEDBACK_SKILL}): this message presents render audio "
+                f"measurements without invoking {FEEDBACK_SKILL} (or {SEQUENCER_SKILL}) this turn. "
+                f"Never substitute an inline script or raw Suno MCP audio-analysis for the local "
+                f"analysis scripts — invoke {FEEDBACK_SKILL} (analyze_audio.py / section_map.py) "
+                f"to measure renders."
+            )
+    elif (has_placement or has_analysis) and unread and skills is not None:
         note(
             "subagent transcript(s) unreadable for "
             + ", ".join(unread)
-            + f"; can't tell whether {', '.join(missing)} ran, so no pipeline check."
+            + "; skipping specialist-skill check."
         )
-        missing = []
 
-    reasons = []
-    shard = unread_preferences_shard(input_data, session if skills is not None else None)
-    if shard:
-        reasons.append(
-            f"PREFERENCES NOT LOADED: read `{shard}` in full before presenting a package. "
-            "It holds the owner's package rules (moved out of docs/mac-preferences.md so it "
-            "loads when a package is built), and this session hasn't read it."
-        )
-    if missing:
-        changed = sorted({sec for s in missing for sec in (changed_sections(message, s, approved or {}) or [])})
-        where = f" (changed or new: {', '.join(changed)})" if changed else ""
-        reasons.append(
-            f"PIPELINE VIOLATION: this package was presented without invoking "
-            f"the required skill(s) this turn: {', '.join(missing)}{where}. "
-            f"Invoke them now (headless, via Agent or the Skill tool), then "
-            f"re-present the package with their validated output."
-        )
-    if order_problems:
-        reasons.append(
-            "PACKAGE ORDER: present sections in Suno's Create-screen order "
-            "(Voice, Lyrics, Style Prompt, Exclude Styles, Settings, Title, "
-            "Save to, Wild Card). Fix: " + "; ".join(order_problems) + "."
-        )
     if reasons:
         return {"decision": "block", "reason": " ".join(reasons)}
     return None

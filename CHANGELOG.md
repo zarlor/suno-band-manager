@@ -4,6 +4,27 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.3] - 2026-12-12
+
+Patch release closing specialist-skill bypass loopholes (audio analysis, playlist placement, and new-song cover pitching) across Mac's core creed, cross-tool standing orders, and the live `pipeline_guard.py` Stop hook, plus documenting Suno's static-only playlist cover constraint.
+
+### Fixed
+
+- **Specialist Skill Rule — CORE (INVARIANT) across all hosts (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `src/skills/suno-agent-band-manager/assets/CREED-template.md`, `SKILL.md`):**
+  - Expanded standing orders and Mac's always-loaded core creed beyond package assembly (`suno-style-prompt-builder` / `suno-lyric-transformer`) to explicitly bind **every** installed specialist skill: **`suno-feedback-elicitor`** (audio measurement & render diagnosis), **`suno-playlist-sequencer`** (playlist placement, ordering & flow), **`suno-band-profile-manager`**, and **`suno-visuals-director`**.
+  - Explicitly banned substituting inline Python scripts (e.g., ad-hoc Camelot/BPM scorers) or raw Suno MCP `audio-analysis` for local analysis (`analyze_audio.py` / `section_map.py`) or sequencing (`playlist_sequencing_data.py` + felt-BPM, locked-arc, and songbook-theme gates).
+- **Suno MCP `audio-analysis` hard boundary (`src/skills/suno-agent-band-manager/references/send-to-suno.md`):**
+  - Clarified that free Suno MCP `audio-analysis` must never be used as input to playlist placement or sequencing decisions; to measure or place a keeper, ask to download it first, measure via `suno-feedback-elicitor`, and sequence via `suno-playlist-sequencer`.
+- **New-song cover pitching & cross-band distinction (`src/skills/suno-visuals-director/references/suno-visuals-mcp.md`, `local-comfyui-video.md`):**
+  - Required pitching 3–4 distinct cover concepts with style choices before generating or uploading on every new song build (never carrying over a fast bulk-batch shortcut), keeping parallel-band covers visually distinct, and documented that Suno playlists only accept static `1:1` images (not `.mp4` video loops).
+
+### Added
+
+- **Executable specialist-skill bypass guards (`src/skills/suno-agent-band-manager/scripts/pipeline_guard.py` + 7 new tests in `test_pipeline_guard.py`):**
+  - The Stop hook now blocks playlist placement / sequencing recommendations presented without invoking `suno-playlist-sequencer`, and blocks formal render audio-measurement reports presented without invoking `suno-feedback-elicitor` (or `suno-playlist-sequencer`), while accepting `Skill` tool calls, subagent runs, and main-conversation `SKILL.md` / `scripts/` invocations with zero false positives on normal chat.
+
+---
+
 ## [5.2.2] - 2026-12-12
 
 Patch release documenting the Antigravity CLI (`agy`) 15-minute Suno MCP OAuth token-rollover behavior (and prescribing crisp single-line user wording instead of false re-auth prompts) plus adding the proportional-calibration refinement guardrail against overcorrections.

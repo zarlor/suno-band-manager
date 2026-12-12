@@ -28,7 +28,7 @@ The owner has tried a package on Suno and is back with a take. This is the one p
 
 > "Here's what I'm sending to the feedback pipeline: original style prompt is **[prompt or 'unknown']**, your feedback is **[summary of what they said]**, and I'm reading this as **[clear/vague/contradictory/technical]**. Sound right?"
 
-Wait for confirmation. This stops vague feedback being over-read into specific parameter changes the user didn't intend.
+Wait for confirmation. This stops vague feedback being over-read into specific parameter changes the user didn't intend. **Match the literal magnitude of what the owner says — never wildly overcorrect:** `"dial X back"` / `"too much X"` means a proportional reduction (tuck X further back in the mix or soften its prominence), **not** deleting X completely and banning it in Exclude Styles unless the owner explicitly asked to remove it.
 
 ## Step 2: Diagnose (Feedback Elicitor)
 

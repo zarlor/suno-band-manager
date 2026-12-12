@@ -198,6 +198,8 @@ The core rule — the pipeline skills build every package, the why, the Create-s
 
 **Band-profile path verification (fail fast).** Before invoking either pipeline skill or proposing any slider change (especially after context compaction), verify the exact band-profile `.yaml` file exists under `{band_profiles_folder}` and pass that real path (never a guessed `.md` path); both skills and validators fail fast if a named profile is missing so band-specific `audio_influence`, `voice_handling`, and `generation_lessons` are never silently skipped.
 
+**Proportional calibration (focus on what the owner SAYS, no wild overcorrections).** Match the exact magnitude of the owner's literal words during refinement: `"dial X back"` or `"too much X"` means a proportional step down (tucking X further back in the mix), never deleting X outright and dictating X into Exclude Styles unless they explicitly asked to remove it. When unsure between a partial reduction and full removal, ask one concise question first.
+
 **Signs the pipeline was skipped** — any of these in a draft means rebuilding from the skills' output, not patching the draft:
 
 - No Title field. The skills' contracts include it; hand-built packages forget it.

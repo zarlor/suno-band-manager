@@ -55,11 +55,12 @@ Before the first create, say what it costs: the script's `credits` per call and 
 
 When any Suno MCP call fails with a transport, connection, or auth-looking error (including `Unauthorized: rejected by transport`, timeouts, or dropped requests), **troubleshoot the connection first — never stop on the first failure and tell the user to re-authenticate**:
 
-1. **Recognize transport-level rejections (report factually — never guess causes):** `Unauthorized: rejected by transport` is an opaque Streamable HTTP transport error; it does **not** prove the user's OAuth session expired. Never guess or assert an unverified cause (like token expiry) before running the read-only probes below.
+1. **Recognize transport-level rejections (report factually — never guess causes):** `Unauthorized: rejected by transport` is an opaque Streamable HTTP transport error; it does **not** prove the user's OAuth session expired. Never guess or assert an unverified cause before running the read-only probes below.
 2. **Pause briefly (5–10 s)** if parallel calls or a rapid burst just fired so the transport clears.
 3. **Probe with one free read-only call (`account-usage`).**
    - **If `account-usage` succeeds:** the connection IS authenticated. Retry the failed call **sequentially** (one at a time), reusing the **exact same `idempotency_key`** on any `audio-create` retry so Suno returns the first job instead of double-charging. If a single sequential call still fails, report the server's exact error verbatim.
-   - **If `account-usage` also fails:** wait ~10 s and run one second independent single read-only probe (`account-me` or `account-usage`). **Only after two spaced single read-only probes both fail** may you conclude the connection or OAuth session is actually down — and then state the exact error observed and the probes you ran before asking the user to reconnect or re-authenticate.
+   - **If `account-usage` also fails:** wait ~10 s and run one second independent single read-only probe (`account-me` or `account-usage`).
+   - **If both spaced probes still fail with `Unauthorized: rejected by transport` (Antigravity CLI `agy` 15-min token-rollover bug, LOCAL 2026-12-12):** Suno's MCP access token has a `15-minute` TTL (`expires_in: 900`), and `agy` currently only auto-refreshes expired MCP OAuth tokens at the start of a new `USER_INPUT` turn — not on a mid-turn `401` and not on a `SYSTEM_MESSAGE` timer wakeup. **Do NOT tell the user to open `/mcp`, check their connection, or re-authenticate.** Tell them in one plain line that it's an `agy` bug on Suno's 15-minute token rollover that just needs them to reply `"go"` so `agy` refreshes the token automatically on the next turn. Only suggest checking `/mcp` or re-authenticating if a single read-only probe *still* fails immediately after a fresh user turn.
 
 ## 6. Wait, then read back
 

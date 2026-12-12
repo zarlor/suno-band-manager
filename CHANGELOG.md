@@ -4,6 +4,23 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.2] - 2026-12-12
+
+Patch release documenting the Antigravity CLI (`agy`) 15-minute Suno MCP OAuth token-rollover behavior (and prescribing crisp single-line user wording instead of false re-auth prompts) plus adding the proportional-calibration refinement guardrail against overcorrections.
+
+### Fixed
+
+- **Antigravity CLI (`agy`) 15-minute Suno MCP token-rollover handling (`send-to-suno.md`, `SUNO-REFERENCE.md`):**
+  - Documented Suno's verified `expires_in: 900` (15-minute) MCP OAuth access-token TTL on `https://api.suno.com/mcp` and the verified `agy` client bug where expired MCP OAuth tokens only auto-refresh at the start of a new `USER_INPUT` turn (not on mid-turn `401 Unauthorized: rejected by transport` or `SYSTEM_MESSAGE` timer wakeups).
+  - Updated troubleshooting wording: when two spaced read-only probes both hit `Unauthorized: rejected by transport`, do **not** ask the user to open `/mcp`, check their connection, or re-authenticate — state in one plain line that it's an `agy` bug on Suno's 15-minute token rollover and ask them to reply `"go"` so `agy` refreshes automatically on the next turn (only suggest reconnecting if a probe still fails immediately after a fresh user turn).
+
+### Added
+
+- **Proportional calibration / no wild overcorrections (`refine-song.md`, `assets/creed.md`):**
+  - Explicit refinement rule to match the literal magnitude of what the owner says (`"dial X back"` / `"too much X"` means stepping X down proportionally rather than deleting X completely and banning it in Exclude Styles).
+
+---
+
 ## [5.2.1] - 2026-12-11
 
 Patch release closing the silent missing-band-profile failure across both headless skills and validators, adding two new v6 validator guards (`>= 4×` Exclude Styles `"vocal"`-token spam + Extend-with-Voice `audio_influence` floor warning), and codifying live-verified v6 Multi-Act Extend Chain, High-Influence Self-Cover Seam-Weld, and MCP keeper-lock discipline.

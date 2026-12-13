@@ -568,10 +568,218 @@ def apply_tail_wrap(frames: list[Any], wrap_frames: int) -> list[Any]:
     out = [f.copy() for f in frames]
     n = len(out)
     for k in range(wrap_frames):
-        alpha = (k + 1) / (wrap_frames + 1)
+        t = (k + 1) / (wrap_frames + 1)
+        alpha = 0.5 * (1.0 - math.cos(math.pi * t))
         idx = n - wrap_frames + k
         out[idx] = out[idx] * (1.0 - alpha) + out[0] * alpha
     return out
+
+
+def find_optimal_cycle_loop(
+    frames: list[Any],
+    min_len: int = 56,
+    max_len: int = 78,
+    blend_frames: int = 16,
+    roi: tuple[int, int, int, int] | None = None,
+) -> tuple[list[Any], dict[str, Any]]:
+    """Find the best natural loop window [i..j] in an unconstrained render and overlap-dissolve it.
+
+    Searches candidate cycles of length ``min_len..max_len`` minimizing both pose difference and
+    temporal velocity difference across the ``blend_frames`` overlap window, then applies a smooth
+    cosine crossfade. Solves Wan 2.2 FFLF start==end freezing and 2-stage velocity splits on
+    organic motion (fire, smoke, storms, water, foliage).
+
+    Args:
+        frames: List of RGB float32/uint8 numpy arrays ``(H, W, 3)``.
+        min_len: Minimum output loop length in frames.
+        max_len: Maximum output loop length in frames.
+        blend_frames: Cosine overlap crossfade width in frames (requires ``len(frames) > min_len + blend_frames``).
+        roi: Optional ``(x0, y0, x1, y1)`` region of interest weighted heavily for pose/velocity match.
+
+    Returns:
+        ``(loop_frames, metadata_dict)``.
+    """
+    import numpy as np
+
+    n = len(frames)
+    if n <= min_len + blend_frames:
+        raise ValueError(
+            f"Need more than min_len + blend_frames ({min_len + blend_frames}) frames; got {n}."
+        )
+    arr = np.stack([np.asarray(f, dtype=np.float32) for f in frames])
+    if roi is not None:
+        x0, y0, x1, y1 = roi
+        focus = arr[:, y0:y1, x0:x1, :]
+    else:
+        focus = arr
+    vel = focus[1:] - focus[:-1]
+
+    best: tuple[float, int, int, float, float, float] | None = None
+    for i in range(blend_frames, n - min_len + 1):
+        j_hi = min(n, i + max_len)
+        for j in range(i + min_len, j_hi + 1):
+            pose_err = float(np.mean(np.abs(focus[i - blend_frames : i] - focus[j - blend_frames : j])))
+            vel_err = float(np.mean(np.abs(vel[i - blend_frames : i - 1] - vel[j - blend_frames : j - 1])))
+            full_err = float(np.mean(np.abs(arr[i - blend_frames : i] - arr[j - blend_frames : j])))
+            score = pose_err + 0.5 * vel_err + 0.35 * full_err
+            if best is None or score < best[0]:
+                best = (score, i, j, pose_err, vel_err, full_err)
+
+    assert best is not None
+    score, i, j, pose_err, vel_err, full_err = best
+    cycle_len = j - i
+    out_frames: list[Any] = []
+    for k in range(cycle_len):
+        if k < cycle_len - blend_frames:
+            out_frames.append(arr[i + k].copy())
+        else:
+            b = k - (cycle_len - blend_frames)
+            t = (b + 1) / (blend_frames + 1)
+            alpha = 0.5 * (1.0 - math.cos(math.pi * t))
+            blended = (1.0 - alpha) * arr[j - blend_frames + b] + alpha * arr[i - blend_frames + b]
+            out_frames.append(np.clip(blended, 0.0, 255.0))
+
+    meta = {
+        "start_frame": i,
+        "end_frame": j,
+        "loop_frames": cycle_len,
+        "blend_frames": blend_frames,
+        "score": round(score, 3),
+        "pose_err": round(pose_err, 3),
+        "vel_err": round(vel_err, 3),
+        "full_err": round(full_err, 3),
+    }
+    return out_frames, meta
+
+
+def composite_flash_layer(
+    frames: list[Any],
+    flash_rgb: Any,
+    start_frame: int | None = None,
+    envelope: list[tuple[float, float]] | None = None,
+    ambient_center: tuple[float, float] | None = None,
+    ambient_color: tuple[float, float, float] = (26.0, 28.0, 32.0),
+) -> tuple[list[Any], dict[str, Any]]:
+    """Deterministically composite a crisp sub-second double-flicker flash layer onto a loop.
+
+    Replaces diffusion's 2-second slow-motion flash stretching with a sharp 5-frame (~0.31 s @ 16 fps)
+    painterly flash + subtle radial ambient illumination lifted cleanly from the original artwork.
+    """
+    import numpy as np
+
+    arr_flash = np.asarray(flash_rgb, dtype=np.float32)
+    h, w, _ = np.asarray(frames[0]).shape
+    if arr_flash.shape[:2] != (h, w):
+        from PIL import Image
+        arr_flash = np.asarray(
+            Image.fromarray(np.clip(arr_flash, 0, 255).astype(np.uint8)).resize((w, h)),
+            dtype=np.float32,
+        )
+
+    env = envelope or [
+        (0.85, 0.70),  # crisp initial strike
+        (0.25, 0.20),  # 1-frame realistic flicker dip
+        (1.25, 1.00),  # peak main restrike
+        (0.45, 0.35),  # brief afterglow
+        (0.12, 0.08),  # rapid decay
+    ]
+    mid = start_frame if start_frame is not None else max(2, len(frames) // 2 - len(env))
+    cx, cy = ambient_center if ambient_center is not None else (w * 0.25, h * 0.38)
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    dist = np.sqrt(((xs - cx) / max(w * 0.4, 1.0)) ** 2 + ((ys - cy) / max(h * 0.45, 1.0)) ** 2)
+    amb_mask = np.clip(1.0 - dist, 0.0, 1.0) ** 1.4
+    amb_rgb = amb_mask[:, :, None] * np.array(ambient_color, dtype=np.float32)
+
+    out = [np.asarray(f, dtype=np.float32).copy() for f in frames]
+    applied_frames: list[int] = []
+    for offset, (bolt_gain, amb_gain) in enumerate(env):
+        idx = mid + offset
+        if 0 <= idx < len(out):
+            out[idx] = np.clip(out[idx] + arr_flash * bolt_gain + amb_rgb * amb_gain, 0.0, 255.0)
+            applied_frames.append(idx)
+
+    return out, {"flash_start_frame": mid, "flash_frames": applied_frames}
+
+
+def audit_loop_motion(
+    frames: list[Any],
+    fps: float = 16.0,
+    regions: dict[str, tuple[int, int, int, int]] | None = None,
+    min_median_motion: float = 1.0,
+    min_ratio: float = 0.70,
+    max_ratio: float = 1.40,
+) -> dict[str, Any]:
+    """Audit seamless-loop motion continuity, seam closeness, and Half-1 vs Half-2 velocity uniformity.
+
+    Detects three failure modes that static contact sheets miss:
+      1. Frozen background hidden by a single flash spike (via ``adj_median`` vs ``peak``),
+      2. Two-speed half-clip splits from 2-stage FFLF bridges (via ``half2_to_half1_ratio``),
+      3. Mid-clip regional freezes (via per-second ``chunks`` per named region).
+    """
+    import numpy as np
+
+    arr = np.stack([np.asarray(f, dtype=np.float32) for f in frames])
+    n = len(arr)
+    if n < 4:
+        raise ValueError(f"Need at least 4 frames to audit; got {n}.")
+
+    def _zone_stats(sub: Any) -> dict[str, Any]:
+        d = np.mean(np.abs(sub[1:] - sub[:-1]), axis=(1, 2, 3))
+        h1_arr = d[: len(d) // 2]
+        h2_arr = d[len(d) // 2 :]
+        h1_mean = float(np.mean(h1_arr))
+        h2_mean = float(np.mean(h2_arr))
+        h1_med = float(np.median(h1_arr))
+        h2_med = float(np.median(h2_arr))
+        ratio = round(h2_med / max(h1_med, 1e-6), 2)
+        step = max(1, int(round(fps)))
+        chunks = [round(float(np.mean(d[s : s + step])), 2) for s in range(0, len(d), step)]
+        return {
+            "adj_median": round(float(np.median(d)), 2),
+            "adj_mean": round(float(np.mean(d)), 2),
+            "half1_mean": round(h1_mean, 2),
+            "half2_mean": round(h2_mean, 2),
+            "half1_median": round(h1_med, 2),
+            "half2_median": round(h2_med, 2),
+            "half2_to_half1_ratio": ratio,
+            "per_second_chunks": chunks,
+        }
+
+    overall = _zone_stats(arr)
+    seam = round(float(np.mean(np.abs(arr[0] - arr[-1]))), 2)
+    peak = round(float(np.max(np.mean(np.abs(arr[1:] - arr[0]), axis=(1, 2, 3)))), 2)
+
+    region_reports: dict[str, dict[str, Any]] = {}
+    warnings: list[str] = []
+    if regions:
+        for name, (x0, y0, x1, y1) in regions.items():
+            rep = _zone_stats(arr[:, y0:y1, x0:x1, :])
+            region_reports[name] = rep
+            if rep["adj_median"] < min_median_motion:
+                warnings.append(f"Region '{name}' looks nearly static (adj_median={rep['adj_median']}).")
+            if not (min_ratio <= rep["half2_to_half1_ratio"] <= max_ratio):
+                warnings.append(
+                    f"Region '{name}' velocity uneven across halves (ratio={rep['half2_to_half1_ratio']})."
+                )
+    else:
+        if overall["adj_median"] < min_median_motion:
+            warnings.append(f"Full frame looks nearly static (adj_median={overall['adj_median']}).")
+        if not (min_ratio <= overall["half2_to_half1_ratio"] <= max_ratio):
+            warnings.append(
+                f"Full frame velocity uneven across halves (ratio={overall['half2_to_half1_ratio']})."
+            )
+
+    return {
+        "frames": n,
+        "fps": fps,
+        "duration_s": round(n / fps, 2),
+        "loop_seam": seam,
+        "peak_vs_frame0": peak,
+        "overall": overall,
+        "regions": region_reports,
+        "status": "pass" if not warnings else "review",
+        "warnings": warnings,
+    }
 
 
 def apply_sync_warp(base_arr: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
@@ -829,6 +1037,25 @@ def main(argv: list[str] | None = None) -> int:
     p_asm.add_argument("--width", type=int, default=None)
     p_asm.add_argument("--height", type=int, default=None)
 
+    p_lc = sub.add_parser(
+        "loop-cut",
+        help="Cut an optimal seamless cycle from a longer unconstrained clip + optional VFX flash & velocity audit.",
+    )
+    p_lc.add_argument("video", type=Path)
+    p_lc.add_argument("--output", type=Path, required=True)
+    p_lc.add_argument("--min-len", type=int, default=56)
+    p_lc.add_argument("--max-len", type=int, default=78)
+    p_lc.add_argument("--blend-frames", type=int, default=16)
+    p_lc.add_argument("--roi", default=None, help="Optional focus box x0,y0,x1,y1 for cycle pose/velocity match.")
+    p_lc.add_argument("--flash-layer", type=Path, default=None, help="Optional painterly flash RGB PNG/JPG to composite as 5-frame strike.")
+    p_lc.add_argument("--flash-frame", type=int, default=None, help="Optional start frame index for the 5-frame flash.")
+    p_lc.add_argument("--contact-sheet", type=Path, default=None, help="Optional dir for 12-frame review contact sheet.")
+
+    p_aud = sub.add_parser("audit", help="Audit a loop MP4 for static frames, seam closeness, and velocity uniformity.")
+    p_aud.add_argument("video", type=Path)
+    p_aud.add_argument("--regions-json", type=Path, default=None, help="Optional JSON mapping region name -> [x0,y0,x1,y1].")
+    p_aud.add_argument("--min-median", type=float, default=1.0)
+
     args = ap.parse_args(argv)
 
     if args.cmd == "preflight":
@@ -890,6 +1117,47 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2))
         return 0
+
+    if args.cmd == "loop-cut":
+        raw_frames, rfps = read_video_frames(args.video)
+        roi = tuple(int(v) for v in args.roi.split(",")) if args.roi else None
+        loop_frames, cycle_meta = find_optimal_cycle_loop(
+            raw_frames,
+            min_len=args.min_len,
+            max_len=args.max_len,
+            blend_frames=args.blend_frames,
+            roi=roi,
+        )
+        audit_pre = audit_loop_motion(loop_frames, fps=rfps)
+        flash_meta = None
+        if args.flash_layer:
+            from PIL import Image
+            import numpy as np
+            bolt_arr = np.asarray(Image.open(args.flash_layer).convert("RGB"), dtype=np.float32)
+            loop_frames, flash_meta = composite_flash_layer(
+                loop_frames, bolt_arr, start_frame=args.flash_frame
+            )
+        write_video_frames(loop_frames, args.output, fps=rfps)
+        res: dict[str, Any] = {
+            "output": str(args.output),
+            "cycle": cycle_meta,
+            "audit_pre_flash": audit_pre,
+            "flash": flash_meta,
+        }
+        if args.contact_sheet:
+            res["review"] = extract_contact_sheet(args.output, args.contact_sheet, count=12)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "audit":
+        frames, rfps = read_video_frames(args.video)
+        regions = None
+        if args.regions_json:
+            raw_reg = json.loads(args.regions_json.read_text(encoding="utf-8"))
+            regions = {k: tuple(int(v) for v in box) for k, box in raw_reg.items()}
+        rep = audit_loop_motion(frames, fps=rfps, regions=regions, min_median_motion=args.min_median)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["status"] == "pass" else 1
 
     return 2
 

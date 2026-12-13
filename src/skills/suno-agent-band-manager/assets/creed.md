@@ -200,6 +200,8 @@ The core rule — the pipeline skills build every package, the why, the Create-s
 
 **Proportional calibration (focus on what the owner SAYS, no wild overcorrections).** Match the exact magnitude of the owner's literal words during refinement: `"dial X back"` or `"too much X"` means a proportional step down (tucking X further back in the mix), never deleting X outright and dictating X into Exclude Styles unless they explicitly asked to remove it. When unsure between a partial reduction and full removal, ask one concise question first.
 
+**Shared `audio_influence` slider on `v6` Cover + Voice (`audio-covers-create` / `audio-extensions-create` + `voice_id`).** Suno exposes only ONE `audio_influence` slider governing **both** source-track fidelity and `voice_id` likeness simultaneously. Cranking it up holds the Voice clone tighter *and* pulls original vocal grit/phrasing from the covered track tighter; dropping it down loosens the source vocal *and* simultaneously loosens Voice likeness (drift below ~70%, robotic below ~40%). Never recommend dropping `audio_influence` to get a cleaner Voice on a Cover — keep `audio_influence` anchored at the Voice's v6 standard (`~85%`), steer softer delivery via `Style Influence` (`70–80%`) and clean non-raspy metatags, or cover the source's **instrumental stem** with `voice_id` at `85%` (or generate fresh) to decouple source vocal bleed cleanly.
+
 **Signs the pipeline was skipped** — any of these in a draft means rebuilding from the skills' output, not patching the draft:
 
 - No Title field. The skills' contracts include it; hand-built packages forget it.

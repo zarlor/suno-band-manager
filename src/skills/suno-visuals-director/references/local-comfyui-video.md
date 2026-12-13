@@ -56,11 +56,28 @@ uv run "{skill-root}/scripts/comfyui_video.py" preflight --server 127.0.0.1:8188
 
 ## 3. Short Seamless-Loop Animated Cover Videos
 
-Animated `1:1` covers (`5.00 s` @ `16 fps` = `80` loop frames, derived from an `81`-frame render) work well for Suno song covers, album/playlist visualizers, and social loops.
+Animated `1:1` covers (`~3.5–5.0 s` @ `16 fps`) work well for Suno song covers, album/playlist visualizers, and social loops. **Core rule: always design in loops — think of Frame 0 and the final frame as identical, and choose the looping architecture that fits the physics of the scene rather than forcing `WanFirstLastFrameToVideo` onto every image.**
 
-### Seamless Looping Methods
-1. **Native First-Last-Frame Loop (Preferred):** Pass `--loop` to `comfyui_video.py animate`. This swaps `WanImageToVideo` for stock **`WanFirstLastFrameToVideo`** with `start_image = end_image = <cover>`, forcing Wan 2.2 to return cleanly to Frame 0 on Frame 80. Drop the duplicate last frame (`80` frames = `5.00 s` exact) so Frame 79 wraps invisibly into Frame 0 with zero ping-pong reversal.
-2. **Tail-Wrap Crossfade Fallback:** When a non-looped `--mode quality` pass already nailed the action and ends close to its starting pose, crossfade the final `6–8` frames smoothly back into Frame 0 (`comfyui_video.py composite --tail-wrap 8`).
+### Seamless Looping Playbook (Verified Live Across 10 Covers, 2026-12-12)
+
+| Scene Archetype | Best Method | Why It Works (and What Fails) |
+|---|---|---|
+| **Organic / atmospheric motion** *(flames, rising smoke, storm clouds, ocean waves, wind-swayed foliage/coats)* | **Optimal-Cycle Loop Cut on a Single Unconstrained `97f` Render (`comfyui_video.py loop-cut`)** | **Preferred.** `WanFirstLastFrameToVideo --loop` (`start == end`) frequently cheats on organic shapes by barely moving (`adj_median < 0.5`). Two-stage Bridge-Back (`A → B → A`) splits velocity (Half 2 snaps shapes back early and freezes them while speeding up smoke). One continuous `97`-frame (`6.06 s`) unconstrained pass (`cfg=4.0`) keeps **one uniform real-time speed**, then `loop-cut` searches all `56..78f` windows minimizing pose **and** velocity mismatch across a `16`-frame cosine overlap dissolve (`H2/H1 ≈ 0.9–1.1`, seam `~1.5–2.0`). |
+| **Bold rigid / mechanical handoffs & full-frame cycles** *(pendulums, rotating turntables/dioramas, a roller coaster exiting right while an identical train crests left)* | **Native First-Last-Frame Loop (`--loop --drop-last-frame`, `cfg=4.5`)** | Works cleanly when the prompt explicitly choreographs **two-phase motion returning to Frame 0** (or Object 1 exiting while Object 2 lands on Object 1's exact Frame-0 spot). Vague ambient prompts freeze under `--loop`. |
+| **Continuous stochastic textures with locked solid subjects** *(steady rain, rippling puddles, crashing surf, spinning vinyl)* | **Unconstrained `WanImageToVideo` (`81f`, `cfg=4.5`) + Cosine Tail-Wrap (`10–14f`)** | Strictly lock solid silhouettes (swords, umbrellas, figures) so nothing drifts and ghosts during the crossfade, and **explicitly ban `slow motion`** so waves/splashes both rise AND collapse inside 5 seconds. |
+
+### Start-Frame Hygiene, Prompt Physics & Deterministic VFX Flashes
+1. **Inspect & Clean Frame 0 Before Animating (Start-Frame Hygiene):** Check the static cover for baked-in "action" artifacts — frozen mud/puddle splash crowns, permanent lightning bolts, static falling-drop streaks. Wan 2.2 treats high-contrast Frame-0 details as permanent scenery that never disappears. Surgically clean them out of a working start-frame copy before animating so transient splashes or lightning can fire mid-loop and vanish cleanly back to Frame 0.
+2. **Never Prompt Sub-Second Flashes in Video Diffusion (Use `--flash-layer`):** Video diffusion temporal attention stretches prompted lightning, muzzle flashes, or strobes into bizarre 2–3 second slow-motion ribbons that bend with the clouds. Instead:
+   - Render the clean ambient storm/scene **with NO lightning/flash in the prompt** (`97f` unconstrained → `loop-cut`).
+   - Extract the painterly flash delta from the original cover (`max(0, orig_with_bolt - clean_no_bolt)`, masked to the strike zone) or author a clean RGB flash PNG.
+   - Composite a realistic **5-frame (`0.31 s`) double-flicker strike** (`initial flash → 1f dip → main restrike + ambient glow → afterglow → gone`) deterministically via:
+     ```bash
+     uv run "{skill-root}/scripts/comfyui_video.py" loop-cut raw-97f.mp4 \
+       --output final-loop.mp4 --flash-layer bolt-layer.png --contact-sheet review/
+     ```
+3. **Wind & Cloth Verb Calibration:** Avoid `"whips briskly"` or `"gale"` on small silhouetted coats/clothing — Wan 2.2 turns high-energy cloth verbs into spastic 20× jitter. Use `"heavy wool overcoat swaying gently and steadily in a measured breeze"`.
+4. **Slow Partial Pans Beat Full-Orbit Spins for Sharpness:** On miniature architectural dioramas, full 360° orbits blur mid-swing; prefer subtle partial sweeps unless a turntable spin is explicitly desired.
 
 ### Multi-Subject Isolation & Selective-Motion VFX Playbook
 When a still cover has **multiple similar figures doing different actions** (e.g., separate mirror reflections, split panels, or a moving subject beside a still subject):
@@ -73,12 +90,15 @@ When a still cover has **multiple similar figures doing different actions** (e.g
 4. **Keep Regional Clips & Composite Spec Until Sign-Off (Fast Single-Region Re-Rolls):** Because regional isolation separates moving zones into independent clips, fixing one detail (such as a head turn or hand gesture) only requires re-rendering that single crop (`~2–2.5 min`) and re-running `comfyui_video.py composite` (`~2 s`) instead of re-rendering the entire scene — saving `65–75%` of iteration time. Keep the individual region MP4s and composite JSON spec until the user approves the final cut.
 5. **Mathematical Mirror / Reflection Synchrony:** Never ask a video diffusion model to keep an upside-down or mirrored reflection in exact frame-for-frame sync with a foreground figure — independent latent drift always desyncs them. Instead, drive subtle living motion (breathing, weight shift, gentle head sway) from **one shared periodic displacement field** (`sin(2π·i/N)`) applied with `(+dx, +dy)` on the foreground figure and `(+dx·scale, -dy·scale)` (vertically inverted for upside-down reflections, or `(-dx·scale, +dy·scale)` for left-right mirrors) via `comfyui_video.py composite --sync-warp`. This guarantees **100% frame-exact synchrony and an exact periodic loop**.
 
-### Mandatory Visual Frame Inspection
-Never hand a rendered video to the user blindly. After every render or composite pass, extract a labeled contact sheet and inspect it visually — use **`--count 12` (`~0.44 s` spacing on a 5 s clip)** on quality hero/cover passes because a 6-frame strip (`~1.0 s` gaps) can miss brief `0.4–0.6 s` head turns or limb glitches between samples:
+### Mandatory Automated Motion Audit + Visual Contact-Sheet Gate (Before User Export)
+**Never auto-copy a rendered video into the user's preview/download folder before it passes BOTH gates.** Stage renders locally first, then run:
 ```bash
+uv run "{skill-root}/scripts/comfyui_video.py" audit <video.mp4> [--regions-json regions.json]
 uv run "{skill-root}/scripts/comfyui_video.py" frames <video.mp4> --out-dir <dir> --count 12
 ```
-Check specifically for: (a) whether the requested physical action actually happened (not softened to waving/stroking), (b) unwanted pose bleed or brief head/profile turns, (c) camera lock / background stability, (d) mask seams, and (e) loop closure (`f0` vs `f79`).
+Why **both** gates are mandatory:
+- **Automated velocity audit (`audit`) catches what 12 still frames hide:** (a) frozen backgrounds masked by a single bright flash spike (`adj_median` stays near `0` even when `peak` is huge), (b) two-speed half-clip splits (`half2_to_half1_ratio` outside `0.70–1.40`), and (c) mid-clip regional freezes (`per_second_chunks` collapsing on a moving subject).
+- **12-frame contact sheet (`frames --count 12`, `~0.44 s` spacing) catches what numbers hide:** unwanted pose bleed, brief head/profile turns, camera drift, double-silhouette crossfade ghosting, mask seams, and loop closure (`f0` vs final frame). Only copy/present to the user once both gates pass.
 
 ### Attaching an Animated Cover on Suno (Live-Verified 2026-12-11 / 2026-12-12)
 - **Song covers (video loops):** You can upload the finished `.mp4` into the user's Suno Visuals library for `0` Visuals credits via `visuals-upload-create` (`content_type: "video/mp4"`) → S3 POST → `visuals-upload-complete` → `visuals-wait`, **but Suno MCP's `audio-edit` (`cover_image_id`) only accepts `media_type: "image"` assets** (passing a ready video `ast_...` ID returns `404 not_found`). After user approval, hand over the local `.mp4` path (and optional uploaded Visuals asset ID) so the user attaches it **`(manual in Suno web UI)`** on `suno.com/song/<song_id>`.

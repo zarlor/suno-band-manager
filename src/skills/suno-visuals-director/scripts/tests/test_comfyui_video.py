@@ -228,3 +228,98 @@ def test_composite_frames_and_assemble_end_to_end(tmp_path: Path):
     with av.open(str(final_mp4)) as vcon:
         assert len(vcon.streams.video) == 1
         assert len(vcon.streams.audio) == 1
+
+
+def test_find_optimal_cycle_loop_finds_periodic_cycle_and_low_seam():
+    np = pytest.importorskip("numpy")
+    # Build a synthetic 40-frame oscillating clip with period 16 frames
+    frames = []
+    for t in range(40):
+        val = 120.0 + 40.0 * np.sin(2.0 * np.pi * t / 16.0)
+        frames.append(np.full((32, 32, 3), val, dtype=np.float32))
+    out, meta = cv.find_optimal_cycle_loop(frames, min_len=14, max_len=20, blend_frames=4, roi=(4, 4, 28, 28))
+    assert 14 <= len(out) <= 20
+    assert meta["loop_frames"] == len(out)
+    # Periodic signal of period 16 should lock right onto cycle length 16 with tiny error
+    assert meta["loop_frames"] == 16
+    assert meta["pose_err"] < 1.0
+
+
+def test_composite_flash_layer_peaks_and_clears_cleanly():
+    np = pytest.importorskip("numpy")
+    base = [np.full((32, 32, 3), 20.0, dtype=np.float32) for _ in range(20)]
+    bolt = np.zeros((32, 32, 3), dtype=np.float32)
+    bolt[4:24, 6:10, :] = 150.0
+    lit, meta = cv.composite_flash_layer(base, bolt, start_frame=8)
+    assert meta["flash_frames"] == [8, 9, 10, 11, 12]
+    # Before and after the 5-frame flash, pixels remain untouched
+    assert np.allclose(lit[7], base[7])
+    assert np.allclose(lit[13], base[13])
+    # Double-flicker shape: frame 10 (main strike) > frame 8 (initial) > frame 9 (dip)
+    assert lit[10][12, 8, 0] > lit[8][12, 8, 0] > lit[9][12, 8, 0]
+
+
+def test_audit_loop_motion_detects_static_and_two_speed_and_passes_uniform():
+    np = pytest.importorskip("numpy")
+    # 1. Uniform real motion -> pass
+    uniform = [np.full((16, 16, 3), (i * 15) % 200, dtype=np.float32) for i in range(32)]
+    rep_ok = cv.audit_loop_motion(uniform, fps=16.0, min_median_motion=1.0)
+    assert rep_ok["status"] == "pass"
+    assert rep_ok["warnings"] == []
+
+    # 2. Static clip with one bright flash spike -> review (catches frozen background!)
+    frozen_with_flash = [np.full((16, 16, 3), 30.0, dtype=np.float32) for _ in range(32)]
+    frozen_with_flash[16] = np.full((16, 16, 3), 240.0, dtype=np.float32)
+    rep_frozen = cv.audit_loop_motion(frozen_with_flash, fps=16.0, min_median_motion=1.0)
+    assert rep_frozen["status"] == "review"
+    assert rep_frozen["overall"]["adj_median"] == 0.0
+    assert any("nearly static" in w for w in rep_frozen["warnings"])
+
+    # 3. Two-speed clip (slow Half 1, hyper-speed Half 2) -> review
+    two_speed = [np.full((16, 16, 3), 50.0 + (i % 2) * 2.0, dtype=np.float32) for i in range(16)] + [
+        np.full((16, 16, 3), 50.0 + (i % 2) * 30.0, dtype=np.float32) for i in range(16)
+    ]
+    rep_split = cv.audit_loop_motion(two_speed, fps=16.0, min_median_motion=1.0)
+    assert rep_split["status"] == "review"
+    assert any("uneven across halves" in w for w in rep_split["warnings"])
+
+
+def test_cli_loop_cut_and_audit_end_to_end(tmp_path: Path):
+    pytest.importorskip("av")
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    raw_frames = [
+        np.full((32, 32, 3), 100.0 + 30.0 * np.sin(2.0 * np.pi * t / 24.0), dtype=np.float32)
+        for t in range(56)
+    ]
+    raw_mp4 = tmp_path / "raw.mp4"
+    cv.write_video_frames(raw_frames, raw_mp4, fps=16.0)
+
+    bolt_png = tmp_path / "bolt.png"
+    bolt_arr = np.zeros((32, 32, 3), dtype=np.uint8)
+    bolt_arr[4:24, 6:10, :] = 180
+    Image.fromarray(bolt_arr).save(bolt_png)
+
+    out_mp4 = tmp_path / "loop.mp4"
+    rc = cv.main(
+        [
+            "loop-cut",
+            str(raw_mp4),
+            "--output",
+            str(out_mp4),
+            "--min-len",
+            "20",
+            "--max-len",
+            "28",
+            "--blend-frames",
+            "4",
+            "--flash-layer",
+            str(bolt_png),
+        ]
+    )
+    assert rc == 0
+    assert out_mp4.exists()
+
+    rc_aud = cv.main(["audit", str(out_mp4), "--min-median", "1.0"])
+    assert rc_aud == 0

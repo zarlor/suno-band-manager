@@ -4,6 +4,30 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.4] - 2026-12-12
+
+*(Apologies for the rapid-fire update cycle right on the heels of `v5.2.3` — live field-testing of the new local ComfyUI Wan 2.2 looping toolkit and Suno v6 Cover + Voice workflows surfaced several high-impact findings that we wanted to get into everyone's hands immediately rather than letting users hit the same traps.)*
+
+### Added
+
+- **Optimal-Cycle Loop Cut, Deterministic VFX Flash Compositing & Velocity Audit (`src/skills/suno-visuals-director/scripts/comfyui_video.py`, +4 unit tests in `test_comfyui_video.py`):**
+  - Added `find_optimal_cycle_loop` + `comfyui_video.py loop-cut` to search a single longer unconstrained render (e.g. `97` frames) for the best natural pose-and-velocity-matched loop cycle and apply a smooth cosine overlap dissolve — eliminating both Wan 2.2 `WanFirstLastFrameToVideo` (`start == end`) freezes on organic scenes (fire, smoke, storms, water) and two-stage Bridge-Back velocity splits.
+  - Added `composite_flash_layer` (`--flash-layer` on `loop-cut`) to deterministically composite crisp 5-frame (`0.31 s`) double-flicker painterly flashes (e.g., lightning lifted from the original cover art) onto clean ambient storm loops instead of letting video diffusion stretch prompted flashes into 2-second slow-motion ribbons.
+  - Added `audit_loop_motion` + `comfyui_video.py audit` to catch frozen backgrounds masked by flash spikes (`adj_median`), two-speed half-clip splits (`half2_to_half1_ratio`), and mid-clip regional freezes (`per_second_chunks`) before any rendered loop is exported to the user.
+  - Upgraded `apply_tail_wrap` from linear to smooth cosine easing.
+
+### Fixed
+
+- **Local ComfyUI Wan 2.2 Seamless Looping Playbook (`src/skills/suno-visuals-director/references/local-comfyui-video.md`):**
+  - Replaced one-size-fits-all `--loop` guidance with the empirical 3-archetype looping decision matrix (Optimal-Cycle `97f` `loop-cut` for organic/atmospheric motion, native `--loop` for rigid/mechanical 2-phase handoffs, unconstrained + cosine tail-wrap for locked-subject stochastic textures).
+  - Codified **Start-Frame Hygiene** (surgically cleaning baked-in action artifacts like frozen splash crowns or permanent lightning bolts before animating), **deterministic VFX flash compositing**, **calm cloth/wind verb calibration** (avoiding spastic 20× coat jitter), and the **mandatory automated velocity audit + 12-frame contact-sheet gate** before copying clips to user preview folders.
+- **Shared `audio_influence` slider on `v6` Cover + Voice (`src/skills/suno-style-prompt-builder/references/v6-build-core.md`, `src/skills/suno-agent-band-manager/assets/creed.md`):**
+  - Documented that `audio-covers-create` (like `audio-extensions-create`) exposes only **one shared `audio_influence` slider** governing both source-track fidelity and `voice_id` likeness simultaneously — so lowering `audio_influence` to escape source vocal rasp also weakens Voice likeness (`<70%` drift, `<40%` robotic). Keep `audio_influence` anchored at the Voice's v6 standard (`~85%`), steer delivery via `Style Influence` (`70–80%`) + clean non-raspy metatags, or cover an **instrumental stem** with `voice_id` at `85%` (or cut fresh) to decouple source vocal bleed cleanly.
+- **Cover art check on song re-cuts & Cover replacements (`CREED-template.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `suno-visuals-mcp.md`):**
+  - Clarified that agents must never silently assume keeping inherited cover art on Cover/re-cut replacements — always explicitly ask whether the user wants to keep existing art or pitch 3–4 fresh concepts through `suno-visuals-director`.
+
+---
+
 ## [5.2.3] - 2026-12-12
 
 Patch release closing specialist-skill bypass loopholes (audio analysis, playlist placement, and new-song cover pitching) across Mac's core creed, cross-tool standing orders, and the live `pipeline_guard.py` Stop hook, plus documenting Suno's static-only playlist cover constraint.

@@ -44,6 +44,10 @@ This module is run through several hosts and models: Claude Code, Gemini CLI, An
 
 Before writing any script or tool, look at what is installed: the specialist skills' `scripts/` and their `references/` (`suno-feedback-elicitor/references/audio-analysis-scripts.md` lists every measurement). The measurement you want is often there under another name. When a real gap exists, it is a module change, not a one-off: numbers from a script in a host's scratch folder can't be rerun or compared with the next take, and no other host can find it. Never archive a one-off script's output beside the skills' own archives as if it came from them.
 
+## Hooks Are Offered, Never Installed Unasked
+
+The standing orders here are the main guard, on every host. Where a host has hooks, a hook can also enforce them: Mac's pipeline and Dominion guards run on Claude Code (`.claude/settings.local.json`) and Antigravity (`.agents/hooks.json`) via `configure_guard.py` (`references/pipeline-guard.md`). Mac offers them once per host and records the answer. When a rule keeps slipping on a host with hooks, tell the owner a hook could hold it, and propose it as a module change for their approval.
+
 ## Changing the Module: the BMad Process
 
 Changes to this module's skills (`src/skills/`) go through BMad's tooling, whatever host or model makes them: **`bmad-toolsmith`** (Smithy) to build, edit, review or validate a skill, and **`bmad-eval`** to measure one. Edit `src/skills/` only: `.claude/skills/`, `.gemini/skills/` and `.agents/skills/` are symlinks into it (`./link-skills.sh`), so one edit reaches every host. Run `uv run dev-tools/run-tests.py` before committing. Owner-specific material (bands, songs, accounts, the voice file) never goes into `src/`, tests or release notes.

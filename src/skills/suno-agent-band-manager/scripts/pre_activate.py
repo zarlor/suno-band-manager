@@ -186,6 +186,44 @@ def keeper_records(project_root: Path, sanctum: Path, config: dict) -> list[dict
         return None
 
 
+# Hosts whose hooks can run Mac's guards (pipeline_guard.py), where the project
+# shows them, and the settings file that holds the guard once configure_guard.py set it.
+GUARD_HOSTS = (
+    ("claude", "Claude Code", ".claude", (".claude/settings.local.json", ".claude/settings.json"), "~/.claude/settings.json"),
+    ("agy", "Antigravity", ".agents", (".agents/hooks.json",), "~/.gemini/antigravity-cli"),
+)
+_GUARD_ANSWER_RE = re.compile(r"guard hooks \((claude|agy)\)", re.IGNORECASE)
+
+
+def guard_hook_offers(project_root: Path, sanctum: Path, home: Path | None = None) -> list[dict]:
+    """Hook-capable hosts in use here whose guard hooks aren't set up and that the
+    owner hasn't answered about (a `Guard hooks (<host>):` line in
+    memory/owner/preferences.md). Antigravity counts only when it is installed."""
+    home = home or Path.home()
+    try:
+        prefs = (sanctum / "memory" / "owner" / "preferences.md").read_text(encoding="utf-8")
+    except OSError:
+        prefs = ""
+    answered = {m.lower() for m in _GUARD_ANSWER_RE.findall(prefs)}
+    offers = []
+    for key, name, folder, settings, marker in GUARD_HOSTS:
+        if key in answered or not (project_root / folder).is_dir():
+            continue
+        user_level = home / marker.removeprefix("~/")
+        if key == "agy" and not (user_level.exists() or (project_root / settings[0]).is_file()):
+            continue  # a .agents/ folder alone is shared by several hosts
+        files = [project_root / f for f in settings] + ([user_level] if key == "claude" else [])
+        configured = False
+        for f in files:
+            try:
+                configured |= f.is_file() and re.search(r"pipeline[-_]guard", f.read_text(encoding="utf-8")) is not None
+            except (OSError, UnicodeDecodeError):
+                continue
+        if not configured:
+            offers.append({"host": key, "name": name, "settings": settings[0]})
+    return offers
+
+
 def locate(project_root: Path, sanctum_dir: str | None = None) -> tuple[Path, dict]:
     """The sanctum to wake from: the v7 path, or a v1/v2 store at the legacy path."""
     return _seed.locate_sanctum(project_root, sanctum_dir)
@@ -457,12 +495,23 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     upgrade = None
     tools = None
     unrecorded = None
+    hook_offers = None
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
         unrecorded = keeper_records(project_root, sanctum, config["values"])
         if unrecorded:
             warnings.append(
                 f"{len(unrecorded)} recent keeper(s) in docs/audio/ have no record "
                 "(see unrecorded_keepers). Follow references/activation.md."
+            )
+        try:
+            hook_offers = guard_hook_offers(project_root, sanctum)
+        except Exception:  # noqa: BLE001 — a broken host check must not stop the wake
+            hook_offers = None
+        if hook_offers:
+            warnings.append(
+                "Guard hooks could run here and aren't set up: "
+                + ", ".join(o["name"] for o in hook_offers)
+                + " (see guard_hook_offers). Follow references/activation.md."
             )
         upgrade = template_upgrade(project_root, sanctum, skill_dir)
         if upgrade and (upgrade["safe"] or upgrade["integrate"]):
@@ -502,6 +551,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "template_upgrade": upgrade,
         "tool_updates": tools,
         "unrecorded_keepers": unrecorded,
+        "guard_hook_offers": hook_offers,
         "warnings": warnings,
     }
     if scaffold is not None:

@@ -317,6 +317,55 @@ class ConfigureGuardTests(unittest.TestCase):
             self.assertEqual(statuses(data), ["error"])
             self.assertFalse(agents.exists())
 
+    # --- Antigravity (.agents/hooks.json) ---
+
+    def test_agy_hooks_configured_then_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project(tmp)
+            hooks = Path(tmp) / ".agents" / "hooks.json"
+            write_settings(hooks, {"lint-checker": {"PostToolUse": []}})
+            args = ["--agy-hooks-path", str(hooks), "--guard-script-path", GUARD_PATH, "--dominion-hook"]
+            code, data = run(args)
+            self.assertEqual(code, 0, data)
+            self.assertEqual(statuses(data), ["configured", "configured"])
+            written = json.loads(hooks.read_text(encoding="utf-8"))
+            self.assertEqual(written["lint-checker"], {"PostToolUse": []})  # others left alone
+            stop = written["suno-pipeline-guard"]["Stop"][0]["command"]
+            self.assertTrue(stop.startswith('python3 "/') and stop.endswith("pipeline_guard.py\" --host agy"), stop)
+            pre = written["suno-dominion-guard"]["PreToolUse"][0]
+            self.assertIn("write_file", pre["matcher"])
+            self.assertTrue(pre["hooks"][0]["command"].endswith("--host agy --dominion"))
+            code, data = run(args)
+            self.assertEqual(statuses(data), ["already_configured", "already_configured"])
+
+    def test_agy_hook_from_an_old_location_is_repointed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project(tmp)
+            hooks = Path(tmp) / ".agents" / "hooks.json"
+            write_settings(hooks, {"suno-pipeline-guard": {"Stop": [{"command": "python3 /old/pipeline_guard.py --host agy"}]}})
+            code, data = run(["--agy-hooks-path", str(hooks), "--guard-script-path", GUARD_PATH])
+            self.assertEqual(code, 0, data)
+            self.assertEqual(data["results"][0]["replaced_command"], "python3 /old/pipeline_guard.py --host agy")
+
+    def test_agy_malformed_hooks_or_missing_guard_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks = Path(tmp) / ".agents" / "hooks.json"
+            code, data = run(["--agy-hooks-path", str(hooks), "--guard-script-path", GUARD_PATH])
+            self.assertEqual(code, 2, data)
+            self.assertFalse(hooks.exists())
+            project(tmp)
+            write_settings(hooks, "{ not json")
+            code, data = run(["--agy-hooks-path", str(hooks), "--guard-script-path", GUARD_PATH])
+            self.assertEqual(code, 2, data)
+            self.assertEqual(hooks.read_text(encoding="utf-8"), "{ not json")
+
+    def test_agy_hooks_path_without_guard_path_exit_1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks = Path(tmp) / ".agents" / "hooks.json"
+            code, data = run(["--agy-hooks-path", str(hooks)])
+            self.assertEqual(code, 1, data)
+            self.assertFalse(hooks.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

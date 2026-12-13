@@ -3,13 +3,15 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Configure Mac's guards: the Claude Code hooks and the cross-platform standing order.
+"""Configure Mac's guards: the Claude Code and Antigravity hooks and the cross-platform standing order.
 
 Merges into .claude/settings.local.json the pipeline guard Stop hook and, with
 --dominion-hook, a PreToolUse hook on Write/Edit that checks writes outside the
 sanctum against the CREED.md Dominion (it asks the owner about a write the
-Dominion doesn't allow, while Mac is awake). Appends the standing order to
-AGENTS.md. Idempotent: anything already configured is left as it is. A guard
+Dominion doesn't allow, while Mac is awake). With --agy-hooks-path, merges the
+same two guards into Antigravity's .agents/hooks.json as named hooks
+(`suno-pipeline-guard` on Stop, `suno-dominion-guard` on PreToolUse), run with
+`--host agy`. Appends the standing order to AGENTS.md. Idempotent: anything already configured is left as it is. A guard
 hook left from an older location (its command differs) is pointed at the
 current one, and the result names the command it replaced (`replaced_command`).
 
@@ -19,6 +21,7 @@ validate_path.py or the transcript is missing.
 
 Usage:
     uv run {skill-root}/scripts/configure_guard.py --settings-path PATH --guard-script-path PATH [--dominion-hook]
+    uv run {skill-root}/scripts/configure_guard.py --agy-hooks-path PATH --guard-script-path PATH [--dominion-hook]
     uv run {skill-root}/scripts/configure_guard.py --agents-md-path PATH
     uv run {skill-root}/scripts/configure_guard.py --settings-path PATH --guard-script-path PATH --agents-md-path PATH
 
@@ -28,15 +31,17 @@ Options:
                         folder holding the settings file's .claude/), or absolute.
                         The file must exist; a guard outside the project is run
                         by its absolute path.
-    --dominion-hook     Also install the PreToolUse Dominion hook (needs the two above)
+    --agy-hooks-path    Path to Antigravity's hooks file, <project>/.agents/hooks.json
+    --dominion-hook     Also install the PreToolUse Dominion hook (needs a hooks
+                        target and --guard-script-path)
     --agents-md-path    Path to AGENTS.md (or CLAUDE.md / GEMINI.md)
     -o, --output        Write JSON output to file instead of stdout
 
 Path arguments must be real paths: a literal {project-root} token is rejected.
 
 Exit codes: 0=success, 1=validation error (no targets, unresolved path token,
-    only one of --settings-path / --guard-script-path, --dominion-hook without
-    both),
+    a hooks target without --guard-script-path or the reverse, --dominion-hook
+    without both),
     2=runtime error (malformed settings JSON, a `hooks` value of the wrong
     shape, guard script not found); the settings file is left untouched
 """
@@ -188,6 +193,91 @@ def configure_hooks(settings_path: Path, guard_script_path: str, dominion: bool)
     return results
 
 
+AGY_STOP_HOOK = "suno-pipeline-guard"
+AGY_DOMINION_HOOK = "suno-dominion-guard"
+# The write tools by the name the model calls them and by the step type a hook
+# matcher may see; pipeline_guard.py's AGY_WRITE_TOOLS reads the same names.
+AGY_DOMINION_MATCHER = (
+    "write_file|write_to_file|write_blob|edit_file|replace_file_content|"
+    "multi_replace_file_content|code_action|file_change|propose_code|edit_notebook"
+)
+
+
+def agy_guard_command(hooks_path: Path, guard_script_path: str) -> tuple[str | None, str | None]:
+    """(hook command, None), or (None, reason) when the guard script is not there.
+
+    The project is the folder holding `.agents/`. Antigravity runs a hook in the
+    folder holding hooks.json and passes no project variable, so the guard is
+    named by its absolute path (symlinks kept as given).
+    """
+    project_dir = Path(os.path.abspath(hooks_path)).parent.parent
+    given = Path(guard_script_path)
+    script = Path(os.path.normpath(given if given.is_absolute() else project_dir / given))
+    if not script.is_file():
+        return None, (
+            f"Guard script not found: {script}. Give --guard-script-path the real location of "
+            "pipeline_guard.py (relative to the project root, or absolute). No hook was installed."
+        )
+    return f'python3 "{script}" --host agy', None
+
+
+def _first_command(spec) -> str | None:
+    """The first handler command in a named hook as found (any shape), or None."""
+    if isinstance(spec, dict):
+        if isinstance(spec.get("command"), str):
+            return spec["command"]
+        values = spec.values()
+    elif isinstance(spec, list):
+        values = spec
+    else:
+        return None
+    for value in values:
+        found = _first_command(value)
+        if found:
+            return found
+    return None
+
+
+def configure_agy_hooks(hooks_path: Path, guard_script_path: str, dominion: bool) -> list[dict]:
+    """Merge the named Stop hook (and, with ``dominion``, the PreToolUse hook) into hooks.json."""
+    targets = ["agy_hook"] + (["agy_dominion_hook"] if dominion else [])
+
+    def refuse(message: str) -> list[dict]:
+        return [{"target": t, "path": str(hooks_path), "status": "error", "message": message} for t in targets]
+
+    existing = _load_settings(hooks_path)
+    if existing is None:
+        return refuse("Malformed JSON in hooks.json (or not an object). Fix it by hand; nothing was changed.")
+    command, problem = agy_guard_command(hooks_path, guard_script_path)
+    if command is None:
+        return refuse(problem)
+
+    wanted = [("agy_hook", AGY_STOP_HOOK, command,
+               {"Stop": [{"type": "command", "command": command, "timeout": 30}]})]
+    if dominion:
+        dom = f"{command} --dominion"
+        wanted.append(("agy_dominion_hook", AGY_DOMINION_HOOK, dom,
+                       {"PreToolUse": [{"matcher": AGY_DOMINION_MATCHER,
+                                        "hooks": [{"type": "command", "command": dom, "timeout": 10}]}]}))
+    results = []
+    for target, name, cmd, spec in wanted:
+        present = existing.get(name)
+        if present == spec:
+            results.append({"target": target, "path": str(hooks_path), "status": "already_configured"})
+            continue
+        outcome = {"target": target, "path": str(hooks_path), "status": "configured"}
+        previous = _first_command(present)
+        if previous and previous != cmd:
+            outcome["replaced_command"] = previous
+        existing[name] = spec
+        results.append(outcome)
+
+    if any(r["status"] == "configured" for r in results):
+        hooks_path.parent.mkdir(parents=True, exist_ok=True)
+        hooks_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    return results
+
+
 def configure_standing_order(md_path: Path) -> dict:
     """Append standing order to a markdown instruction file."""
     result = {"target": "standing_order", "path": str(md_path)}
@@ -210,7 +300,7 @@ def configure_standing_order(md_path: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Configure Mac's guards: the pipeline Stop hook, the optional Dominion PreToolUse hook, and the AGENTS.md standing order"
+        description="Configure Mac's guards: the pipeline Stop hook, the optional Dominion PreToolUse hook (Claude Code and/or Antigravity), and the AGENTS.md standing order"
     )
     parser.add_argument("--settings-path", help="Path to .claude/settings.local.json")
     parser.add_argument(
@@ -222,23 +312,29 @@ def main():
         action="store_true",
         help="Also install the PreToolUse hook that checks Write/Edit outside the sanctum against the CREED.md Dominion",
     )
+    parser.add_argument("--agy-hooks-path", help="Path to Antigravity's .agents/hooks.json")
     parser.add_argument("--agents-md-path", help="Path to AGENTS.md (or CLAUDE.md / GEMINI.md)")
     parser.add_argument("-o", "--output", help="Output file path")
     args = parser.parse_args()
     reject_unresolved_paths([
         ("--settings-path", args.settings_path),
         ("--guard-script-path", args.guard_script_path),
+        ("--agy-hooks-path", args.agy_hooks_path),
         ("--agents-md-path", args.agents_md_path),
         ("--output", args.output),
     ])
 
-    if args.dominion_hook and not (args.settings_path and args.guard_script_path):
-        message = "--dominion-hook needs --settings-path and --guard-script-path."
+    hook_target = args.settings_path or args.agy_hooks_path
+    if args.dominion_hook and not (hook_target and args.guard_script_path):
+        message = "--dominion-hook needs --guard-script-path and --settings-path or --agy-hooks-path."
         print(json.dumps({"results": [{"status": "error", "message": message}]}, indent=2))
         sys.exit(1)
-    if bool(args.settings_path) != bool(args.guard_script_path):
+    if bool(hook_target) != bool(args.guard_script_path):
         # Half a hook request would install nothing and still report success for the rest.
-        message = "Give both --settings-path and --guard-script-path to install the Claude Code hook; nothing was changed."
+        message = (
+            "Give --guard-script-path with --settings-path (Claude Code) or --agy-hooks-path "
+            "(Antigravity) to install a hook; nothing was changed."
+        )
         print(json.dumps({"results": [{"status": "error", "message": message}]}, indent=2))
         sys.exit(1)
 
@@ -247,12 +343,15 @@ def main():
     if args.settings_path and args.guard_script_path:
         results.extend(configure_hooks(Path(args.settings_path), args.guard_script_path, args.dominion_hook))
 
+    if args.agy_hooks_path and args.guard_script_path:
+        results.extend(configure_agy_hooks(Path(args.agy_hooks_path), args.guard_script_path, args.dominion_hook))
+
     if args.agents_md_path:
         results.append(configure_standing_order(Path(args.agents_md_path)))
 
     no_targets = not results
     if no_targets:
-        results.append({"status": "error", "message": "No configuration targets specified. Use --settings-path and/or --agents-md-path."})
+        results.append({"status": "error", "message": "No configuration targets specified. Use --settings-path, --agy-hooks-path and/or --agents-md-path."})
 
     output = json.dumps({"results": results}, indent=2)
 

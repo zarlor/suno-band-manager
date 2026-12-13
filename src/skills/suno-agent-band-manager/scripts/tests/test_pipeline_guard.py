@@ -862,5 +862,103 @@ class SpecialistSkillGuardTests(GuardTestCase):
         self.assertIsNone(mod.run_stop_hook({"last_assistant_message": msg, "transcript_path": path}))
 
 
+# ---------------------------------------------------------------------------
+# Antigravity (--host agy)
+# ---------------------------------------------------------------------------
+
+
+def agy_step(i, kind, content="", calls=None):
+    step = {"step_index": i, "source": "MODEL" if kind == "PLANNER_RESPONSE" else "SYSTEM",
+            "type": kind, "status": "DONE", "content": content}
+    if kind == "USER_INPUT":
+        step["source"] = "USER_EXPLICIT"
+        step["content"] = f"<USER_REQUEST>\n{content}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"
+    if calls:
+        # Antigravity logs each argument JSON-encoded.
+        step["tool_calls"] = [{"name": n, "args": {k: json.dumps(v) for k, v in a.items()}} for n, a in calls]
+    return step
+
+
+SKILLS_ROOT = "/proj/.agents/skills"
+
+
+class AgyHostTests(GuardTestCase):
+    def agy_stop(self, steps, **extra):
+        path = transcript(self.tmp_path, steps, name="agy")
+        payload = {"conversationId": "c1", "transcriptPath": path, "hookEventName": "Stop",
+                   "terminationReason": "NO_TOOL_CALL", "continuationActive": False,
+                   "cwd": str(self.tmp_path), **extra}
+        out = self.run_main(payload, argv=("pipeline_guard.py", "--host", "agy")).out
+        return json.loads(out)
+
+    def test_a_package_without_the_skills_is_sent_back(self):
+        decision = self.agy_stop([
+            agy_step(0, "USER_INPUT", "build the package"),
+            agy_step(1, "PLANNER_RESPONSE", TAGGED_PACKAGE),
+        ])
+        self.assertEqual(decision["decision"], "continue")
+        self.assertIn("PIPELINE VIOLATION", decision["reason"])
+        self.assertEqual(set(decision), {"decision", "reason"})  # Antigravity parses its output strictly
+
+    def test_skills_read_in_the_turn_count_as_run(self):
+        decision = self.agy_stop([
+            agy_step(0, "USER_INPUT", "build the package"),
+            agy_step(1, "PLANNER_RESPONSE", "", [
+                ("read_file", {"Path": f"{SKILLS_ROOT}/{mod.STYLE_SKILL}/SKILL.md"}),
+                ("read_file", {"Path": f"{SKILLS_ROOT}/{mod.LYRIC_SKILL}/SKILL.md"})]),
+            agy_step(2, "GENERIC", "file contents"),
+            agy_step(3, "PLANNER_RESPONSE", TAGGED_PACKAGE),
+        ])
+        self.assertEqual(decision, {})
+
+    def test_subagents_are_followed_into_their_logged_transcripts(self):
+        sub = transcript(self.tmp_path, [
+            agy_step(0, "USER_INPUT", "run it"),
+            agy_step(1, "PLANNER_RESPONSE", "", [
+                ("read_file", {"Path": f"{SKILLS_ROOT}/{mod.STYLE_SKILL}/SKILL.md"}),
+                ("run_command", {"CommandLine": f"uv run {SKILLS_ROOT}/{mod.LYRIC_SKILL}/scripts/validate_lyrics.py x"})]),
+        ], name="sub")
+        decision = self.agy_stop([
+            agy_step(0, "USER_INPUT", "build the package"),
+            agy_step(1, "PLANNER_RESPONSE", "", [("invoke_subagent", {"Prompt": "run the skills"})]),
+            agy_step(2, "GENERIC", f'Created the following subagent:\n{{"logAbsoluteUri":  "file://{sub}"}}'),
+            agy_step(3, "PLANNER_RESPONSE", TAGGED_PACKAGE),
+        ])
+        self.assertEqual(decision, {})
+
+    def test_a_subagent_reporting_back_in_a_later_turn_is_followed(self):
+        brain = self.tmp_path / "brain"
+        sid = "0f0e0d0c-1111-4222-8333-944455556666"
+        log = brain / sid / ".system_generated" / "logs" / "transcript.jsonl"
+        _write(log, [agy_step(0, "PLANNER_RESPONSE", "", [
+            ("read_file", {"Path": f"{SKILLS_ROOT}/{mod.STYLE_SKILL}/SKILL.md"}),
+            ("read_file", {"Path": f"{SKILLS_ROOT}/{mod.LYRIC_SKILL}/SKILL.md"})])])
+        with patch.object(mod, "AGY_BRAIN", brain):
+            decision = self.agy_stop([
+                agy_step(0, "USER_INPUT", "build the package"),
+                agy_step(1, "USER_INPUT", "a side question while it runs"),
+                agy_step(2, "SYSTEM_MESSAGE", f"[Message] sender={sid} priority=HIGH content=done"),
+                agy_step(3, "PLANNER_RESPONSE", TAGGED_PACKAGE),
+            ])
+        self.assertEqual(decision, {})
+
+    def test_a_continued_or_errored_stop_is_left_alone(self):
+        steps = [agy_step(0, "USER_INPUT", "go"), agy_step(1, "PLANNER_RESPONSE", TAGGED_PACKAGE)]
+        self.assertEqual(self.agy_stop(steps, continuationActive=True), {})
+        self.assertEqual(self.agy_stop(steps, terminationReason="ERROR"), {})
+
+    def test_dominion_asks_in_antigravity_shape(self):
+        root, _, _, _ = self.make_project()
+        awake = transcript(self.tmp_path, [agy_step(0, "USER_INPUT", "/suno-agent-band-manager is a [Slash Command]")], name="agy-awake")
+        payload = {"conversationId": "c1", "transcriptPath": awake, "hookEventName": "PreToolUse",
+                   "toolCall": {"id": "t", "name": "edit_file", "args": {"Path": json.dumps(str(root / "src" / "x.py"))}},
+                   "cwd": str(root)}
+        out = json.loads(self.run_main(payload, argv=("pipeline_guard.py", "--host", "agy", "--dominion")).out)
+        self.assertEqual(out["decision"], "ask")
+        self.assertIn("Deny Zone", out["reason"])
+        payload["toolCall"]["name"] = "run_command"
+        self.assertEqual(json.loads(self.run_main(payload, argv=("pipeline_guard.py", "--host", "agy", "--dominion")).out), {})
+
+
 if __name__ == "__main__":
     unittest.main()

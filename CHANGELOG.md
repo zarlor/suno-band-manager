@@ -4,6 +4,28 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.6] - 2026-12-13
+
+Patch release: Mac's pipeline and Dominion guards now run in Antigravity (`agy`) as well as Claude Code. Most people never set up hooks, so Mac now offers them, once per host, and remembers your answer.
+
+### Added
+
+- **Antigravity hooks for the guards (`pipeline_guard.py --host agy`, +6 tests):** the pipeline guard runs on Antigravity's `Stop` event. It reads Antigravity's own transcript: a skill's `SKILL.md` read in the turn counts as the skill running, and it follows subagents into the transcripts Antigravity logs for them. A package built without the Style Prompt Builder or Lyric Transformer goes back to the model with the reason. The Dominion guard runs on `PreToolUse` for file writes and asks you before a write the sanctum's Dominion doesn't allow. Errors, cancels and continued stops are left alone, so a hook can't loop.
+- **`configure_guard.py --agy-hooks-path` (+4 tests):** merges the two guards into `.agents/hooks.json` as named hooks (`suno-pipeline-guard`, `suno-dominion-guard`). It leaves your other hooks alone, can be re-run safely, and repoints a guard left at an old path. "Set up the pipeline guard" (`references/pipeline-guard.md`) now covers both hosts.
+- **Mac offers the guard hooks (`pre_activate.py` `guard_hook_offers`, +2 tests):** on waking he lists the hook-capable hosts you use in the project (Claude Code, and Antigravity when it is installed) whose guards aren't set up. He offers them once and records your yes or no in his sanctum's preferences. Nothing is installed without your approval.
+
+### Changed
+
+- **Root standing orders (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`):** new "Hooks Are Offered, Never Installed Unasked" section. The standing orders remain the main guard on every host. When a rule keeps slipping on a host with hooks, the agent tells you a hook could hold it and proposes it as a module change for your approval.
+- **`INSTALLATION.md`:** the Antigravity hook setup, and a note that Gemini CLI, Codex CLI and OpenCode hooks aren't supported by the guard yet.
+
+### Upgrade at a glance (existing installs)
+
+- `git pull` (or `npx skills update`). If you use Antigravity, Mac's next waking offers the guard hooks for it; say yes, or ask him to "set up the pipeline guard". The Antigravity port is new and lightly exercised: if a hook misbehaves, set `"enabled": false` on it in `.agents/hooks.json` and open an issue.
+- Antigravity names the guard by absolute path, so run the setup again after moving the project.
+
+---
+
 ## [5.2.5] - 2026-12-13
 
 Patch release for anyone who runs the module through more than one host or model (Claude Code, Gemini CLI, Antigravity, Codex). Each host keeps its own private memory, conversation cache and scratch folders, and none can read another's. After a few days of work split between two hosts, songs were finished on one with no record the other could find, and an analysis script lived only in one host's scratch folder. This release keeps the shared record in the project and checks it on every waking.

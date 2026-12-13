@@ -230,7 +230,20 @@ Adjust the path to match where you cloned the module. If using a standalone inst
 
 ### Other Hosts
 
-The guard hooks are Claude Code hooks: they read Claude Code's transcript format, so on other hosts only the `AGENTS.md` standing order applies. Antigravity (`agy`) has its own hook system (`.agents/hooks.json`, with `PreToolUse` and `Stop` events), but the guard hasn't been ported to it or tested there yet. Until it is, on Gemini CLI, Antigravity, Codex and OpenCode the standing orders below are what keep the pipeline honest.
+**Antigravity (`agy`).** The same two guards run as Antigravity hooks, in `.agents/hooks.json` (`suno-pipeline-guard` on `Stop`, `suno-dominion-guard` on `PreToolUse` for file writes). Ask Mac to "set up the pipeline guard" from an `agy` session, or run:
+
+```bash
+uv run .agents/skills/suno-agent-band-manager/scripts/configure_guard.py \
+  --agy-hooks-path "$PWD/.agents/hooks.json" \
+  --guard-script-path .agents/skills/suno-agent-band-manager/scripts/pipeline_guard.py \
+  --dominion-hook
+```
+
+The guard reads Antigravity's own transcript and follows its subagents into theirs. Antigravity names the guard by absolute path, so run the command again after moving the project. This port is new and lightly exercised: if a hook misbehaves, set `"enabled": false` on it in `hooks.json` and tell us.
+
+**Gemini CLI, Codex CLI, OpenCode and others.** Their hooks aren't supported by the guard yet; there, the standing orders below are what keep the pipeline honest.
+
+**Mac offers, you decide.** Most people never set up hooks, so on waking Mac checks which of these hosts you use in the project and, where the guards aren't set up, offers them once. Your answer is remembered either way. A hook runs on every turn, so it is never installed without your approval.
 
 ### Standing Orders (All Platforms)
 

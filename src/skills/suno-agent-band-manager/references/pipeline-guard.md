@@ -10,7 +10,7 @@ There are three layers. Each writes its own file or settings entry, and every co
 uv run "{skill-root}/scripts/configure_guard.py" --agents-md-path "{project-root}/AGENTS.md"
 ```
 
-**Claude Code hooks.** Offer these when `{project-root}/.claude/` exists, and ask whether the owner wants the second one:
+**Hooks.** Two hosts can run the guards as hooks: Claude Code (`{project-root}/.claude/`) and Antigravity (`agy`, `{project-root}/.agents/hooks.json`). Offer them for each host the owner uses, and ask whether they want the second one:
 
 - *Pipeline guard (Stop hook)* — blocks a package when the transcript shows the builder or transformer didn't run that turn, when the sections are out of Create-screen order, or when a tagged Lyrics block changed without the transformer running.
 - *Dominion guard (PreToolUse hook, optional)* — while Mac is awake, a Write or Edit outside the sanctum that the CREED.md Dominion doesn't allow stops and asks the owner to approve it. It does nothing in sessions where Mac isn't active.
@@ -19,8 +19,14 @@ uv run "{skill-root}/scripts/configure_guard.py" --agents-md-path "{project-root
 uv run "{skill-root}/scripts/configure_guard.py" --settings-path "{project-root}/.claude/settings.local.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook
 ```
 
+For Antigravity, the same guards go into `.agents/hooks.json` as named hooks (`suno-pipeline-guard`, `suno-dominion-guard`); a blocked package goes back to the model to redo, and a write the Dominion doesn't allow asks the owner:
+
+```bash
+uv run "{skill-root}/scripts/configure_guard.py" --agy-hooks-path "{project-root}/.agents/hooks.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook
+```
+
 - Leave off `--dominion-hook` when the owner wants only the pipeline guard; running the command again later with it adds the Dominion guard and leaves the rest alone.
-- `--guard-script-path` is this skill's own copy of the guard, wherever the skill is installed (the project, a plugin, a user-wide folder). The script writes the hook as `python3 "$CLAUDE_PROJECT_DIR"/<relative path>` when the guard is inside the project and by its absolute path otherwise. The hook runs on bare `python3` on purpose: it fires on every turn and write, and the guard is stdlib-only, so it skips `uv`'s startup.
+- `--guard-script-path` is this skill's own copy of the guard, wherever the skill is installed (the project, a plugin, a user-wide folder). For Claude Code the script writes the hook as `python3 "$CLAUDE_PROJECT_DIR"/<relative path>` when the guard is inside the project and by its absolute path otherwise; Antigravity passes no project variable, so its hooks name the guard by absolute path, and moving the project means running the command again. The hook runs on bare `python3` on purpose: it fires on every turn and write, and the guard is stdlib-only, so it skips `uv`'s startup.
 - When a hook can't read what it needs (no transcript, no sanctum yet), it lets the turn or write through rather than block it.
 
 **Reading the result.** Each entry in `results` has a `target` and a `status`:
@@ -28,3 +34,5 @@ uv run "{skill-root}/scripts/configure_guard.py" --settings-path "{project-root}
 - `configured` or `already_configured` → tell the owner in a line, in character, what is now guarded. A `replaced_command` beside `configured` means a hook left from an older install location was pointed at the current one; mention it.
 - `error`, exit 2 → nothing was written (the guard script wasn't found at the path given, the settings file isn't valid JSON, or its `hooks` value has the wrong shape). Give the owner the `message` and stop; a hook pointing at a missing file would block every turn.
 - Exit 1 → the command was incomplete (only one of `--settings-path` and `--guard-script-path`, `--dominion-hook` without both, or an unresolved path token). Fix the arguments and run it again.
+
+**Other hosts with hooks.** Gemini CLI, Codex CLI and others have hook systems the guard doesn't speak yet; there the standing order is the guard. When a rule keeps slipping in a host that has hooks, tell the owner a hook could hold it and offer to raise it as a module change. A hook runs on every turn, so it is the owner's to approve, never something to install unasked.

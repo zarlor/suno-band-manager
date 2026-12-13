@@ -1047,5 +1047,27 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(state["unrecorded_keepers"], [])
         self.assertFalse(any("have no record" in w for w in state["warnings"]))
 
+    def test_guard_hook_offers_name_unguarded_hosts_until_answered(self):
+        tmp_path = self.tmp_path
+        sanctum = _make_sanctum(tmp_path)
+        home = tmp_path / "home"
+        (home / ".gemini" / "antigravity-cli").mkdir(parents=True)
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".agents").mkdir()
+        offers = mod.guard_hook_offers(tmp_path, sanctum, home=home)
+        self.assertEqual([o["host"] for o in offers], ["claude", "agy"])
+
+        (tmp_path / ".claude" / "settings.local.json").write_text('{"hooks": {"Stop": [{"hooks": [{"command": "python3 x/pipeline_guard.py"}]}]}}', encoding="utf-8")
+        prefs = sanctum / "memory" / "owner" / "preferences.md"
+        prefs.parent.mkdir(parents=True, exist_ok=True)
+        prefs.write_text("- Guard hooks (agy): no, 2026-12-13\n", encoding="utf-8")
+        self.assertEqual(mod.guard_hook_offers(tmp_path, sanctum, home=home), [])
+
+    def test_a_bare_agents_folder_is_not_taken_for_antigravity(self):
+        sanctum = _make_sanctum(self.tmp_path)
+        (self.tmp_path / ".agents").mkdir()
+        self.assertEqual(mod.guard_hook_offers(self.tmp_path, sanctum, home=self.tmp_path / "nohome"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

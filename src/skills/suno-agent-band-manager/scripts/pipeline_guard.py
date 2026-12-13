@@ -4,7 +4,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Claude Code hooks for Mac: the pipeline guard (Stop) and the Dominion guard (PreToolUse).
+"""Hooks for Mac (Claude Code and Antigravity): the pipeline guard (Stop) and the Dominion guard (PreToolUse).
 
 **Stop hook (default).** When the assistant's last message carries a Suno
 package, it checks three things, all from structure:
@@ -57,7 +57,18 @@ allow gets an ``ask`` decision, so the owner approves or refuses the write.
 When the sanctum, its CREED.md or ``validate_path.py`` is absent, or the
 transcript can't be read, the hook stays silent (a note on stderr).
 
-Both hooks read the Claude Code hook JSON on stdin, always exit 0, and are
+**Antigravity (``--host agy``).** The same two checks run as Antigravity
+hooks (``.agents/hooks.json``): ``Stop`` for the pipeline guard and
+``PreToolUse`` on ``write_file``/``edit_file`` for the Dominion guard. Its
+camelCase hook input is translated to the shape above, and its transcript steps
+(``USER_INPUT``, ``PLANNER_RESPONSE``, tool output) are read as the matching
+Claude Code entries: ``read_file`` of a skill's ``SKILL.md`` is how Antigravity
+loads a skill, so it counts as the skill running; ``run_command`` is a Bash run;
+a subagent is followed into the transcript Antigravity logs for it. A blocked
+stop answers ``{"decision": "continue", "reason": ...}`` and a Dominion miss
+``{"decision": "ask", "reason": ...}``.
+
+Both hooks read the hook JSON on stdin, always exit 0, and are
 installed by ``configure_guard.py``. Stdlib-only, run on bare ``python3`` so a
 hook that fires on every turn stays fast.
 """
@@ -75,7 +86,7 @@ from pathlib import Path
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Claude Code hooks for Mac. Default (Stop hook): when the last "
+            "Hooks for Mac (Claude Code; --host agy for Antigravity). Default (Stop hook): when the last "
             "assistant message holds a Suno package, block it unless "
             "suno-style-prompt-builder (style prompt, exclude styles or wild "
             "card shown) and suno-lyric-transformer (tagged lyrics shown) ran "
@@ -95,6 +106,12 @@ def build_parser() -> argparse.ArgumentParser:
             "transcript_path, cwd; output when not allowed: hookSpecificOutput "
             "with permissionDecision \"ask\". Exit code is always 0."
         ),
+    )
+    parser.add_argument(
+        "--host",
+        choices=("claude", "agy"),
+        default="claude",
+        help="Hook host: claude (Claude Code, default) or agy (Antigravity CLI .agents/hooks.json)",
     )
     parser.add_argument(
         "--dominion",
@@ -378,6 +395,90 @@ def is_owner_prompt(entry: dict) -> bool:
     return not _entry_text(entry).lstrip().startswith(_NON_PROMPT_PREFIXES)
 
 
+# ---------------------------------------------------------------------------
+# Antigravity (agy) transcripts, read as Claude Code entries
+# ---------------------------------------------------------------------------
+
+AGY_STEP_TYPES = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "SYSTEM_MESSAGE")
+AGY_BRAIN = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+_AGY_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
+_AGY_SLASH_RE = re.compile(r"^/([\w.:-]+) is a \[Slash Command\]", re.MULTILINE)
+_AGY_SUBAGENT_RE = re.compile(r'"logAbsoluteUri":\s*"file://([^"]+)"')
+_AGY_SENDER_RE = re.compile(r"\bsender=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b")
+_SKILL_MD_RE = re.compile(r"/(suno-[\w-]+)/SKILL\.md$")
+
+
+def _agy_arg(value):
+    """Antigravity logs each tool argument JSON-encoded ("\"/path\""); decode it."""
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except ValueError:
+            return value
+        return decoded
+    return value
+
+
+def _agy_tool_use(step: int, n: int, call: dict) -> list[dict]:
+    name = call.get("name")
+    args = {k: _agy_arg(v) for k, v in (call.get("args") or {}).items()}
+    use_id = f"agy-{step}-{n}"
+    if name == "read_file":
+        path = str(args.get("Path", "")).replace("\\", "/")
+        uses = [{"type": "tool_use", "id": use_id, "name": "Read", "input": {"file_path": path}}]
+        m = _SKILL_MD_RE.search(path)
+        if m:  # Antigravity loads a skill by reading its SKILL.md
+            uses.append({"type": "tool_use", "id": use_id + "s", "name": "Skill", "input": {"skill": m.group(1)}})
+        return uses
+    if name == "run_command":
+        return [{"type": "tool_use", "id": use_id, "name": "Bash", "input": {"command": str(args.get("CommandLine", ""))}}]
+    if name in AGY_WRITE_TOOLS:
+        path = next((args[k] for k in AGY_PATH_KEYS if args.get(k)), "")
+        return [{"type": "tool_use", "id": use_id, "name": AGY_WRITE_TOOLS[name], "input": {"file_path": str(path)}}]
+    return [{"type": "tool_use", "id": use_id, "name": f"agy:{name}", "input": args}]
+
+
+def agy_entry(step: dict) -> dict | None:
+    """One Antigravity transcript step as a Claude Code transcript entry (None to skip)."""
+    kind = step.get("type")
+    content = step.get("content") or ""
+    if kind == "USER_INPUT":
+        m = _AGY_REQUEST_RE.search(content)
+        text = m.group(1) if m else content
+        commands = "".join(f"<command-name>/{c}</command-name>" for c in _AGY_SLASH_RE.findall(content))
+        return {"type": "user", "message": {"role": "user", "content": (commands + "\n" + text) if commands else text}}
+    if kind == "PLANNER_RESPONSE":
+        items = [{"type": "text", "text": content}] if content else []
+        for n, call in enumerate(step.get("tool_calls") or []):
+            items.extend(_agy_tool_use(step.get("step_index", 0), n, call))
+        return {"type": "assistant", "message": {"role": "assistant", "content": items}}
+    if kind in ("GENERIC", "SYSTEM_MESSAGE"):
+        m = _AGY_SUBAGENT_RE.search(content)
+        if m:  # a subagent was started: its own transcript is logged here
+            return {"agySubagent": m.group(1)}
+        entry = {"agyResult": content}
+        sender = _AGY_SENDER_RE.search(content) if kind == "SYSTEM_MESSAGE" else None
+        if sender:  # a subagent reporting back, like a task notification
+            entry["agySubagent"] = str(AGY_BRAIN / sender.group(1) / ".system_generated" / "logs" / "transcript.jsonl")
+        return entry
+    return None
+
+
+def _is_agy_step(entry: dict) -> bool:
+    return "step_index" in entry and entry.get("type") in AGY_STEP_TYPES + ("CHECKPOINT", "ERROR_MESSAGE")
+
+
+def agy_last_message(path: Path) -> str:
+    """The text of the last model response in an Antigravity transcript."""
+    last = ""
+    for entry in read_entries(path, needle="PLANNER_RESPONSE"):
+        if entry.get("type") == "assistant":
+            text = _entry_text(entry)
+            if text.strip():
+                last = text
+    return last
+
+
 def read_entries(path: Path, needle: str | None = None):
     """Yield the dict entries of a JSONL transcript, streaming. With ``needle``,
     only lines containing it are parsed. Raises TranscriptUnavailable."""
@@ -393,6 +494,8 @@ def read_entries(path: Path, needle: str | None = None):
                     entry = json.loads(line)
                 except json.JSONDecodeError:
                     continue
+                if isinstance(entry, dict) and _is_agy_step(entry):
+                    entry = agy_entry(entry)
                 if isinstance(entry, dict):
                     yield entry
     except (OSError, UnicodeDecodeError) as exc:
@@ -534,6 +637,8 @@ def _subagent_transcript(
     """The subagent's own transcript, <session>/subagents/agent-<agentId>.jsonl:
     by agentId, else by the toolUseId (or, for a named teammate, the name) in
     its .meta.json."""
+    if agent_id and agent_id.endswith(".jsonl") and Path(agent_id).is_file():
+        return Path(agent_id)  # an Antigravity subagent's logged transcript
     folder = transcript_path.with_suffix("") / "subagents"
     if agent_id:
         candidate = folder / f"agent-{agent_id}.jsonl"
@@ -607,6 +712,15 @@ def scan_session(transcript_path: str) -> Session:
             session.turns.append(Turn())
             continue
         turn = session.turns[-1]
+        if entry.get("agySubagent") or "agyResult" in entry:
+            # Antigravity: a subagent started or reporting back is followed into
+            # its own logged transcript; any skill return in the text counts.
+            if entry.get("agySubagent"):
+                log = entry["agySubagent"]
+                turn.agents[f"agy:{log}"] = (None, log, None)
+            if entry.get("agyResult"):
+                turn.skills |= session.note_returns(entry["agyResult"])
+            continue
         sidechain = bool(entry.get("isSidechain"))
         for tool_use in _extract_tool_uses(entry):
             if sidechain:
@@ -894,7 +1008,7 @@ def run_stop_hook(input_data: dict) -> dict | None:
 
 def find_project_root(input_data: dict) -> Path | None:
     """The nearest folder holding _bmad/, from $CLAUDE_PROJECT_DIR or the hook's cwd."""
-    for start in (os.environ.get("CLAUDE_PROJECT_DIR"), input_data.get("cwd")):
+    for start in (os.environ.get("CLAUDE_PROJECT_DIR"), input_data.get("cwd"), *(input_data.get("workspace_paths") or [])):
         if not start:
             continue
         here = Path(start).resolve()
@@ -988,6 +1102,70 @@ def run_dominion_hook(input_data: dict, script_dir: Path | None = None) -> dict 
     }
 
 
+# ---------------------------------------------------------------------------
+# Antigravity hook input and output
+# ---------------------------------------------------------------------------
+
+# The write tools by the name the model calls them and by the step type a hook
+# matcher may see (lowercased, CORTEX_STEP_TYPE_ dropped).
+AGY_WRITE_TOOLS = {
+    "write_file": "Write", "write_to_file": "Write", "write_blob": "Write",
+    "edit_file": "Edit", "replace_file_content": "Edit", "multi_replace_file_content": "Edit",
+    "code_action": "Edit", "file_change": "Edit", "propose_code": "Edit", "edit_notebook": "NotebookEdit",
+}
+AGY_WRITE_MATCHER = "|".join(AGY_WRITE_TOOLS)
+AGY_PATH_KEYS = ("Path", "TargetFile", "AbsolutePath", "FilePath", "File", "path", "file_path")
+
+
+def agy_transcript(data: dict) -> str:
+    """The transcript Antigravity names, else the one it logs for the conversation."""
+    named = data.get("transcriptPath")
+    if named and Path(named).is_file():
+        return named
+    conversation = data.get("conversationId")
+    if conversation:
+        logged = AGY_BRAIN / conversation / ".system_generated" / "logs" / "transcript.jsonl"
+        if logged.is_file():
+            return str(logged)
+    return named or ""
+
+
+def from_agy(data: dict, dominion: bool) -> dict | None:
+    """Antigravity's camelCase hook input in the shape the checks read (None: nothing to check)."""
+    common = {
+        "transcript_path": agy_transcript(data),
+        "cwd": data.get("cwd"),
+        "workspace_paths": data.get("workspacePaths") or [],
+    }
+    if dominion:
+        call = data.get("toolCall") or {}
+        tool = AGY_WRITE_TOOLS.get(call.get("name"))
+        if not tool:
+            return None
+        args = call.get("args") or {}
+        path = next((_agy_arg(args[k]) for k in AGY_PATH_KEYS if args.get(k)), None)
+        if not path:
+            return None
+        return {**common, "tool_name": tool, "tool_input": {"file_path": str(path)}}
+    if data.get("terminationReason") not in (None, "", "NO_TOOL_CALL"):
+        return None  # an error, a cancel or a limit: not a finished reply
+    message = ""
+    if common["transcript_path"]:
+        try:
+            message = agy_last_message(Path(common["transcript_path"]))
+        except TranscriptUnavailable as exc:
+            note(f"{exc}; no pipeline check.")
+    return {**common, "stop_hook_active": bool(data.get("continuationActive")), "last_assistant_message": message}
+
+
+def to_agy(decision: dict, dominion: bool) -> dict:
+    """A Claude Code hook decision as Antigravity's hook output."""
+    if dominion:
+        reason = (decision.get("hookSpecificOutput") or {}).get("permissionDecisionReason", "")
+        return {"decision": "ask", "reason": reason}
+    return {"decision": "continue", "reason": decision.get("reason", "")}
+
+
 def main():
     args = build_parser().parse_args()
     try:
@@ -997,12 +1175,20 @@ def main():
     if not isinstance(input_data, dict):
         sys.exit(0)
     try:
-        decision = run_dominion_hook(input_data) if args.dominion else run_stop_hook(input_data)
+        if args.host == "agy":
+            input_data = from_agy(input_data, args.dominion)
+        decision = None
+        if input_data is not None:
+            decision = run_dominion_hook(input_data) if args.dominion else run_stop_hook(input_data)
+        if decision and args.host == "agy":
+            decision = to_agy(decision, args.dominion)
     except Exception as exc:  # a hook must never crash the turn
         note(f"internal error, check skipped: {exc!r}")
         decision = None
     if decision:
         print(json.dumps(decision))
+    elif args.host == "agy":
+        print("{}")  # Antigravity reads a JSON object from every hook
     sys.exit(0)
 
 

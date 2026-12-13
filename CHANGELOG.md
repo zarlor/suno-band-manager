@@ -4,6 +4,26 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.8] - 2026-12-13
+
+Patch release. The tools for jobs a coding agent can't do itself (listening to a song, drawing an image, rendering video) were checked end to end from Claude Code. Listening (Gemini via agy) and local video (ComfyUI + Wan 2.2) worked. Image generation did not: outside an Antigravity session, `agy` mode wrote a prompt card and stopped, so Claude Code, Codex and Gemini CLI never got a picture.
+
+### Fixed
+
+- **`external_frames.py` 1.1.0 draws through agy from any host (+5 tests):** outside Antigravity, `--provider agy` runs `agy -p` headless in an empty folder, waits for the saved image, checks it is a real PNG/JPEG/WebP/BMP, and saves it like the API providers do. This applies to both `cover` and `generate`. Inside an Antigravity session it still writes the brief for Antigravity's own `image-generator`, so no second agy is started. `SUNO_AGY_HEADLESS=1` / `0` forces either way, and `SUNO_AGY_BIN` names the binary.
+
+### Changed
+
+- **`auto` prefers the agy subscription over pay-per-use API keys:** when `agy` is installed, it is chosen before `GEMINI_API_KEY`, `OPENAI_API_KEY` or `XAI_API_KEY`, so nobody is billed per image by surprise. `SUNO_VISUALS_IMAGE_PROVIDER` and `workflow.external_image_provider` still override.
+- **`references/suno-visuals-mcp.md`, new "Image providers" section:** who pays for each provider, what it needs, its test status, how a host with no image tool of its own gets real images, and how to load an API key kept in a `.env` for one command only. `customize.toml` points to it.
+- **`suno-feedback-elicitor/references/gemini-audio-analysis.md`:** the same cost and key-file note for the listen tool.
+
+### Upgrade at a glance (existing installs)
+
+- `git pull` (or `npx skills update`). With agy installed, covers and frames now come back as images from any host. To keep using an API key instead, set `external_image_provider` (via `bmad-customize`) or `SUNO_VISUALS_IMAGE_PROVIDER`.
+
+---
+
 ## [5.2.7] - 2026-12-13
 
 Patch release. A keeper measured outside the keeper routine could quietly miss its section map. A helper told to analyze "blind" (without the lyrics, to keep its readings unbiased) can't run the section map, which needs the lyrics, and nothing noticed. Mac now checks every recent keeper's measurements on waking.

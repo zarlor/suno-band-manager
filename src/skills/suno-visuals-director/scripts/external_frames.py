@@ -15,12 +15,18 @@ Zero third-party dependencies — runs instantly via `uv run`.
 
 Providers (`--provider`):
   - `auto`          : Honors `SUNO_VISUALS_IMAGE_PROVIDER` if set; else picks
-                      `gemini` (`GEMINI_API_KEY`/`GOOGLE_API_KEY`), then `openai`
-                      (`OPENAI_API_KEY`), then `xai` (`XAI_API_KEY`), then `agy`
-                      if Antigravity CLI is on PATH, else `manual`.
-  - `agy`           : Emits a ready-to-run manifest + per-shot prompt briefs for
-                      Antigravity's built-in `image-generator` subagent (uses
-                      Antigravity subscription tokens, zero per-use API billing).
+                      `agy` when the Antigravity CLI is on PATH (subscription
+                      limits the owner already pays for, no per-image billing),
+                      then the pay-per-use APIs: `gemini` (`GEMINI_API_KEY`/
+                      `GOOGLE_API_KEY`), `openai` (`OPENAI_API_KEY`), `xai`
+                      (`XAI_API_KEY`); else `manual`.
+  - `agy`           : Antigravity's image generation on the owner's subscription.
+                      Run from any other host (Claude Code, Codex, Gemini CLI),
+                      the script drives `agy -p` headless and saves the image
+                      itself. Run inside an Antigravity session, it writes the
+                      manifest + prompt briefs for Antigravity's own
+                      `image-generator` instead of starting a nested agy
+                      (`SUNO_AGY_HEADLESS=1` / `0` forces either way).
   - `gemini`        : Gemini Developer REST API (`gemini-3-pro-image-preview`
                       with automatic fallback to `imagen-4.0-generate-001`, or
                       override via `--model`). Live-tested provider family.
@@ -69,7 +75,9 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -78,7 +86,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_NAME = "external-frames"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Suno visuals-upload-create image cap (10 MB)
 DEFAULT_TIMEOUT_SECONDS = 120
@@ -169,15 +177,83 @@ def resolve_provider(requested: str) -> tuple[str, str]:
     env_pref = os.environ.get("SUNO_VISUALS_IMAGE_PROVIDER", "").strip().lower()
     if env_pref in ("agy", "gemini", "openai", "xai", "openai-compat", "manual"):
         return env_pref, "env:SUNO_VISUALS_IMAGE_PROVIDER"
+    # A subscription the owner already pays for comes before per-image billing.
+    if shutil.which("agy"):
+        return "agy", "auto:agy_on_path"
     if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
         return "gemini", "auto:GEMINI_API_KEY"
     if os.environ.get("OPENAI_API_KEY"):
         return "openai", "auto:OPENAI_API_KEY"
     if os.environ.get("XAI_API_KEY"):
         return "xai", "auto:XAI_API_KEY"
-    if shutil.which("agy"):
-        return "agy", "auto:agy_on_path"
     return "manual", "auto:no_api_key_fallback_manual"
+
+
+def inside_agy() -> bool:
+    """True when this script runs inside an Antigravity session (an `agy`
+    process among its ancestors), where Antigravity's own image-generator does
+    the drawing. `SUNO_AGY_HEADLESS=1` says no (drive agy headless anyway),
+    `=0` says yes (write the brief only)."""
+    forced = os.environ.get("SUNO_AGY_HEADLESS", "").strip()
+    if forced in ("0", "1"):
+        return forced == "0"
+    pid = os.getppid()
+    for _ in range(64):
+        if pid <= 1:
+            return False
+        try:
+            comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        except OSError:
+            return False  # no /proc (macOS, Windows): drive agy headless
+        if comm == "agy":
+            return True
+        try:
+            pid = int(stat.rsplit(")", 1)[1].split()[1])
+        except (IndexError, ValueError):
+            return False
+    return False
+
+
+def generate_via_agy(
+    prompt: str,
+    *,
+    aspect: str,
+    model: str | None = None,
+    timeout: int = 600,
+    agy_bin: str | None = None,
+) -> tuple[bytes, str]:
+    """Draw one image with Antigravity's image generation, driving `agy -p`
+    headless in an empty folder (so no project instructions load), and return
+    its bytes. Raises RuntimeError when agy is missing, fails or saves nothing."""
+    exe = agy_bin or os.environ.get("SUNO_AGY_BIN") or shutil.which("agy")
+    if not exe:
+        raise RuntimeError("`agy` (Antigravity CLI) not found on PATH.")
+    with tempfile.TemporaryDirectory(prefix="suno-agy-image-") as work:
+        target = Path(work) / "image.png"
+        ask = (
+            "Use your image generation tool to create exactly one image and save it to "
+            f"{target} . Aspect ratio {aspect}. Image prompt:\n\n{prompt}\n\n"
+            "Do nothing else. Reply with only the saved path."
+        )
+        cmd = [exe, "-p", ask, "--mode", "accept-edits", "--output-format", "json",
+               "--disable-slash-commands", "--print-timeout", f"{timeout}s"]
+        if model:
+            cmd += ["--model", model]
+        try:
+            proc = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=timeout + 30)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"agy timed out after {timeout}s without an image.")
+        except OSError as exc:
+            raise RuntimeError(f"Failed to launch agy ({exe}): {exc.strerror or exc}")
+        saved = [f for f in Path(work).iterdir() if f.is_file() and f.suffix.lower() in ALLOWED_EXTS]
+        if not saved:
+            detail = (proc.stderr or proc.stdout or "").strip()[-400:]
+            raise RuntimeError(f"agy saved no image (exit {proc.returncode}). {detail}".strip())
+        raw = (target if target.is_file() else saved[0]).read_bytes()
+        if not detect_image_mime(raw):
+            raise RuntimeError("agy saved a file that is not a PNG, JPEG, WebP or BMP image.")
+        return raw, f"agy:{model or 'default'}"
 
 
 def compose_shot_prompt(plan: dict[str, Any], shot: dict[str, Any]) -> str:
@@ -694,6 +770,8 @@ def _run_provider_image(
     api_key_env: str,
     timeout: int,
 ) -> tuple[bytes, str]:
+    if provider == "agy":
+        return generate_via_agy(prompt, aspect=aspect, model=model, timeout=max(timeout, 600))
     if provider == "gemini":
         return generate_via_gemini(prompt, aspect=aspect, model=model, timeout=timeout)
     if provider == "openai":
@@ -796,7 +874,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         song_ids = [s.strip() for s in (args.song_ids or "").split(",") if s.strip()]
 
-        if provider in ("manual", "agy"):
+        if provider == "manual" or (provider == "agy" and inside_agy()):
             out_dir.mkdir(parents=True, exist_ok=True)
             suggested = out_dir / f"{stem}.png"
             card_path = out_dir / f"{stem}-prompt.md"
@@ -997,7 +1075,7 @@ def main(argv: list[str] | None = None) -> None:
         for i, s in enumerate(target_shots, start=1)
     ]
 
-    if provider in ("manual", "agy"):
+    if provider == "manual" or (provider == "agy" and inside_agy()):
         cards_path, manifest_path = _write_prompt_cards(plan, prompt_items, out_dir, provider)
         next_step = (
             "Invoke Antigravity's built-in `image-generator` subagent on each item in `frames-manifest.json`, then run `external_frames.py scan`."
@@ -1046,7 +1124,11 @@ def main(argv: list[str] | None = None) -> None:
             )
             continue
         try:
-            if provider == "gemini":
+            if provider == "agy":
+                raw, used_model = generate_via_agy(
+                    item["prompt"], aspect=aspect, model=args.model, timeout=max(args.timeout, 600)
+                )
+            elif provider == "gemini":
                 raw, used_model = generate_via_gemini(
                     item["prompt"], aspect=aspect, model=args.model, timeout=args.timeout
                 )

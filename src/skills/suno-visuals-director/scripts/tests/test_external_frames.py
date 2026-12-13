@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -74,7 +75,7 @@ def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedP
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
-        env=env,
+        env={**os.environ, **env} if env else None,
         check=False,
     )
 
@@ -119,13 +120,64 @@ def test_resolve_provider_priority(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ef.resolve_provider("auto") == ("xai", "env:SUNO_VISUALS_IMAGE_PROVIDER")
 
 
+def test_auto_prefers_agy_subscription_over_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SUNO_VISUALS_IMAGE_PROVIDER", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-test")
+    monkeypatch.setattr(ef.shutil, "which", lambda cmd: "/usr/bin/agy" if cmd == "agy" else None)
+    assert ef.resolve_provider("auto") == ("agy", "auto:agy_on_path")
+
+
+def _fake_agy(tmp_path: Path, body: str) -> str:
+    """A stand-in `agy` that saves (or fails to save) an image where it is told."""
+    exe = tmp_path / "agy"
+    exe.write_text(f"#!{sys.executable}\nimport re, sys\nask = sys.argv[sys.argv.index('-p') + 1]\n"
+                   "target = re.search(r'save it to (\\S+)', ask).group(1)\n" + body, encoding="utf-8")
+    exe.chmod(0o755)
+    return str(exe)
+
+
+def test_generate_via_agy_returns_the_saved_image(tmp_path: Path) -> None:
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 16).decode()
+    exe = _fake_agy(tmp_path, f"import base64\nopen(target, 'wb').write(base64.b64decode('{png}'))\nprint('{{}}')\n")
+    raw, model = ef.generate_via_agy("a lantern", aspect="1:1", agy_bin=exe, timeout=30)
+    assert raw.startswith(b"\x89PNG") and model == "agy:default"
+
+
+def test_generate_via_agy_fails_loudly_when_nothing_is_saved(tmp_path: Path) -> None:
+    exe = _fake_agy(tmp_path, "print('{\"status\": \"ERROR\"}')\nsys.exit(1)\n")
+    with pytest.raises(RuntimeError):
+        ef.generate_via_agy("a lantern", aspect="1:1", agy_bin=exe, timeout=30)
+
+
+def test_cover_with_agy_outside_agy_saves_the_image(tmp_path: Path) -> None:
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 16).decode()
+    exe = _fake_agy(tmp_path, f"import base64\nopen(target, 'wb').write(base64.b64decode('{png}'))\n")
+    out_dir = tmp_path / "covers"
+    proc = _run("cover", "--title", "Harbor Lights", "--prompt", "a lantern", "--out-dir", str(out_dir),
+                "--provider", "agy", env={"SUNO_AGY_HEADLESS": "1", "SUNO_AGY_BIN": exe})
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["result_status"] == "generated" and data["provider"] == "agy"
+    assert Path(data["file"]).read_bytes().startswith(b"\x89PNG")
+
+
+def test_inside_agy_follows_the_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUNO_AGY_HEADLESS", "0")
+    assert ef.inside_agy() is True
+    monkeypatch.setenv("SUNO_AGY_HEADLESS", "1")
+    assert ef.inside_agy() is False
+
+
 def test_generate_manual_and_agy_write_prompt_cards(tmp_path: Path) -> None:
     plan_file = tmp_path / "plan.json"
     plan_file.write_text(json.dumps(_sample_plan()), encoding="utf-8")
 
     for provider in ("manual", "agy"):
         out_dir = tmp_path / f"frames-{provider}"
-        proc = _run("generate", "--plan", str(plan_file), "--out-dir", str(out_dir), "--provider", provider)
+        # Inside an Antigravity session agy writes briefs; SUNO_AGY_HEADLESS=0 says so,
+        # and keeps a test run from starting the real agy.
+        proc = _run("generate", "--plan", str(plan_file), "--out-dir", str(out_dir), "--provider", provider,
+                    env={"SUNO_AGY_HEADLESS": "0"})
         assert proc.returncode == 0, proc.stderr
         data = json.loads(proc.stdout)
         assert data["status"] == "pass"

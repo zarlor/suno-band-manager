@@ -37,8 +37,10 @@ comfyui_server = "127.0.0.1:8188"
 #   "local"    = upload pre-made local image files from `<storyboard_output_path>/frames/`
 keyframe_source = "ask"
 
-# Default provider passed to `scripts/external_frames.py` when `keyframe_source = "external"`:
+# Default provider passed to `scripts/external_frames.py` (covers and external keyframes):
 #   "auto" | "agy" | "gemini" | "openai" | "xai" | "openai-compat" | "manual"
+#   auto = agy (subscription) when installed, else the first API key found (billed per image), else manual.
+#   Who pays and how each host gets an image: references/suno-visuals-mcp.md, "Image providers".
 external_image_provider = "auto"
 
 # Instruction run when the storyboard handoff completes (Step 2), after a

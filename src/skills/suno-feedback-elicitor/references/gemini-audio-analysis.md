@@ -48,6 +48,8 @@ uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --b
 uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --emit-prompt --format text
 ```
 
+`agy` runs on the owner's Antigravity subscription (no per-call bill); `api` bills the key. The key is read from the environment only: when the owner keeps it in a file (a project's `.env`) and asks for the API, load it for that one command, `(set -a; . /path/to/.env; set +a; uv run ".../gemini_listen.py" ... --backend api)`, and never print it. Tested from Claude Code, the `agy` backend hears the audio itself (instrumentation, entries, feel), not just the anchors.
+
 The helper automatically reads existing local archives (`-summary`, `-beat-grid`, `-vocal-placement`, `-section-map`), runs `analyze_audio.py` on demand when `--run-local` is passed, supports `--blind` for unanchored diagnostics, and archives JSON to `docs/audio-analysis/songs/[<band-slug>/]<song-slug>-gemini-listen.json` (zero third-party dependencies).
 
 ### Anchored Qualitative Pass (Recommended — After Local Scripts)

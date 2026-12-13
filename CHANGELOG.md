@@ -4,6 +4,36 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.5] - 2026-12-13
+
+Patch release for anyone who runs the module through more than one host or model (Claude Code, Gemini CLI, Antigravity, Codex). Each host keeps its own private memory, conversation cache and scratch folders, and none can read another's. After a few days of work split between two hosts, songs were finished on one with no record the other could find, and an analysis script lived only in one host's scratch folder. This release keeps the shared record in the project and checks it on every waking.
+
+### Added
+
+- **Unrecorded-keeper check (`suno-agent-band-manager/scripts/_keeper_records.py`, +10 tests):** lists audio in `docs/audio/<band>/` changed in the last 14 days that has no songbook entry, decision-log entry or `memory/work/current.md` bullet. Mac's wake reports it as `unrecorded_keepers` with a warning, `references/activation.md` has him gather what the project holds and rebuild the record with you, and `validate_sanctum.py` runs it as check 11 (`keeper_unrecorded`). It honours the configured songbook and band-profile folders and leaves older catalogs alone.
+- **Harmonic-layer key and brightness per section (`suno-feedback-elicitor/scripts/section_map.py` 1.3.0, +3 tests):** each section now also carries `harmonic_key`: a Krumhansl-Schmuckler reading of the HPSS harmonic component, so drums and transients don't pull it, with the runner-up key and `major_minus_minor_r` (how close the section sits to its relative major or minor). It also carries `centroid_hz` (spectral centroid). The existing `key` and `key_confidence` fields are unchanged. The text table shows both new columns.
+
+### Changed
+
+- **One memory, whatever the host (`HOW-I-REMEMBER-template.md`, new section; `references/save-memory.md` step 9):** durable knowledge goes to Mac's sanctum or `docs/`, and a host's private store holds at most a pointer. A scratch file a record cites gets copied into the project first, and a keeper's record lands in the session that picked it. Save Memory now also checks the hosts' own notes and reruns the keeper check.
+- **Use the installed tool before building one (`CREED-template.md`, Specialist Skill Rule core):** before writing a script, read the owning skill's references for what it already measures. A real gap is a module change, not a one-off script whose numbers can't be rerun or compared with the next take.
+- **Root standing orders (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, identical):** new sections on one memory across hosts and models, on using the installed tools before building new ones, and on changing the module through BMad's `bmad-toolsmith` and `bmad-eval`. Antigravity reads `GEMINI.md` and `AGENTS.md`, so it gets them too.
+- **`INSTALLATION.md`:** an Antigravity (`agy`) section, and a note that the pipeline and Dominion guard hooks are Claude Code hooks. Antigravity has its own hook system (`.agents/hooks.json`), but the guard hasn't been ported there or tested yet.
+- **`references/audio-analysis-scripts.md`:** documents the new `section_map.py` fields.
+
+### Fixed
+
+- **`suno-visuals-director` tests now run under the module's runner (`scripts/tests/`):** two files were written for pytest and the folder had no package marker, so `uv run dev-tools/run-tests.py` failed on that suite. A small `pytest_shim.py` runs them on unittest unchanged; all 27 now run (2 skip when the optional `av`/`scipy` packages are absent).
+- **Examples and test fixtures use made-up titles:** a few in `suno-visuals-director` and `suno-lyric-transformer` had picked up the maintainer's own song and band names.
+
+### Upgrade at a glance (existing installs)
+
+- `git pull` (or `npx skills update`). Mac's next waking offers the template upgrade: two safe changes (one new HOW-I-REMEMBER section, and one paragraph added to the Specialist Skill Rule core). Take them.
+- If you've been working through more than one host, the first waking may list keepers with no record. Let Mac walk them with you; nothing is changed until you confirm.
+- Skills-CLI installs don't get the root `CLAUDE.md` / `GEMINI.md` / `AGENTS.md`. The same rules reach Mac through his sanctum templates.
+
+---
+
 ## [5.2.4] - 2026-12-12
 
 *(Apologies for the rapid-fire update cycle right on the heels of `v5.2.3` — live field-testing of the new local ComfyUI Wan 2.2 looping toolkit and Suno v6 Cover + Voice workflows surfaced several high-impact findings that we wanted to get into everyone's hands immediately rather than letting users hit the same traps.)*

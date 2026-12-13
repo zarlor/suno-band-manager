@@ -169,6 +169,23 @@ def tool_updates(sanctum: Path, skill_dir: Path) -> tuple[dict | None, str | Non
         return None, None
 
 
+def keeper_records(project_root: Path, sanctum: Path, config: dict) -> list[dict] | None:
+    """Recent keepers in docs/audio/ that no songbook entry, decision log or
+    current.md bullet mentions (_keeper_records.py). None when it can't be checked."""
+    try:
+        spec = spec_from_file_location("_keeper_records", Path(__file__).resolve().parent / "_keeper_records.py")
+        mod = module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.unrecorded_keepers(
+            project_root,
+            sanctum,
+            songbook_folder=config.get("songbook_folder"),
+            band_profiles_folder=config.get("band_profiles_folder"),
+        )
+    except Exception:  # noqa: BLE001 — a broken record check must not stop the wake
+        return None
+
+
 def locate(project_root: Path, sanctum_dir: str | None = None) -> tuple[Path, dict]:
     """The sanctum to wake from: the v7 path, or a v1/v2 store at the legacy path."""
     return _seed.locate_sanctum(project_root, sanctum_dir)
@@ -439,7 +456,14 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         mode = "SCAFFOLD_FAILED"
     upgrade = None
     tools = None
+    unrecorded = None
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
+        unrecorded = keeper_records(project_root, sanctum, config["values"])
+        if unrecorded:
+            warnings.append(
+                f"{len(unrecorded)} recent keeper(s) in docs/audio/ have no record "
+                "(see unrecorded_keepers). Follow references/activation.md."
+            )
         upgrade = template_upgrade(project_root, sanctum, skill_dir)
         if upgrade and (upgrade["safe"] or upgrade["integrate"]):
             warnings.append(
@@ -477,6 +501,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "memory": _seed.tending_state(sanctum) | {"undistilled_raw": len(_seed.undistilled_raw(sanctum))},
         "template_upgrade": upgrade,
         "tool_updates": tools,
+        "unrecorded_keepers": unrecorded,
         "warnings": warnings,
     }
     if scaffold is not None:

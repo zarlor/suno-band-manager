@@ -29,7 +29,12 @@ Compares a render with the lyrics it was generated from, section by section:
    or tail of 5 s or more gets its own row.
 4. Each section gets: mix loudness and the step from the section before,
    vocal-minus-band loudness (LU), tempo and feel (Beat This! when the PyTorch
-   audio tools are on, else librosa), and key. With librosa, a second
+   audio tools are on, else librosa), key, and the harmonic-layer key
+   (`harmonic_key`: Krumhansl-Schmuckler over the chroma of the HPSS harmonic
+   component, so drums and transients don't pull the reading; with the
+   runner-up key and the best-major minus best-minor correlation, which says
+   how close a section sits to its relative major or minor) and spectral
+   centroid (brightness, Hz). With librosa, a second
    overall reading at a slow starting tempo (start_bpm=80) is reported too;
    ~2x apart from the default reading flags a likely halftime ambiguity.
 
@@ -101,7 +106,7 @@ from tempo_source import (SOURCE_LABELS, SHIFT_THRESHOLD, add_tempo_source_arg, 
                           slow_prior_fields, resolve_tempo_source, usable)
 
 SCRIPT_NAME = "section-map"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 INSTALL_CMD = f"uv run {Path(__file__).resolve()}  (provisions every dependency from the PEP 723 header)"
 DEMUCS_MODEL = "htdemucs"
 WHISPER_MODEL = "medium"
@@ -756,6 +761,29 @@ def outside_spans(blocks, spans, min_s=3.0):
 
 # ---------------------------------------------------------------- audio
 
+def key_ranking(chroma_mean):
+    """All 24 keys by Krumhansl-Schmuckler correlation, best first, plus how far
+    the best major reading sits above the best minor one."""
+    import numpy as np
+
+    scored = []
+    for i in range(12):
+        rolled = np.roll(chroma_mean, -i)
+        for profile, mode in ((MAJOR_PROFILE, "major"), (MINOR_PROFILE, "minor")):
+            c = float(np.corrcoef(rolled, profile)[0, 1])
+            scored.append((round(c, 3) if np.isfinite(c) else -1.0, f"{PITCH_CLASSES[i]} {mode}", mode))
+    scored.sort(key=lambda item: -item[0])
+    best_major = next(r for r, _, mode in scored if mode == "major")
+    best_minor = next(r for r, _, mode in scored if mode == "minor")
+    return {
+        "key": scored[0][1],
+        "r": scored[0][0],
+        "runner_up": scored[1][1],
+        "runner_up_r": scored[1][0],
+        "major_minus_minor_r": round(best_major - best_minor, 3),
+    }
+
+
 def key_of(chroma_mean):
     import numpy as np
 
@@ -859,8 +887,11 @@ def beat_times_for(path, y_mono_22k, source):
     return librosa.frames_to_time(beats, sr=22050), float(np.atleast_1d(tempo)[0]), "librosa"
 
 
-def measure_sections(entries, y, stems, sr, meter, chroma, beat_times, overall_bpm):
-    """Add mix/vocal loudness, step, tempo/feel and key to every placed section."""
+def measure_sections(entries, y, stems, sr, meter, chroma, beat_times, overall_bpm, harmonic_chroma=None,
+                     centroid=None):
+    """Add mix/vocal loudness, step, tempo/feel, key, harmonic-layer key and
+    centroid to every placed section. The chroma and centroid frames are
+    hop 512 at 22050 Hz."""
     import numpy as np
 
     from loudness import integrated
@@ -870,7 +901,7 @@ def measure_sections(entries, y, stems, sr, meter, chroma, beat_times, overall_b
     prev_lufs = None
     for e in entries:
         for k in ("mix_lufs", "step_lu", "vocal_minus_band_lu", "vocal_present", "bpm", "feel", "key",
-                  "key_confidence"):
+                  "key_confidence", "harmonic_key", "centroid_hz"):
             e.setdefault(k, None)
         if e["start_s"] is None or e["end_s"] is None or e["end_s"] - e["start_s"] < 1.0:
             continue
@@ -894,6 +925,10 @@ def measure_sections(entries, y, stems, sr, meter, chroma, beat_times, overall_b
         fa, fb = int(e["start_s"] * 22050 / 512), int(e["end_s"] * 22050 / 512)
         if fb - fa >= 10:
             e["key"], e["key_confidence"] = key_of(chroma[:, fa:fb].mean(axis=1))
+            if harmonic_chroma is not None:
+                e["harmonic_key"] = key_ranking(harmonic_chroma[:, fa:fb].mean(axis=1))
+            if centroid is not None:
+                e["centroid_hz"] = round(float(np.mean(centroid[fa:fb])), 0)
 
 
 def vocal_blocks(stems, sr):
@@ -935,17 +970,21 @@ def format_text(m):
         *([m["tempo_note"]] if m.get("tempo_note") else []),
         "",
         f"{'Section':<34} {'Time':<11} {'Status':<24} {'Cov':>4} {'LUFS':>6} {'Step':>5} {'Voc-band':>8} "
-        f"{'BPM':>6} {'Feel':<12} Key",
-        "-" * 132,
+        f"{'BPM':>6} {'Feel':<12} {'Key':<10} {'Harmonic key (runner-up, maj-min)':<36} {'Bright':>6}",
+        "-" * 182,
     ]
     for e in m["sections"]:
         span = f"{_t(e['start_s'])}-{_t(e['end_s'])}" if e["start_s"] is not None else "-"
         cov = "-" if e["coverage"] is None else f"{e['coverage']:.0%}"
         vocal = _v(e.get("vocal_minus_band_lu")) + ("" if e.get("vocal_present") in (None, True) else "*")
         key = e.get("key") or "-"
+        hk = e.get("harmonic_key")
+        harm = (f"{hk['key']} {hk['r']:.2f} ({hk['runner_up']} {hk['runner_up_r']:.2f}, "
+                f"{hk['major_minus_minor_r']:+.2f})") if hk else "-"
+        bright = "-" if e.get("centroid_hz") is None else f"{e['centroid_hz']:.0f}"
         lines.append(
             f"{e['tag'][:34]:<34} {span:<11} {e['status']:<24} {cov:>4} {_v(e.get('mix_lufs'), '{:.1f}'):>6} "
-            f"{_v(e.get('step_lu')):>5} {vocal:>8} {_v(e.get('bpm'), '{:.1f}'):>6} {(e.get('feel') or ''):<12} {key}"
+            f"{_v(e.get('step_lu')):>5} {vocal:>8} {_v(e.get('bpm'), '{:.1f}'):>6} {(e.get('feel') or ''):<12} {key:<10} {harm:<36} {bright:>6}"
         )
     lines.append("")
     lines.append("* = no real vocal in that section. Instrumental times are inferred from the sung sections around them; "
@@ -1111,7 +1150,10 @@ def main():
         beat_times, overall_bpm, tempo_used = beat_times_for(args.audio, mono_22k,
                                                              resolve_tempo_source(args.tempo_source))
         chroma = librosa.feature.chroma_cqt(y=mono_22k, sr=22050)
-        measure_sections(entries, y, stems, sr, pyln.Meter(sr), chroma, beat_times, overall_bpm)
+        harmonic_chroma = librosa.feature.chroma_cqt(y=librosa.effects.harmonic(mono_22k), sr=22050)
+        centroid = librosa.feature.spectral_centroid(y=mono_22k, sr=22050, hop_length=512)[0]
+        measure_sections(entries, y, stems, sr, pyln.Meter(sr), chroma, beat_times, overall_bpm,
+                         harmonic_chroma, centroid)
     except Exception as exc:  # a track too short for beat or chroma analysis
         fail(f"Could not measure {args.audio}: {type(exc).__name__}: {exc}")
 

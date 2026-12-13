@@ -228,15 +228,19 @@ The `PreToolUse` block is the optional Dominion guard; leave it out if you want 
 
 Adjust the path to match where you cloned the module. If using a standalone install, the path would be relative to your project root.
 
+### Other Hosts
+
+The guard hooks are Claude Code hooks: they read Claude Code's transcript format, so on other hosts only the `AGENTS.md` standing order applies. Antigravity (`agy`) has its own hook system (`.agents/hooks.json`, with `PreToolUse` and `Stop` events), but the guard hasn't been ported to it or tested there yet. Until it is, on Gemini CLI, Antigravity, Codex and OpenCode the standing orders below are what keep the pipeline honest.
+
 ### Standing Orders (All Platforms)
 
 The module ships three standing-order files at the repo root with identical content:
 
 - **`CLAUDE.md`** — auto-loaded by Claude Code
 - **`GEMINI.md`** — auto-loaded by Gemini CLI
-- **`AGENTS.md`** — auto-loaded by Codex CLI and OpenCode
+- **`AGENTS.md`** — auto-loaded by Codex CLI and OpenCode; Antigravity (`agy`) loads `GEMINI.md` and `AGENTS.md`
 
-These files contain mandatory skill activation discipline (run pre-activate scripts, read persona/creed/capabilities, present the dynamic menu, load voice context) and the Suno Pipeline Rule (never hand-build packages — always invoke `suno-style-prompt-builder` and `suno-lyric-transformer`). They exist because some LLM CLIs (notably Gemini) interpret the declarative `SKILL.md` activation style more literally than Claude Code does, so cross-platform robustness requires explicit standing orders outside the skill files themselves.
+These files contain mandatory skill activation discipline (run pre-activate scripts, read persona/creed/capabilities, present the dynamic menu, load voice context), the Suno Pipeline Rule (never hand-build packages — always invoke `suno-style-prompt-builder` and `suno-lyric-transformer`), and the cross-host rules: durable memory goes to Mac's sanctum or `docs/`, never only to one host's private store, installed tools come before new scripts, and module changes go through `bmad-toolsmith`. They exist because some LLM CLIs (notably Gemini) interpret the declarative `SKILL.md` activation style more literally than Claude Code does, so cross-platform robustness requires explicit standing orders outside the skill files themselves.
 
 If you have your own `CLAUDE.md`/`GEMINI.md`/`AGENTS.md` in the project root that you don't want overwritten, merge the Suno rules into it manually rather than letting the module's copies replace yours. The module's rules are scoped to the Suno skills, so they should compose cleanly with project-level instructions for unrelated work.
 
@@ -262,6 +266,12 @@ Skills discovered from: `.agents/skills/`, `.gemini/skills/`
 Gemini CLI uses the same SKILL.md format. The skill activates when Gemini identifies a matching task from the skill description. User approval is requested before activation.
 
 `link-skills.sh` / `link-skills.ps1` also link the skills into `.gemini/skills/`, Gemini's native path, because Gemini doesn't always follow the symlinks in `.agents/skills/`.
+
+### Antigravity (`agy`)
+
+Skills discovered from: `.agents/skills/`. Project rules come from `GEMINI.md` and `AGENTS.md`.
+
+Antigravity keeps its conversations, scratch scripts and images in its own store under `~/.gemini/`, which no other host reads; Claude Code does the same under `~/.claude/projects/`. If you switch between hosts, the root standing orders tell each one to keep durable notes in Mac's sanctum and `docs/` and to copy scratch files a record cites into the project, and Mac's wake lists recent keepers that have no record. If a song you finished on one host has no history on the other, that check is where it shows.
 
 ### Codex CLI (OpenAI)
 

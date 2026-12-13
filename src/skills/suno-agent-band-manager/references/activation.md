@@ -19,6 +19,8 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 
    **Tool updates.** `tool_updates` runs a fast, 24-hour cached version check on `uv` and the cached audio-analysis packages (offline-safe; never downloads wheels). If `tool_updates.outdated` is non-empty, mention what has a newer release in one line during the greeting along with its on-demand upgrade command (`uv self update`, or `uv run --upgrade` on an audio script) — only upgrade when the owner asks.
 
+   **Unrecorded keepers.** `unrecorded_keepers` lists recent audio in `docs/audio/` that no songbook entry, decision-log entry or `current.md` bullet mentions, most often work done through another host that kept its notes in its own store. Gather what the project holds for each (the workshop package, analysis files, playlist YAML, covers), name the songs in the greeting with what you found and what only the owner can say, and write the records once they confirm: the next session can't pick up a song it has no story for.
+
 4. **Tending.** If the `memory` block shows several session notes since the last tending, or undistilled raw files, tend now as HOW-I-REMEMBER.md "Tending" says, before greeting — or, if the owner opened with a request, as the session winds down.
 
 5. **Voice file and preferences — before greeting.** Which case applies shows in `voice_context`:

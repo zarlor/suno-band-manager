@@ -57,6 +57,9 @@ Checks performed:
    10. Voice-file track numbers (a numbered list, a `| N | Title |` table row
        or a `Track N: Title` line in a band's `## ` section) match the song's
        position in docs/{band-slug}-playlist.yaml (warning: voice_catalog_order)
+   11. Keepers in docs/audio/<band>/ changed in the last 14 days have a record:
+       a songbook entry, a decision-log entry or a memory/work/current.md
+       bullet (warning: keeper_unrecorded; _keeper_records.py)
 
 Called by:
     - pack-portable.{sh,ps1} before packing (gates sync)
@@ -176,7 +179,7 @@ class Song:
 
 @dataclass
 class Finding:
-    category: str  # songbook_drift | audio_missing | index_drift | playlist_drift | cross_reference_missing | voice_catalog_drift | voice_catalog_order | pending_drift | companion_missing | companion_untracked
+    category: str  # songbook_drift | audio_missing | index_drift | playlist_drift | cross_reference_missing | voice_catalog_drift | voice_catalog_order | pending_drift | companion_missing | companion_untracked | keeper_unrecorded
     severity: str  # "error" | "warning"
     path: str
     message: str
@@ -1247,6 +1250,31 @@ def check_markdown_cross_references(
     return findings
 
 
+def check_keeper_records(project_root: Path, sanctum: Path) -> list[Finding]:
+    """Recent keeper audio that no songbook entry, decision log or current.md
+    bullet mentions: the session that downloaded it left no story behind."""
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    spec = spec_from_file_location("_keeper_records", Path(__file__).resolve().parent / "_keeper_records.py")
+    mod = module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    songbook, profiles = content_dirs(project_root)
+    return [
+        Finding(
+            category="keeper_unrecorded",
+            severity="warning",
+            path=item["file"],
+            message=(
+                f"keeper changed {item['changed']} has no songbook entry, decision-log entry "
+                "or current.md bullet; record its story before the next session needs it"
+            ),
+        )
+        for item in mod.unrecorded_keepers(
+            project_root, sanctum, songbook_folder=str(songbook), band_profiles_folder=str(profiles)
+        )
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -1276,7 +1304,7 @@ def run_checks(
         return path.read_text(encoding="utf-8"), shown
 
     # A sanctum file that is not there has nothing to check; the report says so
-    # (stats.sanctum_checks_skipped), so a pass is never read as "all ten ran".
+    # (stats.sanctum_checks_skipped), so a pass is never read as "all eleven ran".
     skipped: list[str] = []
     recent = sanctum_file(RECENTLY_PUBLISHED_FILE)
     if recent:
@@ -1299,6 +1327,7 @@ def run_checks(
     findings.extend(check_voice_catalog_order(songs, project_root))
     findings.extend(check_companion_files(project_root, since))
     findings.extend(check_markdown_cross_references(project_root, sanctum))
+    findings.extend(check_keeper_records(project_root, sanctum))
 
     stats = {
         "songs_scanned": len(songs),

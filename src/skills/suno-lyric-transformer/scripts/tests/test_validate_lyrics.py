@@ -512,15 +512,15 @@ class TestFailFastBandProfilePath(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
-            (p / "solitary-fire-redux.yaml").write_text("name: Solitary Fire Redux\n")
-            bad = p / "solitary-fire.md"
+            (p / "paper-lanterns-redux.yaml").write_text("name: Paper Lanterns Redux\n")
+            bad = p / "paper-lanterns.md"
             result = subprocess.run(
                 [sys.executable, SCRIPT, "--text", BODY + "\n[End]", "--profile", str(bad)],
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 2)
             self.assertIn("band profile not found", result.stderr)
-            self.assertIn("solitary-fire-redux.yaml", result.stderr)
+            self.assertIn("paper-lanterns-redux.yaml", result.stderr)
 
     def test_valid_profile_passes(self):
         import tempfile

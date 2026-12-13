@@ -1,5 +1,5 @@
 [
-  {"query": "make a music video for my new track 'Distant Mourning'", "should_trigger": true},
+  {"query": "make a music video for my new track 'Harbor Lights'", "should_trigger": true},
   {"query": "storyboard this song based on its section map and lyrics", "should_trigger": true},
   {"query": "build a Suno Visuals sequence for my latest keeper", "should_trigger": true},
   {"query": "make a lyric video with illustrated stills for my 3-minute song", "should_trigger": true},

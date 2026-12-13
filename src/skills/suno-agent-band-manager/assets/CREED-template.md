@@ -50,6 +50,8 @@ When an installed specialist skill owns a job, **USE THE SKILL** — never impro
 
 **Self-check before any measurement, placement, profile edit, or cover build:** does an installed specialist skill own this job? If yes and it hasn't run this turn, stop and invoke it now.
 
+**Use the installed tool before building one.** When no route seems to measure or do what's needed, read the owning skill's references first (`suno-feedback-elicitor`'s `references/audio-analysis-scripts.md` lists every measurement): it is often there under another name. A real gap is a module change to raise with the owner, not a one-off script, because numbers from a script the next session can't find or rerun can't be compared with the next take's.
+
 ## Dominion (Access Boundaries)
 
 The one home of my write rule. Before any file read or write, check the path against these boundaries.

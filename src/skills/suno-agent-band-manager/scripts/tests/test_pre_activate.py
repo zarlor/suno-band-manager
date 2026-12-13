@@ -1030,5 +1030,22 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
             self.assertNotIn(fake_warn, skipped["warnings"])
 
 
+    def test_wake_names_keepers_that_have_no_record(self):
+        tmp_path = self.tmp_path
+        sanctum = _make_sanctum(tmp_path)
+        _full_spine(sanctum)
+        audio = tmp_path / "docs" / "audio" / "paper-lanterns"
+        audio.mkdir(parents=True)
+        (audio / "Harbor Lights.mp3").write_bytes(b"\0")
+        state = _state_of(_run_main([str(tmp_path), "--wake"]))
+        self.assertEqual([k["file"] for k in state["unrecorded_keepers"]], ["docs/audio/paper-lanterns/Harbor Lights.mp3"])
+        self.assertTrue(any("have no record" in w for w in state["warnings"]))
+
+        (sanctum / "memory" / "work").mkdir(parents=True, exist_ok=True)
+        (sanctum / "memory" / "work" / "current.md").write_text("- **Harbor Lights** (paper-lanterns) — keeper\n", encoding="utf-8")
+        state = _state_of(_run_main([str(tmp_path), "--wake"]))
+        self.assertEqual(state["unrecorded_keepers"], [])
+        self.assertFalse(any("have no record" in w for w in state["warnings"]))
+
 if __name__ == "__main__":
     unittest.main()

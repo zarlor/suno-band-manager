@@ -481,7 +481,15 @@ class MeasureSectionsTest(unittest.TestCase):
             {"name": "Blip", "start_s": 29.5, "end_s": 30.0},
             {"name": "Lost", "start_s": None, "end_s": None},
         ]
-        sm.measure_sections(self.entries, self.y, self.stems, sr, FakeMeter(), self.chroma, beats, 120.0)
+        # The harmonic layer reads C major (C E G) in the verse and A minor after it; brightness steps up at 10 s.
+        major = np.full(12, 0.05)
+        for note in ("C", "E", "G"):
+            major[sm.PITCH_CLASSES.index(note)] = 1.0
+        self.harmonic = self.chroma.copy()
+        self.harmonic[:, : int(10 * 22050 / 512)] = major[:, None]
+        self.centroid = np.where(np.arange(frames) < int(10 * 22050 / 512), 1500.0, 3000.0)
+        sm.measure_sections(self.entries, self.y, self.stems, sr, FakeMeter(), self.chroma, beats, 120.0,
+                            self.harmonic, self.centroid)
         self.by_name = {e["name"]: e for e in self.entries}
 
     def test_loudness_and_the_step_from_the_section_before(self):
@@ -512,9 +520,30 @@ class MeasureSectionsTest(unittest.TestCase):
         self.assertEqual(self.by_name["Solo"]["key"], "A minor")
         self.assertGreater(self.by_name["Verse"]["key_confidence"], 0.5)
 
+    def test_harmonic_key_names_the_runner_up_and_the_major_minor_margin(self):
+        verse, solo = self.by_name["Verse"]["harmonic_key"], self.by_name["Solo"]["harmonic_key"]
+        self.assertEqual(verse["key"], "C major")
+        self.assertGreater(verse["major_minus_minor_r"], 0)
+        self.assertEqual(solo["key"], "A minor")
+        self.assertLess(solo["major_minus_minor_r"], 0)
+        self.assertGreaterEqual(solo["r"], solo["runner_up_r"])
+        self.assertNotEqual(solo["runner_up"], solo["key"])
+
+    def test_centroid_is_the_sections_mean_brightness(self):
+        self.assertEqual(self.by_name["Verse"]["centroid_hz"], 1500.0)
+        self.assertEqual(self.by_name["Chorus"]["centroid_hz"], 3000.0)
+
+    def test_without_the_harmonic_layer_the_new_fields_stay_empty(self):
+        entries = [{"name": "Verse", "start_s": 0.0, "end_s": 10.0}]
+        sm.measure_sections(entries, self.y, self.stems, self.SR, FakeMeter(), self.chroma,
+                            np.arange(0, 10, 0.5), 120.0)
+        self.assertEqual(entries[0]["key"], "A minor")
+        self.assertIsNone(entries[0]["harmonic_key"])
+        self.assertIsNone(entries[0]["centroid_hz"])
+
     def test_a_section_under_a_second_or_unplaced_keeps_every_field_empty(self):
         fields = ("mix_lufs", "step_lu", "vocal_minus_band_lu", "vocal_present", "bpm", "feel", "key",
-                  "key_confidence")
+                  "key_confidence", "harmonic_key", "centroid_hz")
         for name in ("Blip", "Lost"):
             self.assertEqual([self.by_name[name][k] for k in fields], [None] * len(fields), name)
 

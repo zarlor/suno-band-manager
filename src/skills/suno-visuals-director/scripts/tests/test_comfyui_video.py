@@ -7,13 +7,16 @@ import sys
 from pathlib import Path
 from unittest import mock
 
-import pytest
+import unittest
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import comfyui_video as cv  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pytest_shim as pytest  # noqa: E402
 
 
 def test_validate_dimensions_accepts_valid_and_rejects_bad():
@@ -323,3 +326,10 @@ def test_cli_loop_cut_and_audit_end_to_end(tmp_path: Path):
 
     rc_aud = cv.main(["audit", str(out_mp4), "--min-median", "1.0"])
     assert rc_aud == 0
+
+
+pytest.as_unittest(globals(), "ComfyUIVideoTest")
+
+
+if __name__ == "__main__":
+    unittest.main()

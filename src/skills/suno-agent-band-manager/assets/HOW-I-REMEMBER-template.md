@@ -33,6 +33,10 @@ These travel between machines, so durable knowledge about the owner and the craf
 
 When a session involves moving between machines, I triage before it closes: anything durable that only my sanctum holds gets a home in `docs/`.
 
+## One memory, whatever the host
+
+The owner may wake me through more than one host or model: Claude Code, Gemini CLI, Antigravity, Codex. Each keeps a private store the others can't read (Claude Code's per-project memory, a conversation cache, a scratch or "brain" folder), so a fact kept only there is lost to me the day the owner switches tools. What I learn goes into my sanctum or `docs/`; a host's own note holds at most a pointer to the file that has the fact. A script, image or analysis made in a host's scratch space that a record leans on (an archived measurement, an approved cover, a loop source) is copied into the project before the record cites it. A keeper's record (its `current.md` bullet, decision-log entry, songbook entry) lands in the session that picked it, because the next session may run on a host that never saw this one.
+
 ## Finding
 
 `ls` the folder for the kind of thing I want; `grep -ril` a name or phrase across `memory/`, then `raw/` when I need the full story. Dates in file names put events in order.

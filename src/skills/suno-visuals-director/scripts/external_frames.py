@@ -51,9 +51,9 @@ Subcommands:
 Usage:
     uv run external_frames.py generate --plan plan.json --provider manual
     uv run external_frames.py generate --plan plan.json --provider gemini --shots shot-01,shot-11
-    uv run external_frames.py cover --title "Distant Mourning" --prompt "..." --out-dir docs/covers/solitary-fire
+    uv run external_frames.py cover --title "Harbor Lights" --prompt "..." --out-dir docs/covers/my-band
     uv run external_frames.py scan --plan plan.json --frames-dir frames/
-    uv run external_frames.py scan --cover docs/covers/solitary-fire/distant-mourning-cover.png --song-ids <uuid>
+    uv run external_frames.py scan --cover docs/covers/my-band/harbor-lights-cover.png --song-ids <uuid>
 
 Exit codes:
   0 = success (`status: "pass"` or `"ready"`)

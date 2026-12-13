@@ -31,6 +31,23 @@ The specialist skills contain critical guardrails (artist-name decomposition, pr
 
 **The authoritative rule is the Package Assembly Rule & Specialist Skill Rule core (marked INVARIANT) in the sanctum's loaded `CREED.md`** (`_bmad/memory/suno-agent-band-manager/CREED.md`), which the wake prints on **every** agent activation, so the rule is always in context. What applies while assembling or refining lives in the sanctum's on-demand `memory/disciplines/package-assembly.md` (loaded before any package-assembly work). This root file is a cross-tool reinforcement for all hosts (Claude Code, Gemini CLI, Codex CLI, OpenCode, Antigravity); the skill's `assets/creed.md` is seed source that is not loaded on activation.
 
+## One Memory Across Hosts & Models (MANDATORY)
+
+This module is run through several hosts and models: Claude Code, Gemini CLI, Antigravity (`agy`), Codex CLI, OpenCode. Each host keeps a private store the others cannot read: Claude Code's per-project memory (`~/.claude/projects/…/memory/`), Gemini's and Antigravity's conversation caches and scratch/"brain" folders (`~/.gemini/…`), and any host's own notes. A fact, decision or rule kept only there is invisible to the next session the moment the owner switches tools, and the two tools end up hiding work from each other.
+
+- **Durable knowledge goes to the shared places:** Mac's sanctum (`_bmad/memory/suno-agent-band-manager/`), `docs/` (the voice file, `docs/mac-preferences*.md`, decision logs, songbook, playlist YAMLs), or the module itself. A host's private memory holds at most a pointer to the file that holds the fact.
+- **A keeper's record lands in the session that picked it:** its `memory/work/current.md` bullet (via `update_current.py`), its decision-log entry, its songbook entry when published. Mac's wake lists recent keepers in `docs/audio/` with no record (`unrecorded_keepers`).
+- **Scratch output a record leans on is copied into the project** before the record cites it: an analysis script and its JSON, an approved cover, a video-loop source image.
+- **Before ending a session, check the host's own store** for anything durable that never reached a shared place, and move it.
+
+## Use the Installed Tools Before Building New Ones (MANDATORY)
+
+Before writing any script or tool, look at what is installed: the specialist skills' `scripts/` and their `references/` (`suno-feedback-elicitor/references/audio-analysis-scripts.md` lists every measurement). The measurement you want is often there under another name. When a real gap exists, it is a module change, not a one-off: numbers from a script in a host's scratch folder can't be rerun or compared with the next take, and no other host can find it. Never archive a one-off script's output beside the skills' own archives as if it came from them.
+
+## Changing the Module: the BMad Process
+
+Changes to this module's skills (`src/skills/`) go through BMad's tooling, whatever host or model makes them: **`bmad-toolsmith`** (Smithy) to build, edit, review or validate a skill, and **`bmad-eval`** to measure one. Edit `src/skills/` only: `.claude/skills/`, `.gemini/skills/` and `.agents/skills/` are symlinks into it (`./link-skills.sh`), so one edit reaches every host. Run `uv run dev-tools/run-tests.py` before committing. Owner-specific material (bands, songs, accounts, the voice file) never goes into `src/`, tests or release notes.
+
 ## Script Execution — `uv run` (MANDATORY)
 
 Every Python script in this module runs via `uv run <path-to-script>.py` (inside a skill, `uv run {skill-root}/scripts/<name>.py`). `uv` reads each script's PEP 723 inline metadata (the `# /// script … # ///` header) and auto-provisions its dependencies — `pyyaml`, `librosa`, `numpy` — with no virtualenv to activate and no manual `pip install`. When an activation block, reference doc, or skill instruction says to run a script, invoke it with `uv run`.

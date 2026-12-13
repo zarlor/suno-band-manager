@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from unittest import mock
 
-import pytest
+import unittest
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -17,7 +17,11 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import external_frames as ef  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pytest_shim as pytest  # noqa: E402
+
 SCRIPT = SCRIPTS_DIR / "external_frames.py"
+
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -26,7 +30,7 @@ WEBP_BYTES = b"RIFF\x24\x00\x00\x00WEBP" + b"\x00" * 24
 
 def _sample_plan() -> dict:
     return {
-        "title": "Distant Mourning",
+        "title": "Harbor Lights",
         "aspect": "16:9",
         "sequence_id": "cmp_test_123",
         "style": {
@@ -242,7 +246,7 @@ def test_cover_manual_and_scan_cover_with_song_ids(tmp_path: Path) -> None:
     proc = _run(
         "cover",
         "--title",
-        "Distant Mourning",
+        "Harbor Lights",
         "--prompt",
         "Moonlit gothic stone tomb with mist creeping from an open iron gate",
         "--kind",
@@ -263,7 +267,7 @@ def test_cover_manual_and_scan_cover_with_song_ids(tmp_path: Path) -> None:
     assert Path(data["manifest"]).is_file()
 
     # Now drop a valid PNG and run scan --cover
-    cover_file = out_dir / "distant-mourning-cover.png"
+    cover_file = out_dir / "harbor-lights-cover.png"
     cover_file.write_bytes(PNG_BYTES)
     scan_proc = _run(
         "scan",
@@ -283,3 +287,11 @@ def test_cover_manual_and_scan_cover_with_song_ids(tmp_path: Path) -> None:
     assert sdata["audio_edit_calls"][0]["tool"] == "audio-edit"
     assert sdata["audio_edit_calls"][0]["arguments"]["id"] == "song-1"
     assert any("no album-edit" in n.lower() for n in sdata["notes"])
+
+
+
+pytest.as_unittest(globals(), "ExternalFramesTest")
+
+
+if __name__ == "__main__":
+    unittest.main()

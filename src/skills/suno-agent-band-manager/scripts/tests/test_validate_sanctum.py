@@ -459,6 +459,17 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(untracked, ["docs/new-research.md"])
         self.assertEqual(mod.check_companion_files(tmp_path), [])  # no --since, no forward check
 
+    def test_recent_keeper_without_record_is_flagged(self):
+        tmp_path = self.tmp_path
+        audio = tmp_path / "docs" / "audio" / "paper-lanterns"
+        audio.mkdir(parents=True)
+        (audio / "Harbor Lights.mp3").write_bytes(b"\0")
+        (audio / "Dock Song.mp3").write_bytes(b"\0")
+        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
+        findings = mod.check_keeper_records(tmp_path, tmp_path / "_bmad" / "memory" / "suno-agent-band-manager")
+        self.assertEqual([(f.category, f.path) for f in findings],
+                         [("keeper_unrecorded", "docs/audio/paper-lanterns/Dock Song.mp3")])
+
     def test_pending_vs_wip_markers(self):
         tmp_path = self.tmp_path
         marker = '# X\n\n## STATUS: COMPLETED as "X" — published 2026-01-01\n'

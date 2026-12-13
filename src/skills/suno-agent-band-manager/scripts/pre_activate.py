@@ -169,21 +169,31 @@ def tool_updates(sanctum: Path, skill_dir: Path) -> tuple[dict | None, str | Non
         return None, None
 
 
-def keeper_records(project_root: Path, sanctum: Path, config: dict) -> list[dict] | None:
-    """Recent keepers in docs/audio/ that no songbook entry, decision log or
-    current.md bullet mentions (_keeper_records.py). None when it can't be checked."""
+def keeper_records(project_root: Path, sanctum: Path, config: dict) -> tuple[list[dict] | None, list[dict] | None]:
+    """(unrecorded, unmeasured) recent keepers in docs/audio/ (_keeper_records.py):
+    ones that no songbook entry, decision log or current.md bullet mentions, and
+    ones missing a standard measurement archive. None when it can't be checked."""
     try:
         spec = spec_from_file_location("_keeper_records", Path(__file__).resolve().parent / "_keeper_records.py")
         mod = module_from_spec(spec)
         spec.loader.exec_module(mod)
-        return mod.unrecorded_keepers(
+    except Exception:  # noqa: BLE001 — a broken record check must not stop the wake
+        return None, None
+    results = []
+    for check in (
+        lambda: mod.unrecorded_keepers(
             project_root,
             sanctum,
             songbook_folder=config.get("songbook_folder"),
             band_profiles_folder=config.get("band_profiles_folder"),
-        )
-    except Exception:  # noqa: BLE001 — a broken record check must not stop the wake
-        return None
+        ),
+        lambda: mod.unmeasured_keepers(project_root, pytorch_audio_tools=config.get("pytorch_audio_tools") or "off"),
+    ):
+        try:
+            results.append(check())
+        except Exception:  # noqa: BLE001
+            results.append(None)
+    return results[0], results[1]
 
 
 # Hosts whose hooks can run Mac's guards (pipeline_guard.py), where the project
@@ -495,13 +505,19 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     upgrade = None
     tools = None
     unrecorded = None
+    unmeasured = None
     hook_offers = None
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
-        unrecorded = keeper_records(project_root, sanctum, config["values"])
+        unrecorded, unmeasured = keeper_records(project_root, sanctum, config["values"])
         if unrecorded:
             warnings.append(
                 f"{len(unrecorded)} recent keeper(s) in docs/audio/ have no record "
                 "(see unrecorded_keepers). Follow references/activation.md."
+            )
+        if unmeasured:
+            warnings.append(
+                f"{len(unmeasured)} recent keeper(s) in docs/audio/ are missing standard measurements "
+                "(see unmeasured_keepers). Follow references/activation.md."
             )
         try:
             hook_offers = guard_hook_offers(project_root, sanctum)
@@ -551,6 +567,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "template_upgrade": upgrade,
         "tool_updates": tools,
         "unrecorded_keepers": unrecorded,
+        "unmeasured_keepers": unmeasured,
         "guard_hook_offers": hook_offers,
         "warnings": warnings,
     }

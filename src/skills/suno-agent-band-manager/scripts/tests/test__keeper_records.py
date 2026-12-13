@@ -87,6 +87,31 @@ class KeeperRecordsTest(unittest.TestCase):
     def test_no_audio_folder_is_empty(self):
         self.assertEqual(mod.unrecorded_keepers(self.root / "nowhere", self.sanctum, today=TODAY), [])
 
+    # --- unmeasured_keepers ---
+
+    def archive(self, name):
+        folder = self.root / "docs" / "audio-analysis" / "songs" / "the-band"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text("{}", encoding="utf-8")
+
+    def unmeasured(self, **kwargs):
+        return [(i["file"], i["missing"]) for i in mod.unmeasured_keepers(self.root, today=TODAY, **kwargs)]
+
+    def test_keeper_without_a_section_map_is_flagged_when_the_tools_are_on(self):
+        self.keeper("Rollin' Slow, City Fast.mp3")
+        self.archive("rollin-slow-city-fast-summary.json")
+        self.assertEqual(self.unmeasured(pytorch_audio_tools="on"),
+                         [("docs/audio/the-band/Rollin' Slow, City Fast.mp3", ["section-map"])])
+        self.assertEqual(self.unmeasured(pytorch_audio_tools="off"), [])
+        self.archive("rollin-slow-city-fast-section-map.json")
+        self.assertEqual(self.unmeasured(pytorch_audio_tools="on"), [])
+
+    def test_unmeasured_keeper_lists_everything_missing_and_old_ones_are_left_alone(self):
+        self.keeper("Lantern Song-Ana.mp3")
+        self.keeper("Dock Song.mp3", TODAY - dt.timedelta(days=40))
+        self.assertEqual(self.unmeasured(pytorch_audio_tools=True),
+                         [("docs/audio/the-band/Lantern Song-Ana.mp3", ["summary", "section-map"])])
+
 
 if __name__ == "__main__":
     unittest.main()

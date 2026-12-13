@@ -1040,6 +1040,8 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         state = _state_of(_run_main([str(tmp_path), "--wake"]))
         self.assertEqual([k["file"] for k in state["unrecorded_keepers"]], ["docs/audio/paper-lanterns/Harbor Lights.mp3"])
         self.assertTrue(any("have no record" in w for w in state["warnings"]))
+        self.assertEqual([k["missing"][0] for k in state["unmeasured_keepers"]], ["summary"])
+        self.assertTrue(any("missing standard measurements" in w for w in state["warnings"]))
 
         (sanctum / "memory" / "work").mkdir(parents=True, exist_ok=True)
         (sanctum / "memory" / "work" / "current.md").write_text("- **Harbor Lights** (paper-lanterns) — keeper\n", encoding="utf-8")

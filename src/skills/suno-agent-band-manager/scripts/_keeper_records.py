@@ -24,8 +24,16 @@ Only files changed in the last `days` days are checked (14 by default): an old
 catalog predates this discipline, and flagging all of it would bury the one
 file that just lost its story.
 
+The same recent keepers are also checked for their measurements (`unmeasured`):
+the keeper routine (references/post-publish.md) archives `analyze_audio.py`'s
+`<song>-summary.json` for every keeper and, when `pytorch_audio_tools` is on,
+`section_map.py`'s `<song>-section-map.json`, which needs the song's lyrics. A
+host that measures a keeper its own way can leave either out, and nothing else
+notices.
+
 Stdlib only, so the wake can import it. Usage on its own:
     uv run {skill-root}/scripts/_keeper_records.py <project-root> [--days N] [--sanctum-dir PATH]
+        [--pytorch-audio-tools on|off]
 """
 
 from __future__ import annotations
@@ -121,18 +129,72 @@ def unrecorded_keepers(
     return found
 
 
+# The measurements every keeper gets, by archive suffix, and the ones that need
+# the PyTorch audio tools (section_map.py also needs the song's lyrics).
+KEEPER_MEASUREMENTS = ("summary",)
+PYTORCH_MEASUREMENTS = ("section-map",)
+
+
+def _slugify(name: str) -> str:
+    """The archive slug, as _shared/json_archiver.py makes it."""
+    s = name.lower().replace("'", "").replace("’", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s)
+    return re.sub(r"-+", "-", s).strip("-") or "untitled"
+
+
+def _recent_audio(audio_root: Path, days: int, today: dt.date):
+    for band in sorted(p for p in audio_root.iterdir() if p.is_dir()):
+        for f in sorted(band.iterdir()):
+            if f.is_file() and f.suffix.lower() in AUDIO_SUFFIXES:
+                changed = dt.date.fromtimestamp(f.stat().st_mtime)
+                if (today - changed).days <= days:
+                    yield band, f, changed
+
+
+def unmeasured_keepers(
+    project_root: Path,
+    *,
+    pytorch_audio_tools: str | bool = "off",
+    days: int = DEFAULT_DAYS,
+    today: dt.date | None = None,
+) -> list[dict]:
+    """[{band, file, changed, missing}] for recent keepers whose standard
+    measurements aren't archived under docs/audio-analysis/songs/, oldest first."""
+    project_root = Path(project_root)
+    audio_root = project_root / "docs" / "audio"
+    if not audio_root.is_dir():
+        return []
+    tools_on = pytorch_audio_tools is True or str(pytorch_audio_tools).strip().lower() in ("on", "true", "yes", "1")
+    wanted = KEEPER_MEASUREMENTS + (PYTORCH_MEASUREMENTS if tools_on else ())
+    songs = project_root / "docs" / "audio-analysis" / "songs"
+    found = []
+    for band, f, changed in _recent_audio(audio_root, days, today or dt.date.today()):
+        missing = [
+            suffix for suffix in wanted
+            if not any((folder / f"{_slugify(f'{f.stem}-{suffix}')}.json").is_file() for folder in (songs / _slugify(band.name), songs))
+        ]
+        if missing:
+            found.append({"band": band.name, "file": str(f.relative_to(project_root)), "changed": changed.isoformat(), "missing": missing})
+    found.sort(key=lambda item: (item["changed"], item["file"]))
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("project_root")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS)
     parser.add_argument("--sanctum-dir")
+    parser.add_argument("--pytorch-audio-tools", default="off", help="on: the section map is expected too (the module's pytorch_audio_tools)")
     args = parser.parse_args()
     root = Path(args.project_root).resolve()
     if not root.is_dir():
         print(json.dumps({"status": "error", "message": f"not a directory: {root}"}))
         return 2
     sanctum = Path(args.sanctum_dir) if args.sanctum_dir else root / "_bmad" / "memory" / "suno-agent-band-manager"
-    print(json.dumps({"unrecorded_keepers": unrecorded_keepers(root, sanctum, days=args.days)}, indent=2))
+    print(json.dumps({
+        "unrecorded_keepers": unrecorded_keepers(root, sanctum, days=args.days),
+        "unmeasured_keepers": unmeasured_keepers(root, pytorch_audio_tools=args.pytorch_audio_tools, days=args.days),
+    }, indent=2))
     return 0
 
 

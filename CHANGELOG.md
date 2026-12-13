@@ -4,6 +4,25 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.2.7] - 2026-12-13
+
+Patch release. A keeper measured outside the keeper routine could quietly miss its section map. A helper told to analyze "blind" (without the lyrics, to keep its readings unbiased) can't run the section map, which needs the lyrics, and nothing noticed. Mac now checks every recent keeper's measurements on waking.
+
+### Added
+
+- **Unmeasured-keeper check (`_keeper_records.py` `unmeasured_keepers`, +2 tests; wake state `unmeasured_keepers`, +1 assertion):** for audio in `docs/audio/<band>/` changed in the last 14 days, it lists any keeper whose `analyze_audio.py` summary is not archived, or whose `section_map.py` map is not archived when `pytorch_audio_tools` is on. On waking, Mac names those songs and runs the missing measurements through `suno-feedback-elicitor`, using the song's lyrics. Save Memory runs the check again before stamping.
+
+### Changed
+
+- **`references/post-publish.md`:** when the measuring is handed to a subagent, it gets the lyrics too, because a "blind" run drops the section map.
+- **`references/activation.md`, `references/save-memory.md`:** handle the new wake key and the CLI's `--pytorch-audio-tools` flag.
+
+### Upgrade at a glance (existing installs)
+
+- `git pull` (or `npx skills update`). Your first waking may list recent keepers missing a summary or section map; let Mac run them. Nothing else changes.
+
+---
+
 ## [5.2.6] - 2026-12-13
 
 Patch release: Mac's pipeline and Dominion guards now run in Antigravity (`agy`) as well as Claude Code. Most people never set up hooks, so Mac now offers them, once per host, and remembers your answer.

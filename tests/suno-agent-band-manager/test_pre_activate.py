@@ -1138,6 +1138,16 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         prefs.write_text("- Guard hooks (agy): no, 2026-12-13\n", encoding="utf-8")
         self.assertEqual(mod.guard_hook_offers(tmp_path, sanctum, home=home), [])
 
+    def test_repository_unasked_until_bond_records_an_answer(self):
+        sanctum = _make_sanctum(self.tmp_path)
+        bond = sanctum / "BOND.md"
+        bond.write_text("## Owner Summary\n\n- **Name:** Sam\n", encoding="utf-8")
+        self.assertTrue(mod.repository_unasked(sanctum))
+        bond.write_text("## Owner Summary\n\n- **Repository:** _(asked at First Breath: theirs alone, or shared with others)_\n", encoding="utf-8")
+        self.assertTrue(mod.repository_unasked(sanctum))
+        bond.write_text("## Owner Summary\n\n- **Repository:** alone, 2026-12-13\n", encoding="utf-8")
+        self.assertFalse(mod.repository_unasked(sanctum))
+
     def test_a_bare_agents_folder_is_not_taken_for_antigravity(self):
         sanctum = _make_sanctum(self.tmp_path)
         (self.tmp_path / ".agents").mkdir()

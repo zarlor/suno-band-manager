@@ -210,6 +210,22 @@ GUARD_HOSTS = (
 _GUARD_ANSWER_RE = re.compile(r"guard hooks \((claude|agy)\)", re.IGNORECASE)
 
 
+REPOSITORY_RE = re.compile(r"^- \*\*Repository:\*\*\s*(.*)$", re.MULTILINE)
+
+
+def repository_unasked(sanctum: Path) -> bool:
+    """True when BOND.md holds no answer to First Breath's "theirs alone, or shared?" question.
+
+    A sanctum born before the question existed never had it asked; the line is
+    missing or still holds the template's placeholder.
+    """
+    bond = sanctum / "BOND.md"
+    if not bond.is_file():
+        return False
+    match = REPOSITORY_RE.search(bond.read_text(encoding="utf-8", errors="replace"))
+    return match is None or not match.group(1).strip() or match.group(1).strip().startswith("_(")
+
+
 def guard_hook_offers(project_root: Path, sanctum: Path, home: Path | None = None) -> list[dict]:
     """Hook-capable hosts in use here whose guard hooks aren't set up and that the
     owner hasn't answered about (a `Guard hooks (<host>):` line in
@@ -571,6 +587,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     unrecorded = None
     unmeasured = None
     hook_offers = None
+    repo_unasked = False
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
         unrecorded, unmeasured = keeper_records(project_root, sanctum, config["values"])
         if unrecorded:
@@ -593,6 +610,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
                 + ", ".join(o["name"] for o in hook_offers)
                 + " (see guard_hook_offers). Follow references/activation.md."
             )
+        repo_unasked = repository_unasked(sanctum)
         upgrade = template_upgrade(project_root, sanctum, skill_dir)
         if upgrade and any(upgrade.get(k) for k in ("safe", "integrate", *UPGRADE_LISTS)):
             listed = "".join(
@@ -637,6 +655,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "unrecorded_keepers": unrecorded,
         "unmeasured_keepers": unmeasured,
         "guard_hook_offers": hook_offers,
+        "repository_unasked": repo_unasked,
         "warnings": warnings,
     }
     if scaffold is not None:

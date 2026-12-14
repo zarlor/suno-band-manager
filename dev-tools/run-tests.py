@@ -4,9 +4,10 @@
 # ///
 """Run every test suite in the module with unittest and print one line per suite.
 
-Suites: src/_shared/tests and src/skills/*/scripts/tests. Each runs as
-`python -m unittest discover -s <tests> -t <parent>` under `uv run` with the
-packages the scripts under test import, so no virtualenv is needed.
+Suites: tests/<skill>/ (and tests/_shared/), kept outside the skills so they
+never ship with an install. Each runs as `python -m unittest discover -s <tests>`
+under `uv run` with the packages the scripts under test import, so no virtualenv
+is needed, from the folder of the scripts it tests.
 
 Usage: uv run dev-tools/run-tests.py [--verbose] [SUITE_SUBSTRING ...]
 Exit 0 when every suite passed, 1 otherwise.
@@ -23,9 +24,14 @@ DEPS = ["pyyaml", "ruamel.yaml", "numpy", "librosa"]
 
 
 def suites() -> list[Path]:
-    found = [ROOT / "src" / "_shared" / "tests"]
-    found += sorted((ROOT / "src" / "skills").glob("*/scripts/tests"))
-    return [p for p in found if p.is_dir()]
+    return sorted(p for p in (ROOT / "tests").iterdir() if p.is_dir() and not p.name.startswith((".", "__")))
+
+
+def scripts_under_test(tests: Path) -> Path:
+    """The folder of the scripts a suite tests: src/_shared or src/skills/<skill>/scripts."""
+    if tests.name == "_shared":
+        return ROOT / "src" / "_shared"
+    return ROOT / "src" / "skills" / tests.name / "scripts"
 
 
 def main() -> int:
@@ -40,8 +46,8 @@ def main() -> int:
         if args.only and not any(s in str(rel) for s in args.only):
             continue
         cmd = ["uv", "run", "-q", *cmd_deps, "python", "-m", "unittest", "discover",
-               "-s", str(tests), "-t", str(tests.parent)]
-        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=tests.parent)
+               "-s", str(tests), "-t", str(tests)]
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=scripts_under_test(tests))
         out = proc.stdout + proc.stderr
         ran = re.search(r"Ran (\d+) tests?", out)
         count = int(ran.group(1)) if ran else 0

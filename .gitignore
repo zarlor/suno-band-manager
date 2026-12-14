@@ -23,3 +23,6 @@ portable-manifest.yaml
 
 # Quality-analysis audit output (regenerable; skill process history lives in dev-docs/decision-logs/)
 .analysis/
+
+# bmad-eval run output (regenerable)
+.eval-results/

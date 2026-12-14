@@ -16,3 +16,10 @@ recommended_skills = [
   "suno-playlist-sequencer",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "the user heard a Suno take and wants it diagnosed into prompt or lyric changes, or a downloaded render measured for tempo, key and loudness"
+writes = "the song's iteration log in the feedback history folder, and analysis archives under docs/audio-analysis/"
+after = ["suno-agent-band-manager"]

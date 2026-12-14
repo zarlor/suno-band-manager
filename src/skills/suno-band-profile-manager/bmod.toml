@@ -14,3 +14,9 @@ recommended_skills = [
   "suno-playlist-sequencer",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "a band needs a profile created, edited, health-checked, listed or removed, a writer's voice analyzed, or a band playlist file kept"
+writes = "band profiles and decision logs in the band profiles folder, and the band's playlist YAML beside it"

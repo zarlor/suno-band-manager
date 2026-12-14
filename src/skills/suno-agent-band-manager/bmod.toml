@@ -12,5 +12,12 @@ required_skills = ["suno-style-prompt-builder", "suno-lyric-transformer", "suno-
 recommended_skills = [
   "suno-band-profile-manager",
   "suno-playlist-sequencer",
+  "suno-visuals-director",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "the user wants a whole Suno song (style prompt, lyrics and settings) built through conversation, a take reworked, a package sent to Suno, the songbook browsed, or asks for Mac"
+writes = "song packages, songbook entries and WIP files under docs/, and his memory under _bmad/memory/suno-agent-band-manager/"

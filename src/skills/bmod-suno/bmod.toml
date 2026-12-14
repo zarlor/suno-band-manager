@@ -1,5 +1,12 @@
 # Everything true of the whole suno module. Unknown keys and tables are ignored.
 
+# Deliberate exception to the BMad v7.2 standard (owner decision, 2026-12-13): every suno skill
+# runs standalone, installed with `npx skills add` and no `_bmad/`. Each skill keeps one fallback
+# sentence (no resolver: shipped defaults, said nowhere; a resolver that fails: defaults, said once)
+# instead of offering setup, and the helpers in src/_shared/ are vendored into each skill that
+# imports them (dev-tools/sync-shared.py; tests/_shared/test_vendored_copies.py fails on drift)
+# rather than shipped as module scripts, because a standalone install has no _bmad/suno/scripts.
+
 [bmod]
 code = "suno"
 version = "5.2.8"

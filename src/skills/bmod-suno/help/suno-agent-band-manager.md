@@ -1,3 +1,10 @@
+---
+title: Mac, the Band Manager
+when: the user asks what Mac can do, how he remembers, or how to keep his work in step across machines
+tags: [mac, memory, menu, sync]
+related: [suno/suno-band-profile-manager]
+---
+
 # Mac, the Band Manager
 
 Read when the user asks what Mac can do, how he remembers, or how to keep his work in step across machines.

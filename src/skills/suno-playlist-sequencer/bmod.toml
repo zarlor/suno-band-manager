@@ -10,3 +10,10 @@ recommended_skills = [
   "suno-feedback-elicitor",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "a band has a playlist file with several finished tracks to order, or a new track to place in an existing order"
+writes = "the accepted track order in the band's playlist YAML, after the user confirms"
+after = ["suno-band-profile-manager", "suno-feedback-elicitor"]

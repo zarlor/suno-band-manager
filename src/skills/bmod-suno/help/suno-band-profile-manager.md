@@ -1,3 +1,10 @@
+---
+title: Band profiles
+when: the user asks what a band profile is for or how to maintain one
+tags: [profiles, bands, playlist]
+related: [suno/suno-agent-band-manager]
+---
+
 # Band profiles
 
 Read when the user asks what a band profile is for or how to maintain one.

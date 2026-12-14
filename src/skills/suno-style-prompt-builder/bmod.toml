@@ -11,3 +11,10 @@ recommended_skills = [
   "suno-lyric-transformer",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "the user wants only a Suno style prompt, Exclude Styles or slider settings, or an older prompt migrated to the current model"
+writes = "the style prompt package, and a ledger of versions under the BMad output folder"
+after = ["suno-band-profile-manager"]

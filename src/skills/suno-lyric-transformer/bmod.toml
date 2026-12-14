@@ -12,3 +12,10 @@ recommended_skills = [
   "suno-agent-band-manager",
   { skill = "bmad-customize", source = "github:bmad-code-org/BMAD-METHOD/skills" },
 ]
+
+# Compact Turn-1 help metadata read by bmad knowledge.py --digest.
+[skill.help]
+phase = "anytime"
+when = "the user has a poem or raw text to turn into Suno lyrics with section tags, or lyrics to check for length, syllables or cliches"
+writes = "structured lyrics, and a songbook entry when the user saves them"
+after = ["suno-band-profile-manager"]

@@ -13,6 +13,6 @@ recommended_skills = [
 
 [skill.help]
 phase = "anytime"
-when = "the user wants a music video, lyric video, timed shot list, or Suno Visuals Sequence for a song"
-writes = "plan.json and storyboard-{song-slug}.md in the storyboard output folder, plus optional Suno Visuals Sequences"
+when = "the user wants a music video, lyric video, timed shot list or Suno Visuals Sequence for a song, or song or album cover art, still or animated"
+writes = "plan.json and storyboard-{song-slug}.md in the storyboard output folder, cover images and local MP4 loops, plus optional Suno Visuals Sequences"
 after = ["suno-agent-band-manager", "suno-feedback-elicitor"]

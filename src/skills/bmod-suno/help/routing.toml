@@ -1,0 +1,51 @@
+[module]
+role = "Turns a user's ideas, poems and band identities into Suno-ready song packages (style prompt, structured lyrics, settings), then diagnoses takes, orders playlists and directs covers and videos."
+not_for = "Audio production outside Suno (mixing, mastering, DAW work), music distribution and release logistics, and general music theory lessons."
+rules = [
+  "Standalone-first: every suno skill runs without BMad on its shipped defaults. Recommend the skill a request needs even before `bmad setup suno` has run; mention once what setup adds (the plan, mode and folders saved once for every skill).",
+  "A whole-song request (style prompt and lyrics together) goes to Mac, `suno-agent-band-manager`, who runs the production skills in order; a request for one field goes to that field's skill.",
+  "Questions about what Suno can do are answered from the module's references (Mac's SUNO-REFERENCE.md and STUDIO-EDITOR-REFERENCE.md), never from memory.",
+]
+
+[[routes]]
+kind = "intent"
+when = "the user wants a new song, a complete package, or to talk to Mac"
+recommend = "suno-agent-band-manager"
+why = "Mac gathers direction in conversation and assembles the package only through the style and lyric skills."
+
+[[routes]]
+kind = "intent"
+when = "the user has a Suno take and wants to know what to change"
+recommend = "suno-feedback-elicitor"
+alt = ["suno-agent-band-manager"]
+why = "The elicitor turns a reaction into prompt, lyric and editor changes; Mac's Refine Song runs it inside a song he is building."
+
+[[routes]]
+kind = "intent"
+when = "the user wants only the Style field, Exclude Styles or sliders"
+recommend = "suno-style-prompt-builder"
+why = "One field without the song conversation."
+
+[[routes]]
+kind = "intent"
+when = "the user has words and wants them singable, or checked against Suno's limits"
+recommend = "suno-lyric-transformer"
+why = "It keeps the writer's words and spacing and places the section tags."
+
+[[routes]]
+kind = "state"
+when = "a new band has no profile yet, or output keeps drifting from the band's identity"
+recommend = "suno-band-profile-manager"
+why = "Every other skill reads the band profile."
+
+[[routes]]
+kind = "state"
+when = "a band has several finished tracks in its playlist file"
+recommend = "suno-playlist-sequencer"
+why = "It orders tracks by measured tempo, key and energy and writes the order back after the user confirms."
+
+[[routes]]
+kind = "intent"
+when = "the user wants cover art, an animated cover loop or a music video"
+recommend = "suno-visuals-director"
+why = "It pitches cover concepts before generating and plans videos from the song's measured timing."

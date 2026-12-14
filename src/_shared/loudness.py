@@ -44,8 +44,11 @@ def integrated(meter, x):
 
     try:
         v = meter.integrated_loudness(x)
-    except Exception:
-        return None
+    except ValueError as exc:
+        # pyloudnorm refuses audio shorter than one gating block; any other error is real.
+        if "block size" in str(exc):
+            return None
+        raise
     return round(float(v), 2) if math.isfinite(v) else None
 
 

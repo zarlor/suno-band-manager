@@ -242,13 +242,24 @@ class TestSeams(unittest.TestCase):
                           and r["net_jump_labels"] == summary["fewest_net_jump_labels"]])
         self.assertEqual(summary["net_by_slot"]["2"], nets[1])  # still listed, with its scope in the note
 
-    def test_rationale_flags_a_jump_called_smooth(self):
+    def test_a_jump_called_smooth_is_an_advisory_not_a_failure(self):
         p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
         text = self.tmp_path / "why.txt"
         text.write_text("Four into Two is a smooth hand-off, and One > Four isn't smooth but works.")
         code, report = run(load(), p, "--order", o, "--archive", self.archive, "--rationale", text)
-        self.assertEqual((code, report["status"]), (1, "fail"))
-        self.assertEqual([f["seam"] for f in report["rationale_flags"]], ["Four > Two"])
+        self.assertEqual((code, report["status"], report["rationale_flags"]), (0, "ok", []))
+        advisory = report["rationale_advisories"]
+        self.assertEqual([(f["seam"], f["kind"]) for f in advisory], [("Four > Two", "wording")])
+        self.assertEqual(set(advisory[0]["labels"]), {"bpm_quality", "loudness_quality"})
+
+    def test_a_true_sentence_with_a_praise_word_does_not_fail(self):
+        # "natural closer" is about the song, not the seam: the model judges it, the script doesn't cut it.
+        p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
+        text = self.tmp_path / "why.txt"
+        text.write_text("Two is the natural closer after Four.", encoding="utf-8")
+        code, report = run(load(), p, "--order", o, "--archive", self.archive, "--rationale", text)
+        self.assertEqual(code, 0)
+        self.assertEqual([f["seam"] for f in report["rationale_advisories"]], ["Four > Two"])
 
     def test_rationale_reads_the_label_the_clause_is_about(self):
         rows = [{"from": "One", "to": "Five", "bpm_quality": "jump (33%)", "loudness_quality": "smooth"},
@@ -280,14 +291,32 @@ class TestSeams(unittest.TestCase):
         rows = [{"from": "Four", "to": "Two", "bpm_quality": "smooth", "loudness_quality": "big jump (louder)"}]
         self.assertEqual([f["label"] for f in flags("Four into Two is the best slot.", rows)], ["big jump (louder)"])
 
-    def test_cli_fails_a_rationale_that_calls_a_jump_the_strongest(self):
+    def test_cli_lists_a_jump_called_the_strongest_as_advisory(self):
         p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
         text = self.tmp_path / "why.txt"
         text.write_text("Four into Two is the strongest option.", encoding="utf-8")
         code, report = run(load(), p, "--order", o, "--archive", self.archive, "--rationale", text)
+        self.assertEqual((code, report["status"]), (0, "ok"))
+        self.assertEqual([(f["seam"], f["label"]) for f in report["rationale_advisories"]], [("Four > Two", "jump (40%)")])
+
+    def test_cli_fails_a_worked_out_percentage(self):
+        p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
+        text = self.tmp_path / "why.txt"
+        text.write_text("Four into Two is a 35% tempo jump.", encoding="utf-8")
+        code, report = run(load(), p, "--order", o, "--archive", self.archive, "--rationale", text)
         self.assertEqual((code, report["status"]), (1, "fail"))
-        self.assertEqual([(f["seam"], f["label"]) for f in report["rationale_flags"]], [("Four > Two", "jump (40%)")])
-        self.assertTrue(any("Four > Two is a jump (40%) seam" in e for e in report["errors"]))
+        self.assertEqual([f["kind"] for f in report["rationale_flags"]], ["percentage"])
+        self.assertTrue(any("35.0% is not a figure its labels give" in e for e in report["errors"]))
+
+    def test_cli_fails_an_unmeasured_seam_called_smooth(self):
+        self.archive.write_text(json.dumps({"tracks": [track("One", 120, -9), track("Two", 144, -9),
+                                                       track("Three", 74, -10)]}), encoding="utf-8")
+        p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
+        text = self.tmp_path / "why.txt"
+        text.write_text("One into Four is a smooth hand-off.", encoding="utf-8")
+        code, report = run(load(), p, "--order", o, "--archive", self.archive, "--rationale", text)
+        self.assertEqual(code, 1)
+        self.assertEqual([(f["seam"], f["kind"]) for f in report["rationale_flags"]], [("One > Four", "unmeasured")])
 
     def test_names_holding_commas_or_joining_words_are_read_whole(self):
         rows = [{"from": "Salt, Smoke and Iron", "to": "Me and You", "bpm_quality": "jump (22%)",
@@ -304,7 +333,10 @@ class TestSeams(unittest.TestCase):
     def test_praise_of_an_unmeasured_seam_is_flagged(self):
         rows = [{"from": "One", "to": "Ghost", "missing": "no analysis for Ghost"}]
         found = load().rationale_flags("One into Ghost is a smooth hand-off.", rows)
-        self.assertEqual([(f["seam"], f["label"]) for f in found], [("One > Ghost", "unmeasured")])
+        self.assertEqual([(f["seam"], f["label"], f["kind"]) for f in found], [("One > Ghost", "unmeasured", "unmeasured")])
+        # Praise other than smooth/seamless/clean is the model's to judge, not a gate.
+        found = load().rationale_flags("One into Ghost is the natural next step.", rows)
+        self.assertEqual([f["kind"] for f in found], ["wording"])
         self.assertEqual(load().rationale_flags("One into Ghost is unmeasured: Ghost has no analysis.", rows), [])
 
     def test_slot_reference_without_a_slot_table_is_not_read(self):
@@ -334,7 +366,27 @@ class TestSeams(unittest.TestCase):
         code, report = run(load(), p, "--order", o, "--archive", self.archive, "--brief")
         self.assertIn("seams", report)
         self.assertTrue(set(report) <= {"status", "errors", "locked_arcs", "seams", "moves", "slot_summary",
-                                        "rationale_flags", "written"})
+                                        "rationale_flags", "rationale_advisories", "written"})
+
+    def test_seams_to_disclose_lists_new_seams_that_are_not_smooth(self):
+        p, o = setup(self.tmp_path, "One\nFour\nTwo\nThree\n")
+        code, report = run(load(), p, "--order", o, "--archive", self.archive)
+        disclose = {(x["from"], x["to"]): x["reasons"] for x in report["seams_to_disclose"]}
+        # Two > Three is in the current order, so it is not new; One > Four and Four > Two are.
+        self.assertEqual(set(disclose), {("One", "Four"), ("Four", "Two")})
+        self.assertEqual(disclose[("One", "Four")], ["loudness_quality: big jump (quieter)"])
+        self.assertTrue(any(r.startswith("bpm_quality: jump") for r in disclose[("Four", "Two")]))
+
+    def test_seams_to_disclose_names_distant_keys_and_unmeasured_seams(self):
+        self.archive.write_text(json.dumps({"tracks": [
+            track("One", 120, -9), track("Two", 120, -9, camelot="2B", key="F# major"),
+            track("Three", 120, -9)]}), encoding="utf-8")
+        p, o = setup(self.tmp_path, "One\nThree\nTwo\nFour\n")
+        code, report = run(load(), p, "--order", o, "--archive", self.archive)
+        disclose = {(x["from"], x["to"]): x["reasons"] for x in report["seams_to_disclose"]}
+        self.assertEqual(disclose[("Two", "Four")], ["unmeasured"])
+        self.assertIn("key_relation: distant", disclose[("Three", "Two")])
+        self.assertNotIn(("One", "Three"), disclose)
 
     def test_rationale_needs_archive(self):
         p, _ = setup(self.tmp_path)
@@ -417,6 +469,124 @@ class TestSeams(unittest.TestCase):
         code, out = run(load(), p, "--order", o, "--archive", self.archive)
         self.assertEqual(out["seams"][0]["bpm_quality"], "unknown")
         self.assertEqual(out["seams"][0]["key_relation"], "adjacent")
+
+
+class TestReply(unittest.TestCase):
+    """--reply checks a headless reply whole: order, schema, arcs, copied blocks, unmeasured seams, text."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp_path = Path(tmp.name)
+        self.artifacts = {"archive": {"path": "docs/audio-analysis/playlists/band-a.json", "status": "written"},
+                          "companion": {"path": "docs/audio-analysis/playlists/band-a.md", "status": "written"}}
+        self.report = {"script": "playlist-sequencing-data", "tracks": [
+            track("One", 120, -9), track("Two", 144, -9), track("Three", 74, -10), track("Four", 121, -15)],
+            "dropped": [], "artifacts": self.artifacts}
+        self.archive = self.tmp_path / "sequencing-run.json"
+        self.archive.write_text(json.dumps(self.report), encoding="utf-8")
+        self.playlist, _ = setup(self.tmp_path)
+
+    def reply(self, order=("One", "Four", "Two", "Three"), **changes):
+        body = {
+            "status": "complete", "album": "Band A",
+            "recommended_sequence": [{"position": i, "name": n, "rationale": f"{n} sits here."}
+                                     for i, n in enumerate(order, start=1)],
+            "locked_arcs_respected": ["Two > Three"], "dropped_tracks": [], "flagged_transitions": [],
+            "trade_offs": [], "arc_shape": "an inverted U", "playlist_yaml_changed": False,
+            "artifacts": self.artifacts, "decision_log": [], "warnings": []}
+        body.update(changes)
+        path = self.tmp_path / "reply.json"
+        path.write_text(json.dumps(body), encoding="utf-8")
+        return run(load(), self.playlist, "--reply", path, "--archive", self.archive)
+
+    def test_a_reply_that_matches_passes(self):
+        code, report = self.reply()
+        self.assertEqual((code, report["errors"]), (0, []))
+        self.assertEqual([x["from"] for x in report["seams"]], ["One", "Four", "Two"])
+
+    def test_extra_and_missing_fields_fail(self):
+        code, report = self.reply(notes="extra")
+        self.assertEqual(code, 1)
+        self.assertIn("extra field (the schema has no place for it): notes", report["errors"])
+        path = self.tmp_path / "reply.json"
+        body = json.loads(path.read_text())
+        del body["warnings"]
+        path.write_text(json.dumps(body))
+        code, report = run(load(), self.playlist, "--reply", path, "--archive", self.archive)
+        self.assertIn("missing field: warnings", report["errors"])
+
+    def test_the_order_is_checked_as_order_is(self):
+        code, report = self.reply(order=("One", "Two", "Four", "Three"), locked_arcs_respected=[])
+        self.assertEqual(code, 1)
+        self.assertIn("locked arc split: Two > Three", report["errors"])
+
+    def test_locked_arcs_respected_must_match_the_intact_arcs(self):
+        code, report = self.reply(locked_arcs_respected=[])
+        self.assertEqual(code, 1)
+        self.assertTrue(any(e.startswith("locked_arcs_respected") for e in report["errors"]))
+
+    def test_dropped_tracks_and_artifacts_are_copied_from_the_report(self):
+        self.report["dropped"] = [{"position": 5, "name": "Five", "file": "Five.mp3", "reason": "missing audio file"}]
+        self.archive.write_text(json.dumps(self.report), encoding="utf-8")
+        code, report = self.reply()
+        self.assertTrue(any(e.startswith("dropped_tracks") for e in report["errors"]))
+        code, report = self.reply(dropped_tracks=[{"name": "Five", "reason": "missing audio file"}],
+                                  artifacts={"archive": None, "companion": None})
+        self.assertEqual(report["errors"], ["artifacts must copy the sequencing report's `artifacts` block as it came"])
+
+    def test_an_archive_on_disk_takes_the_read_artifacts_block(self):
+        del self.report["artifacts"]
+        self.archive.write_text(json.dumps(self.report), encoding="utf-8")
+        read = {"archive": {"path": str(self.archive), "status": "read"}, "companion": None}
+        self.assertEqual(self.reply(artifacts=read)[0], 0)
+        self.assertEqual(self.reply()[0], 1)
+
+    def test_an_unmeasured_seam_must_be_flagged(self):
+        self.report["tracks"] = self.report["tracks"][:3]
+        self.archive.write_text(json.dumps(self.report), encoding="utf-8")
+        code, report = self.reply()
+        self.assertIn("flagged_transitions must list the unmeasured seam One > Four", report["errors"])
+        flagged = [{"from": "One", "to": "Four", "issue": "unmeasured"}, {"from": "Four", "to": "Two", "issue": "unmeasured"}]
+        self.assertEqual(self.reply(flagged_transitions=flagged)[0], 0)
+
+    def test_the_text_gates_fail_and_the_advisories_do_not(self):
+        seq = [{"position": 1, "name": "One", "rationale": "One opens."},
+               {"position": 2, "name": "Four", "rationale": "One into Four keeps a smooth tempo."},
+               {"position": 3, "name": "Two", "rationale": "Four into Two is the natural turn."},
+               {"position": 4, "name": "Three", "rationale": "Three closes."}]
+        code, report = self.reply(recommended_sequence=seq)
+        self.assertEqual((code, report["rationale_flags"]), (0, []))
+        self.assertEqual([f["seam"] for f in report["rationale_advisories"]], ["Four > Two"])
+        code, report = self.reply(recommended_sequence=seq, trade_offs=["Four into Two is a 25% tempo jump."])
+        self.assertEqual(code, 1)
+        self.assertEqual([f["kind"] for f in report["rationale_flags"]], ["percentage"])
+
+    def test_positions_and_the_yaml_flag_are_checked(self):
+        seq = [{"position": p, "name": n, "rationale": ""} for p, n in ((1, "One"), (3, "Four"), (2, "Two"), (4, "Three"))]
+        code, report = self.reply(recommended_sequence=seq, playlist_yaml_changed=True)
+        self.assertIn("recommended_sequence positions must run 1, 2, 3... in list order", report["errors"])
+        self.assertTrue(any(e.startswith("playlist_yaml_changed") for e in report["errors"]))
+
+    def test_a_blocked_reply_gets_the_schema_check(self):
+        path = self.tmp_path / "reply.json"
+        path.write_text(json.dumps({"status": "blocked", "missing": ["playlist_yaml"], "reason": "x", "decision_log": []}))
+        self.assertEqual(run(load(), self.playlist, "--reply", path)[0], 0)
+        path.write_text(json.dumps({"status": "blocked", "missing": ["songs"], "reason": "x", "decision_log": [],
+                                    "warnings": []}))
+        code, report = run(load(), self.playlist, "--reply", path)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(report["errors"]), 2)
+
+    def test_reply_errors_exit_2(self):
+        path = self.tmp_path / "reply.json"
+        path.write_text("{not json")
+        self.assertEqual(run(load(), self.playlist, "--reply", path, "--archive", self.archive)[0], 2)
+        path.write_text(json.dumps({"status": "complete"}))
+        self.assertEqual(run(load(), self.playlist, "--reply", path)[0], 2)  # a complete reply needs --archive
+        order = self.tmp_path / "order.txt"
+        order.write_text("One\n")
+        self.assertEqual(run(load(), self.playlist, "--reply", path, "--order", order)[0], 2)
 
 
 class TestValidateSequence(unittest.TestCase):

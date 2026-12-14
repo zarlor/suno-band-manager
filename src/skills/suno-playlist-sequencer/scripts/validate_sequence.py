@@ -22,7 +22,16 @@ of truth, so a reorder is a batch edit to it. This script is the gate:
     seams a reorder creates are covered too. A pair with a track the archive has no
     analysis for carries `missing` instead of labels: that seam is unmeasured. A
     playlist `felt_bpm:` that isn't a positive number is not applied and is listed
-    under `felt_bpm_ignored`.
+    under `felt_bpm_ignored`. With --order, `seams_to_disclose` lists the new seams
+    (pairs the current order lacks) whose tempo or loudness label isn't `smooth`,
+    whose key relation is `distant`, or that are unmeasured.
+  - With --archive and --rationale FILE: fails on a percentage beside a seam that
+    none of its labels gives, or an unmeasured seam called smooth/seamless/clean
+    (`rationale_flags`); lists praise words a seam's labels may not back as
+    `rationale_advisories`, which never fail the check.
+  - With --archive and --reply FILE: checks a headless reply JSON whole (its
+    order, schema, locked arcs, dropped tracks, artifacts, unmeasured seams in
+    flagged_transitions, and its text as --rationale does).
   - With --order FILE --write: rewrites the YAML's `tracks:` list in the new
     order, only if every check passed. Everything outside the list (album,
     audio_dir, comments above it, later keys) is kept verbatim, and each track
@@ -44,11 +53,12 @@ Track names must be unique in the playlist: an order names tracks, so two
 entries sharing a name can't be told apart and a rewrite would lose one.
 
 Exit codes:
-  0 = checks passed (and the YAML was written, with --write)
+  0 = checks passed (and the YAML was written, with --write); advisories
+      never change it
   1 = a check failed (nothing written)
   2 = error: a usage error, pyyaml not importable (run the script with
-      `uv run`), the playlist, order, archive or rationale file missing,
-      unreadable or not UTF-8, the YAML has no tracks or a track without a
+      `uv run`), the playlist, order, archive, rationale or reply file missing,
+      unreadable or not UTF-8, a reply that isn't JSON, the YAML has no tracks or a track without a
       name, an empty order file, an --archive that is not a
       playlist-sequencing-data report, an -o folder that can't be created, or
       a --locked arc with fewer than two tracks
@@ -357,10 +367,19 @@ PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 MASK_OPEN, MASK_CLOSE = "\ue000", "\ue001"
 
 
+GATE_KINDS = ("percentage", "unmeasured")
+
+
 def rationale_flags(text, seam_rows, order=None, slot_rows=None):
-    """Clauses that call a seam smooth/seamless/clean when its label isn't `smooth`, or call
-    a `jump` seam the best or strongest. A clause naming "slot N" with no track pair is read
-    against the seams around position N of `order`."""
+    """Clauses to check against the seams they name, each with a `kind`:
+
+      - `percentage` (a gate): a figure beside a named seam that none of its labels gives.
+      - `unmeasured` (a gate): a seam with no analysis called smooth, seamless or clean.
+      - `wording` (advisory): a praise word (smooth, best, natural...) in a clause naming a
+        seam whose labels don't plainly back it. Word lists can't tell "the natural closer"
+        from "a natural hand-off", so the caller judges these against the labels.
+
+    A clause naming "slot N" with no track pair is read against the slot table's row N."""
     flags = []
     # Track names are swapped for tokens before the text is split, so a name holding a
     # comma, " and ", a full stop or a word like "Clean" is neither cut in two nor read
@@ -414,9 +433,12 @@ def rationale_flags(text, seam_rows, order=None, slot_rows=None):
         for _, seam in by_pair.values():
             keys = (("loudness_quality",) if about_level else ("bpm_quality",) if about_tempo
                     else ("bpm_quality", "loudness_quality"))
+            labels = {k: seam.get(k) for k in ("bpm_quality", "loudness_quality") if k in seam}
+            name = f"{seam['from']} > {seam['to']}"
             if seam.get("missing"):
-                # No measurement stands behind any praise of this seam.
-                flags.append({"seam": f"{seam['from']} > {seam['to']}", "label": "unmeasured", "clause": clause})
+                # No measurement stands behind calling this seam smooth; other praise is the caller's call.
+                flags.append({"seam": name, "label": "unmeasured", "kind": "unmeasured" if calls_smooth else "wording",
+                              "labels": labels, "clause": clause})
                 continue
             for key in keys:
                 label = str(seam.get(key) or "")
@@ -424,13 +446,124 @@ def rationale_flags(text, seam_rows, order=None, slot_rows=None):
                 # "smooth" and its kin need a smooth label; "best"/"strongest" only rule out a jump.
                 bad = (base not in ("", "smooth")) if (about_level or calls_smooth) else ("jump" in label)
                 if bad:
-                    flags.append({"seam": f"{seam['from']} > {seam['to']}", "label": label, "clause": clause})
+                    flags.append({"seam": name, "label": label, "kind": "wording", "labels": labels, "clause": clause})
                     break
     return flags
 
 
-BRIEF_KEYS = ("status", "errors", "locked_arcs", "seams", "moves", "slot_summary", "rationale_flags", "written",
-              "rewrite")
+def gate_errors(flags):
+    """The error line for each gating flag."""
+    return [f"{f['seam']}: {f['detail']}: {f['clause']!r}" if f["kind"] == "percentage"
+            else f"{f['seam']} is an unmeasured seam (no analysis), called smooth/seamless/clean: {f['clause']!r}"
+            for f in flags if f["kind"] in GATE_KINDS]
+
+
+def seams_to_disclose(current, proposed, seam_rows):
+    """New seams (pairs the current order doesn't have, in that direction) a user should have
+    heard about before a write: a tempo or loudness label that isn't `smooth`, a `distant` key
+    relation, or no measurement at all."""
+    old = set(zip(current, current[1:]))
+    out = []
+    for seam in seam_rows:
+        if (seam["from"], seam["to"]) in old:
+            continue
+        if seam.get("missing"):
+            reasons = ["unmeasured"]
+        else:
+            reasons = [f"{k}: {seam.get(k)}" for k in ("bpm_quality", "loudness_quality") if seam.get(k) != "smooth"]
+            if seam.get("key_relation") == "distant":
+                reasons.append("key_relation: distant")
+        if reasons:
+            out.append({"from": seam["from"], "to": seam["to"], "reasons": reasons})
+    return out
+
+
+REPLY_KEYS = {"status", "album", "recommended_sequence", "locked_arcs_respected", "dropped_tracks",
+              "flagged_transitions", "trade_offs", "arc_shape", "playlist_yaml_changed", "artifacts",
+              "decision_log", "warnings"}
+BLOCKED_KEYS = {"status", "missing", "reason", "decision_log"}
+BLOCKED_MISSING = {"playlist_yaml", "audio_files", "audio_analysis"}
+ITEM_KEYS = {"recommended_sequence": {"position", "name", "rationale"}, "dropped_tracks": {"name", "reason"},
+             "flagged_transitions": {"from", "to", "issue"}, "decision_log": {"call", "reason"}}
+
+
+def reply_shape_errors(reply):
+    """Schema errors in a headless reply: missing or extra fields, items of the wrong shape."""
+    if not isinstance(reply, dict):
+        return ["the reply is not a JSON object"]
+    status = reply.get("status")
+    want = REPLY_KEYS if status == "complete" else BLOCKED_KEYS if status == "blocked" else None
+    if want is None:
+        return [f"status is {status!r}, not \"complete\" or \"blocked\""]
+    errors = [f"missing field: {k}" for k in sorted(want - set(reply))]
+    errors += [f"extra field (the schema has no place for it): {k}" for k in sorted(set(reply) - want)]
+    for key, fields in ITEM_KEYS.items():
+        if key not in want or key not in reply:
+            continue
+        items = reply[key]
+        if not isinstance(items, list):
+            errors.append(f"{key} is not a list")
+            continue
+        for i, item in enumerate(items, start=1):
+            if not isinstance(item, dict) or set(item) != fields:
+                got = sorted(item) if isinstance(item, dict) else type(item).__name__
+                errors.append(f"{key} item {i} has {got}, not {sorted(fields)}")
+    for key in ("locked_arcs_respected", "trade_offs", "warnings"):
+        if key in want and key in reply and not (isinstance(reply[key], list)
+                                                  and all(isinstance(x, str) for x in reply[key])):
+            errors.append(f"{key} is not a list of strings")
+    if status == "blocked":
+        missing = reply.get("missing")
+        if not isinstance(missing, list) or not set(missing) <= BLOCKED_MISSING:
+            errors.append(f"missing must be a list drawn from {sorted(BLOCKED_MISSING)}")
+        return errors
+    if reply.get("playlist_yaml_changed") is not False:
+        errors.append("playlist_yaml_changed must be false: a headless run never writes the playlist")
+    if not isinstance(reply.get("arc_shape"), str) or not reply.get("arc_shape", "").strip():
+        errors.append("arc_shape is empty")
+    seq = reply.get("recommended_sequence")
+    if isinstance(seq, list) and all(isinstance(x, dict) and set(x) == ITEM_KEYS["recommended_sequence"] for x in seq):
+        if [x["position"] for x in seq] != list(range(1, len(seq) + 1)):
+            errors.append("recommended_sequence positions must run 1, 2, 3... in list order")
+    return errors
+
+
+def reply_text(reply):
+    """The rationale and trade-off text a reply returns, one line each, for the wording checks."""
+    lines = [str(x.get("rationale") or "") for x in reply.get("recommended_sequence") or [] if isinstance(x, dict)]
+    return "\n".join(lines + [str(x) for x in reply.get("trade_offs") or []])
+
+
+def reply_against_report(reply, arc_report, seam_rows, archive, archive_path):
+    """Errors where a complete reply disagrees with the order check and the sequencing report."""
+    errors = []
+    intact = sorted(" > ".join(a["tracks"]) for a in arc_report if a["status"] == "intact")
+    if sorted(reply.get("locked_arcs_respected") or []) != intact:
+        errors.append(f"locked_arcs_respected must list the arcs intact in this order: {intact}")
+    if isinstance(archive.get("dropped"), list):
+        want = [{"name": d.get("name"), "reason": d.get("reason")} for d in archive["dropped"] if isinstance(d, dict)]
+        if reply.get("dropped_tracks") != want:
+            errors.append(f"dropped_tracks must copy the sequencing report's dropped[] names and reasons: {want}")
+    artifacts = reply.get("artifacts")
+    if "artifacts" in archive:
+        if artifacts != archive["artifacts"]:
+            errors.append("artifacts must copy the sequencing report's `artifacts` block as it came")
+    else:
+        ok = (isinstance(artifacts, dict) and set(artifacts) == {"archive", "companion"} and artifacts["companion"] is None
+              and isinstance(artifacts["archive"], dict) and artifacts["archive"].get("status") == "read"
+              and Path(str(artifacts["archive"].get("path"))).resolve() == Path(archive_path).resolve())
+        if not ok:
+            errors.append('artifacts must be {"archive": {"path": "<the archive you read>", "status": "read"}, '
+                          '"companion": null} when the run sequenced from an archive on disk')
+    flagged = {(f.get("from"), f.get("to")) for f in reply.get("flagged_transitions") or [] if isinstance(f, dict)}
+    for seam in seam_rows:
+        if (seam.get("missing") or seam.get("bpm_quality") == "unknown") and (seam["from"], seam["to"]) not in flagged:
+            errors.append(f"flagged_transitions must list the unmeasured seam {seam['from']} > {seam['to']}")
+    return errors
+
+
+BRIEF_KEYS = ("status", "errors", "locked_arcs", "seams", "moves", "slot_summary", "rationale_flags",
+              "rationale_advisories", "written", "rewrite")
 
 
 def main(argv=None):
@@ -447,12 +580,20 @@ def main(argv=None):
                         help="With --archive: every slot TRACK could take in the current order, with the seams each makes, "
                              "the seam it replaces and any locked arc it splits.")
     parser.add_argument("--rationale", metavar="FILE",
-                        help="With --archive: flag sentences in FILE (the rationale and trade-offs you will return) that call "
-                             "a measured `jump` seam smooth, clean or the best, praise a seam with no analysis, or quote "
-                             "a percentage its labels don't give. Any flag fails the check.")
+                        help="With --archive: check the text in FILE (rationales and trade-offs). Fails on a percentage "
+                             "beside a seam that none of its labels gives, or a seam with no analysis called smooth, "
+                             "seamless or clean (`rationale_flags`). Lists, without failing, clauses whose praise words "
+                             "(smooth, best, natural...) a seam's labels may not back (`rationale_advisories`): judge those.")
+    parser.add_argument("--reply", metavar="FILE",
+                        help="With --archive (the sequencing report the run used): check a headless reply JSON. Its "
+                             "recommended_sequence is checked as --order is; then the schema (no missing or extra fields), "
+                             "locked_arcs_respected against the arcs intact in that order, dropped_tracks and artifacts "
+                             "against the report, every unmeasured seam in flagged_transitions, and its rationales and "
+                             "trade-offs as --rationale checks them. A blocked reply gets the schema check alone.")
     parser.add_argument("-o", "--output", help="Write the JSON report here instead of stdout.")
     parser.add_argument("--brief", action="store_true",
-                        help="Print only status, errors, locked_arcs, seams, moves, slot_summary, rationale_flags, written and rewrite: "
+                        help="Print only status, errors, locked_arcs, seams, moves, slot_summary, rationale_flags, rationale_advisories, "
+                             "written and rewrite: "
                              "the fields a reply cites, so nothing needs filtering.")
 
     def usage_error(message):
@@ -497,12 +638,22 @@ def main(argv=None):
         original = path.read_text(encoding="utf-8")
         config = yaml.safe_load(original) or {}
         order_text = Path(args.order).read_text(encoding="utf-8") if args.order else None
+        reply = json.loads(Path(args.reply).read_text(encoding="utf-8")) if args.reply else None
     except UnicodeDecodeError as exc:
         return error(f"not UTF-8 text ({exc}): save the playlist and the order file as UTF-8")
     except (OSError, yaml.YAMLError) as exc:
         return error(str(exc))
+    except ValueError as exc:  # the reply is not JSON
+        return error(f"reply is not JSON: {exc}")
     if args.write and order_text is None:
         return error("--write needs --order")
+    if args.reply and (args.order or args.write or args.slot_table or args.rationale):
+        return error("--reply carries its own order and text: use it without --order, --write, --slot-table "
+                     "or --rationale")
+    reply_errors = reply_shape_errors(reply) if args.reply else []
+    if args.reply and isinstance(reply, dict) and reply.get("status") == "blocked":
+        report = {"script": SCRIPT, "status": "fail" if reply_errors else "ok", "errors": reply_errors}
+        return emit(report, 1 if reply_errors else 0)
     if not isinstance(config, dict):
         return error(f"{path} must be a mapping with a `tracks:` list")
     tracks = config.get("tracks")
@@ -516,6 +667,16 @@ def main(argv=None):
     proposed = read_order(order_text, current) if order_text is not None else None
     if proposed is not None and not proposed:
         return error(f"{args.order} lists no track names")
+    if args.reply:
+        if not args.archive:
+            return error("--reply needs --archive, the sequencing report the run used")
+        seq = reply.get("recommended_sequence") if isinstance(reply, dict) else None
+        if not isinstance(seq, list) or not seq or not all(isinstance(x, dict) and str(x.get("name") or "").strip()
+                                                           for x in seq):
+            report = {"script": SCRIPT, "status": "fail",
+                      "errors": reply_errors + ["recommended_sequence must be a non-empty list of named tracks"]}
+            return emit(report, 1)
+        proposed = [str(x["name"]).strip() for x in seq]
     cli_arcs = [parse_arc(x) for x in args.locked]
     short = [x for x, a in zip(args.locked, cli_arcs) if len(a) < 2]
     if short:
@@ -537,6 +698,9 @@ def main(argv=None):
     }
     if proposed is not None and not errors:
         report["unchanged"] = len(current) - len(report["moves"])
+    if reply_errors:
+        report["errors"] = errors = errors + reply_errors
+        report["status"] = "fail"
     if args.archive:
         try:
             archive = json.loads(Path(args.archive).read_text(encoding="utf-8"))
@@ -546,6 +710,8 @@ def main(argv=None):
         if problem:
             return error(f"archive is not a playlist-sequencing-data report ({problem}): {args.archive}")
         report["seams"] = seams(proposed if proposed is not None else current, archive, tracks)
+        if proposed is not None:
+            report["seams_to_disclose"] = seams_to_disclose(current, proposed, report["seams"])
         ignored = felt_bpm_of(tracks)[1]
         if ignored:
             report["felt_bpm_ignored"] = ignored
@@ -554,24 +720,28 @@ def main(argv=None):
                 return error(f"--slot-table: {args.slot_table!r} is not in the playlist")
             report["slot_table"] = slot_table(current, args.slot_table, archive, tracks, arcs)
             report["slot_summary"] = slot_summary(report["slot_table"])
+        text = None
         if args.rationale:
             try:
                 text = Path(args.rationale).read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
                 return error(f"rationale unreadable: {exc}")
+        elif args.reply:
+            text = reply_text(reply)
+            later = reply_against_report(reply, arc_report, report["seams"], archive, args.archive)
+            if later:
+                report["status"] = "fail"
+                report["errors"] = errors = report["errors"] + later
+        if text is not None:
             rows = list(report["seams"])
             for row in report.get("slot_table", []):
                 rows += row["seams"] + ([row["replaces"]] if row["replaces"] else [])
             flags = rationale_flags(text, rows, proposed or current, report.get("slot_table"))
-            report["rationale_flags"] = flags
-            if flags:
+            report["rationale_flags"] = [f for f in flags if f["kind"] in GATE_KINDS]
+            report["rationale_advisories"] = [f for f in flags if f["kind"] not in GATE_KINDS]
+            if report["rationale_flags"]:
                 report["status"] = "fail"
-                report["errors"] = report["errors"] + [
-                    (f"{f['seam']}: {f['detail']}: {f['clause']!r}" if f.get("kind") == "percentage"
-                     else f"{f['seam']} is an unmeasured seam (no analysis), praised: {f['clause']!r}"
-                     if f["label"] == "unmeasured"
-                     else f"{f['seam']} is a {f['label']} seam, called smooth/clean/best: {f['clause']!r}") for f in flags]
-                errors = report["errors"]
+                report["errors"] = errors = report["errors"] + gate_errors(flags)
     elif args.slot_table or args.rationale:
         return error("--slot-table and --rationale need --archive")
     if errors or not args.write:

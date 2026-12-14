@@ -1,6 +1,6 @@
 # Album Craft
 
-The whole-playlist layer for a full sequence or re-sequence: the shape the order makes, above the seam-by-seam transitions. The seam rules, locked arcs, cause and effect and the thematic read in `references/playlist-sequencing-methodology.md` still bind every move made here. `{docs}` is the folder holding `{band_profiles_folder}` (default `{project-root}/docs`).
+The whole-playlist layer for a full sequence or re-sequence: the shape the order makes, above the seam-by-seam transitions. The seam rules, locked arcs, cause and effect and the thematic read in `references/playlist-sequencing-methodology.md` still bind every move made here.
 
 ## Arc shape
 
@@ -30,4 +30,4 @@ When energy shape informs the arc, run `uv run "{skill-root}/scripts/batch_full_
 
 ## Publishing as a Suno album
 
-Suno's Albums (2026-10-05, OFFICIAL) can publish a sequence on the platform: own songs only, LP or EP is just a label, and track order stays editable afterwards. **Publishing an album publishes every unpublished song in it at once**, and the publish screen says this can't be undone (VENDOR). So the sequence and the track list are settled here first; tell the user which tracks are still private before they publish, since publishing makes them public.
+Suno's Albums (OFFICIAL) can publish a sequence on the platform: own songs only, LP or EP is just a label, and track order stays editable afterwards. **Publishing an album publishes every unpublished song in it at once**, and the publish screen says this can't be undone (VENDOR). So the sequence and the track list are settled here first; tell the user which tracks are still private before they publish, since publishing makes them public.

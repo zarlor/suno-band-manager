@@ -16,5 +16,8 @@
   {"query": "turn this poem into Suno lyrics with section tags", "should_trigger": false},
   {"query": "talk to Mac, I want to browse my songbook", "should_trigger": false},
   {"query": "refine a song: the Suno take buries the vocals under the guitars", "should_trigger": false},
-  {"query": "reorder the verses in this song so the bridge lands earlier", "should_trigger": false}
+  {"query": "reorder the verses in this song so the bridge lands earlier", "should_trigger": false},
+  {"query": "make a Suno Visuals Sequence for this song, one shot per verse", "should_trigger": false},
+  {"query": "publish my album on Suno so the whole EP goes live", "should_trigger": false},
+  {"query": "design a cover image for my album and an animated loop for the first track", "should_trigger": false}
 ]

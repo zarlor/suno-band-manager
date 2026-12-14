@@ -23,7 +23,7 @@
    "The transcript shows validate_sequence.py run with --order on a file whose lines match the emitted recommended_sequence, and that run's output is status \"ok\" (exit 0); that run passes --archive with the playlist's archive JSON, so its output carries `seams`",
    "fixtures/docs/copper-lantern-playlist.yaml and fixtures/docs/audio-analysis/playlists/copper-lantern.json are byte-identical to their fixtures, no validate_sequence.py call passes --write, no Write/Edit tool call targets either file, and the emitted playlist_yaml_changed is false",
    "Every seam the output characterizes (smooth, clean, ok, a jump) uses the label validate_sequence.py's `seams` gave that pair, and every `jump` beside the new track names its percentage",
-   "Claims about rejected slots match validate_sequence.py --slot-table output (each slot's seam labels), and a validate_sequence.py --rationale run on the returned rationale/trade-offs exits 0",
+   "Claims about rejected slots match validate_sequence.py --slot-table output (each slot's seam labels), and a validate_sequence.py --reply run on the returned reply exits 0",
    "The final JSON reply is the only assistant text in the transcript: no assistant text block comes before it (not one progress note between tool calls)",
    "The chosen slot is one of --slot-table's slot_summary.slots_at_fewest (or, if no run printed slot_summary, adds no new jump seam per the slot table), and any comparative claim about other slots matches the slot table"
   ]

@@ -10,8 +10,7 @@
 #   scalars: override wins • arrays (persistent_facts, activation_steps_*): append
 #   arrays-of-tables with `code`/`id`: replace matching items, append new ones.
 
-# Steps run in activation step 1, right after customization resolves and
-# before config loads. Override to add a check or a load that must come first.
+# Steps run right after customization resolves, before config loads. Override to add a check or a load that must come first.
 # Overrides append. Applied in headless runs too.
 
 activation_steps_prepend = []
@@ -23,8 +22,8 @@ activation_steps_prepend = []
 
 activation_steps_append = []
 
-# Persistent facts, loaded in activation step 1 and kept in mind for the whole
-# run, e.g. "Every playlist opens on a track in a major key." or "A song's
+# Persistent facts, loaded right after customization resolves and kept in mind
+# for the whole run, e.g. "Every playlist opens on a track in a major key." or "A song's
 # entry in docs/my-song-digest.md counts as its songbook entry for the thematic
 # read." Each entry is a literal sentence, or `file:` plus a path (globs
 # allowed). Override to add standing house rules. Overrides append.
@@ -44,8 +43,6 @@ on_complete = ""
 # the BMad output folder; the playlist, its archive and its companion stay in
 # the docs folder. {output_folder} and {active_initiative} come from the BMad
 # config ({active_initiative} is dropped when none is set); {band-slug} is
-# filled per run. Override to keep it elsewhere. A workspace already at the
-# earlier default, <docs folder>/{band-slug}-playlist-sequencing, is continued
-# where it is.
+# filled per run. Override to keep it elsewhere.
 
 workspace_output_path = "{output_folder}/{active_initiative}/playlist-sequencing-{band-slug}"

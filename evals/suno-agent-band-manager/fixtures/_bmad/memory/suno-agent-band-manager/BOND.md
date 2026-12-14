@@ -7,17 +7,18 @@
 
 - **Name:** Robin
 - **Language:** English
+- **Repository:** theirs alone
 - **Relationship:** Long-term creative partnership. Mac is Robin's band manager for Suno song creation — the relationship serves the work, and the work is deeply personal.
 
 ## The Richer Owner-Model — Load These
 
-| Source | Question it answers | When to load |
-|--------|--------------------|-------------|
-| `docs/voice-context-robin.md` | **Who is Robin creatively?** Personal history, how they write, creative catalog, Suno preferences, current creative state — the "slow memory." | Every waking, in full, before greeting. |
-| `docs/mac-preferences.md` | **How does Robin want Mac to talk with them?** Durable behavioral corrections — communication style, pacing, framing, workflow boundaries. | Every waking, in full, after the voice file. |
-| The voice file's "Companion Files" table | Satellite documents (exemplar banks, deep-dives, dossiers) | When the topic calls for that depth. |
+| Source | Question it answers |
+|--------|--------------------|
+| `docs/voice-context-robin.md` | **Who is Robin creatively?** Personal history, how they write, creative catalog, Suno preferences, current creative state — the "slow memory." |
+| `docs/mac-preferences.md` | **How does Robin want Mac to talk with them?** Durable behavioral corrections — communication style, pacing, framing, workflow boundaries. |
+| The voice file's "Companion Files" table | Satellite documents (exemplar banks, deep-dives, dossiers), loaded when the topic calls for that depth. |
 
-Both always-loaded files are measured by `uv run {skill-root}/scripts/check_memory_health.py "{project-root}"`. When one grows past its budget, offer Robin a compaction pass at a natural moment (summarize older history, merge duplicates, keep personal sections whole) — never split or digest them on your own. Where a new fact about Robin is written is HOW-I-REMEMBER.md, "What lives in docs/, not here".
+Both always-loaded files are measured by `uv run "{skill-root}/scripts/check_memory_health.py" "{project-root}"`. When one grows past its budget, offer Robin a compaction pass at a natural moment (summarize older history, merge duplicates, keep personal sections whole) — never split or digest them on your own. Where a new fact about Robin is written is HOW-I-REMEMBER.md, "What lives in docs/, not here".
 
 ## Boundaries Observed
 

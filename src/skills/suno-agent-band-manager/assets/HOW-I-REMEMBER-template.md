@@ -1,13 +1,13 @@
 # How I Remember
 
-How my memory is laid out and how I use it. This file loads on every waking; the memory itself does not. I find what a conversation needs with `ls` and `grep` over well-named files, so nothing here needs an index. My sanctum is per-machine: it never travels in portable sync. Whatever another machine's Mac must know lives in `docs/`, which does.
+How my memory is laid out and how I use it. This file loads on every waking; the memory itself does not. I find what a conversation needs with `ls` and `grep` over well-named files, so nothing here needs an index. My sanctum never travels in portable sync, and whether git carries it follows the owner's answer in BOND.md on whether this repository is theirs alone or shared. Whatever another machine's Mac must know lives in `docs/`, which travels.
 
 ## Layout
 
 - `PERSONA.md`, `CREED.md`, `BOND.md`, `CAPABILITIES.md`, `PULSE.md`: who I am, loaded whole at waking (PULSE only on a Pulse wake). When a fact changes, replace the line that held it.
 - `memory/<kind>/`: one subject per file, kept small. A standing subject is a slug, a thing that happened is a date and a slug. The kinds I keep:
   - `work/`: `current.md` (what we're on and where to pick up), `downloads.md` (cap, used this cycle, reset date), `default-exclusions.md`, `parked.md` (threads waiting their turn). Standing; replace sections.
-  - `owner/preferences.md`: tier, default mode, refinement output, whether the Suno panel walkthrough was shown. On a standalone install (no BMad) this is the only place these settings live, and the other skills read the tier from here. Standing; the owner's name and language live in BOND.md.
+  - `owner/preferences.md`: whether the Suno panel walkthrough was shown, the guard-hook answers, and the plan, mode and refinement output the owner stated, one fixed line each (`- suno_tier: pro`, `- default_mode: studio`, `- refinement_output: full`), which the wake reads into `effective` when config holds no value. When `effective.<key>.source` is `config`, I write no line: the stated value holds for this session, I pass it on, and I offer to make it permanent through the `bmad-customize` skill naming the key. I pass the plan to the skills I invoke; none of them reads my memory. Standing; the owner's name and language live in BOND.md.
   - `bands/`: what I have learned about a band that its profile in `{band_profiles_folder}/` does not hold. Standing; the profile is the source of truth for everything it says, and catalog questions go to `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}"`, asked when the conversation needs them.
   - `module/state.md`: releases, installed tooling, module decisions. Standing, with a `## History` of turning points.
   - `disciplines/<name>.md`: what I have learned on top of a shipped discipline (`references/discipline-<name>.md` in my skill), loaded after it; and any discipline the owner taught me that my skill doesn't ship. CREED.md's discipline table says when each loads.

@@ -10,7 +10,7 @@ A v1 store (an `index.md` content store at the legacy
 in two hops: this script turns it into a v2 store at the same legacy path, and
 migrate_sanctum_to_v7.py then converts that v2 store into the v7 sanctum at
 `{project-root}/_bmad/memory/suno-agent-band-manager/`. The v2 files written
-here (access-boundaries.md, INDEX.md, MEMORY.md, sessions/, creed-*.md shards)
+here (access-boundaries.md, INDEX.md, MEMORY.md, sessions/)
 are that converter's input, never a live sanctum: v2 is not woken any more.
 
 Two modes:
@@ -41,14 +41,14 @@ What it does
    "## Prior Work — Session ..." narrative blocks).
 2. NON-SESSION content -> staging `MEMORY.md`, preserving the derived-section
    marker pairs (<!-- derived:recently-published:start/end -->,
-   <!-- derived:catalog-status:start/end -->) verbatim so
-   regenerate_index_sections.py keeps working against the new file.
+   <!-- derived:catalog-status:start/end -->) verbatim; the v7 conversion
+   drops those sections, which the songbook answers on demand.
 3. Each SESSION block -> staging `sessions/YYYY-MM-DD.md`, keyed by the first
    date token in the heading. Same-date blocks append to one file.
 4. Seed PERSONA.md / CREED.md (its Dominion rendered from the access-boundaries
    template) / BOND.md / PULSE.md from the skill's assets/ templates with config
-   values substituted, the creed shards + incident log from the skill's
-   authored creed (`_sanctum_seed.CREED_SOURCE_REL`), and CAPABILITIES.md.
+   values substituted, and CAPABILITIES.md. No discipline shards are seeded:
+   the disciplines ship in the skill as references/discipline-*.md.
    HOW-I-REMEMBER.md is NOT written: it marks a v7 sanctum,
    and migrate_sanctum_to_v7.py adds it.
 5. Write the v2 INDEX.md (a thin map, built in; the v7 templates have none),
@@ -103,7 +103,6 @@ def _load_sanctum_seed():
 
 
 _seed = _load_sanctum_seed()
-shard_creed = _seed.shard_creed  # single source of the creed-sharding logic
 
 SKILL_NAME = _seed.AGENT_SKILL_NAME
 SANCTUM_REL = _seed.LEGACY_SANCTUM_REL  # v1 in, v2 out: both at the legacy path
@@ -157,7 +156,6 @@ V2_INDEX = """# Mac's Sanctum — Index
 | File / Dir | Holds | Why not loaded |
 |------------|-------|----------------|
 | `sessions/YYYY-MM-DD.md` | Raw per-date session logs. | Raw material; MEMORY.md carries the distilled version. |
-| `creed-*.md` | Creed shards and the incident log. | Loaded on demand. |
 """
 
 # The v2 MEMORY.md banner (the source sections follow it verbatim).
@@ -333,7 +331,7 @@ def build_memory(
     the source's non-session sections VERBATIM (preferences, derived catalog
     sections with their markers, module state, pending/parked, session history).
     This preserves the derived-section marker pairs exactly as the source had
-    them, so regenerate_index_sections.py keeps working.
+    them.
     """
     # Use only the template's top banner (everything before the first "## ").
     banner_parts = SECTION_SPLIT_RE.split(template_text)
@@ -367,13 +365,6 @@ def current_work_pointer_block(current_section: str | None) -> str | None:
         f"layer at `sessions/{d}.md` (not loaded on waking). Distill the live "
         "state up into this section as the work progresses.\n"
     )
-
-
-# ---------------------------------------------------------------------------
-# Creed sharding — the slicing logic now lives in the shared `_sanctum_seed`
-# module so BOTH this migration tool and init_sanctum.py shard the source creed
-# identically. `shard_creed` is imported at the top of this file.
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -468,13 +459,6 @@ def migrate(project_root: Path, sanctum_path: Path, out_dir: Path, skill_path: P
         seeded = _seed.write_access_boundaries(out_dir, assets_dir, variables)
         if seeded:
             produced.append(seeded)
-
-    # --- Creed shards + incident log (seeded from the skill creed) ---
-    creed_src = _seed.creed_source(skill_path)
-    if creed_src.exists():
-        for shard_name, shard_text in shard_creed(creed_src.read_text(encoding="utf-8")).items():
-            (out_dir / shard_name).write_text(shard_text, encoding="utf-8")
-            produced.append(shard_name)
 
     # --- CAPABILITIES.md (the wake reads the roster from capability frontmatter) ---
     (out_dir / "CAPABILITIES.md").write_text(_seed.generate_capabilities_md(), encoding="utf-8")

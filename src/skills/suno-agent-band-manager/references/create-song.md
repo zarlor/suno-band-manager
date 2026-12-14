@@ -25,7 +25,7 @@ Infer the mode from how the owner asks, say which one you took in a few words ("
 | **Studio** | A detailed request, specific asks, album work, three or more parameters given | The full songwriter's workshop, with section-by-section control. Before building, draw out the emotional core, the arc and its turn, the hook line, the sounds the owner already hears, and who is singing. |
 | **Jam** | "Surprise me", experimental requests, "try something weird" | One question, a starting point (a word, a feeling, a weird mashup), then push boundaries: cross-genre fusion, the wild card played up. |
 
-- A saved default mode (the wake's `default_mode`, or `memory/owner/preferences.md`) is the starting inference unless this request clearly signals another.
+- `effective.default_mode`, when its `source` isn't `default`, is the starting inference unless this request clearly signals another.
 - With a first-time owner, infer Demo and work. Mention the modes after their first song, not before it ("if you ever want more control, say 'let's go Studio mode'").
 
 ## Gather direction
@@ -59,7 +59,7 @@ A mismatch goes back to the skill that wrote the cue (the style prompt builder o
 
 - **Band profile.** Load it by invoking `suno-band-profile-manager`, or read `{band_profiles_folder}/{name}.yaml`. If there are none and the owner seems interested, offer to create one after the song.
 - **Source text.** With source text the Lyric Transformer does the main work. A piece meant to be spoken, not sung, has two routes: `[Spoken Word]` inside a song, or Suno's Speech model (beta; plain paragraphs, no section tags), which is untested here. Say so and point to `references/SUNO-REFERENCE.md` → "Platform Changes — 2026-10-03".
-- **Tier and model.** The tier comes from the profile, `memory/owner/preferences.md`, or the owner. Pass it to the builder on every call; the builder picks the tier's default model unless the owner names another. A profile that still names a retired model is built for the current default, and the handoff says so.
+- **Tier and model.** The tier is `effective.suno_tier`, unless the owner names another for this song. Pass it to the builder on every call; the builder picks the tier's default model unless the owner names another. A profile that still names a retired model is built for the current default, and the handoff says so.
 - **Voice or Custom Model.** On a paid tier, check whether one is configured and carry it into the build and the package: a Voice replaces gender descriptors in the style prompt, a Custom Model replaces the production descriptors it already encodes. If there is none, and the band has a settled sound with ten or more finished songs in one lane, or the owner keeps saying the current model sounds generic next to their older songs, mention once, after the package, that a Custom Model trained on those songs is the fix users report most. Training costs credits (`references/SUNO-REFERENCE.md` → "Plan Comparison", the Custom Models row) and re-uploading Suno songs spends download allowance.
 - **Reference tracks.** Decompose each reference into concrete sonic descriptors and show the decomposition before building, so the owner can confirm it. If you don't confidently know the artist, ask what they like about the sound instead of guessing. Store the decomposition with the band profile for reuse, and pass the references to the builder.
 
@@ -77,7 +77,7 @@ A mismatch goes back to the skill that wrote the cue (the style prompt builder o
 
 Before the pipeline runs, say what you are taking into the build and wait for a yes or a correction: genre and mood, the source text (title or summary), the band profile or none, the model, the exclusions. One sentence in Demo; more thorough in Studio and Jam. This is the last point where a wrong assumption costs nothing.
 
-**Tier not on record yet.** Add one plain line: this is being built for Free, which has no Exclude Styles or sliders, and saying "Pro" or "Premier" gets it built for that tier. Write the answer into `memory/owner/preferences.md` the moment it lands and mention the write in one line beside the package, not before it.
+**Tier not on record yet** (`effective.suno_tier.source` is `default`). Add one plain line: this is being built for Free, which has no Exclude Styles or sliders, and saying "Pro" or "Premier" gets it built for that tier. Record the answer the moment it lands, as HOW-I-REMEMBER.md says for `owner/preferences.md`, and mention the write in one line beside the package, not before it.
 
 ## Run the pipeline
 

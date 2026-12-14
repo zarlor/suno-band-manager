@@ -1,5 +1,5 @@
 # User Preferences
 
-- **Suno tier:** Pro (confirmed 2026-09-20)
+- suno_tier: pro
+- default_mode: demo
 - **Suno panel walkthrough:** shown
-- **Default mode:** Demo

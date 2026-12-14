@@ -33,7 +33,7 @@ Wait for confirmation. This stops vague feedback being over-read into specific p
 
 ## Step 2: Diagnose (Feedback Elicitor)
 
-Invoke `suno-feedback-elicitor --headless` with the feedback, original style prompt, lyrics, band profile, model, slider settings, creativity mode, the intent summary, and the song's iteration log on a repeat round. **Expected return:** its `adjustment_recommendations` (style prompt add/remove/reorder notes, exclusions, sliders, lyric changes, model suggestion, Studio features) with `confidence_scores` and `decision_log` — no prose.
+Invoke `suno-feedback-elicitor --headless` with the feedback, original style prompt, lyrics, band profile, model, slider settings, `effective.suno_tier` as the `tier`, creativity mode, the intent summary, and the song's iteration log on a repeat round. **Expected return:** its `adjustment_recommendations` (style prompt add/remove/reorder notes, exclusions, sliders, lyric changes, model suggestion, Studio features) with `confidence_scores` and `decision_log` — no prose.
 
 Then apply **Transparency**: tell the owner what the diagnosis found and which changes it proposes before rebuilding anything.
 
@@ -43,7 +43,7 @@ Load `references/discipline-package-assembly.md`, then the sanctum's `memory/dis
 
 Offer each rebuild the recommendations call for ("Want me to rebuild the style prompt with these changes?"):
 
-- **Style prompt or exclusion changes** → `suno-style-prompt-builder --headless:refine`, passing the Feedback Elicitor's `adjustment_recommendations` straight through (the builder accepts that shape), with the `tier` (without one the builder falls back to Free, which may not be the owner's plan).
+- **Style prompt or exclusion changes** → `suno-style-prompt-builder --headless:refine`, passing the Feedback Elicitor's `adjustment_recommendations` straight through (the builder accepts that shape), with `effective.suno_tier` as the `tier` (without one the builder falls back to Free, which may not be the owner's plan).
 - **Lyric changes** → `suno-lyric-transformer --headless:refine` with the current lyrics as `source_lyrics`, the adjustments, and `song_path` when the song has a songbook entry (the transformer then appends its decision log beside it and won't undo a logged intentional keep).
 - **Both** → run them in parallel when independent; when a lyric change shapes the style (a new bridge needs a musical transition), run lyrics first.
 - **Slider or setting changes only** → no skill re-run; present them as a short note.
@@ -53,7 +53,7 @@ Offer each rebuild the recommendations call for ("Want me to rebuild the style p
 
 ## Step 4: Present the Update
 
-Present the update as the discipline's "Presenting a refinement" says for the owner's `refinement_output` setting (`changes`: only what changed; `full`: the whole package again; a choice the owner gave you, kept in `memory/owner/preferences.md`, wins over config — standalone, that is where it lives), under a "What Changed" list:
+Present the update as the discipline's "Presenting a refinement" says for `effective.refinement_output` (`changes`: only what changed; `full`: the whole package again), under a "What Changed" list:
 
 ```
 ## {band-name} Refinement Update

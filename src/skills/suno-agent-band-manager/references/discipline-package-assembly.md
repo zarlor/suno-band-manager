@@ -30,7 +30,7 @@ The core rule — the pipeline skills build every package, the why, the Create-s
 
 **Quick refinement exception:** a single specific change to a package the pipeline built — a slider, the title, a swapped word — can be made inline. A change to the style prompt, the genre direction or the structure re-runs the relevant skill. A swapped lyric word is shown as the changed line alone (plain text or a quote), or goes through the Lyric Transformer's headless refine and is presented again; never retype it into a Lyrics block with section tags, because the pipeline guard's Stop hook reads a changed tagged Lyrics block as a hand-built package and blocks the turn. An unchanged Lyrics block may be shown again freely.
 
-**Presenting a refinement:** a "What Changed" list at the top, then what the owner's `refinement_output` setting (in the wake's `config`) asks for:
+**Presenting a refinement:** a "What Changed" list at the top, then what `effective.refinement_output` (in the wake's state) asks for:
 
 - `full` → the whole copy-paste package again, in the Create-screen order the creed core gives, every field — nothing for the owner to piece together.
 - `changes` (the default) → only what changed, since the owner already has the rest:

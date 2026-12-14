@@ -80,7 +80,7 @@ def _load_validate_sanctum():
 _vs = _load_validate_sanctum()
 
 # `## STATUS: COMPLETED as "<title>" — published <YYYY-MM-DD>` — the canonical
-# marker from references/completed-wip.md. COMPLETED_RE matches
+# marker from references/post-publish.md "The COMPLETED WIP marker". COMPLETED_RE matches
 # the marker *line* (its presence is what flips status → completed); title and
 # date are pulled from that line with separate, eager sub-patterns so quoting /
 # separator variants don't swallow the captures.
@@ -225,7 +225,7 @@ class MarkError(ValueError):
 
 
 def completed_block(title: str, date: str, songbook: str, context: str | None) -> str:
-    """The COMPLETED block that references/completed-wip.md describes and COMPLETED_RE reads."""
+    """The COMPLETED block that references/post-publish.md "The COMPLETED WIP marker" describes and COMPLETED_RE reads."""
     about = f" {context.strip()}" if context and context.strip() else ""
     return (
         "---\n\n"

@@ -373,6 +373,7 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
             else:
                 self.assertEqual(route["type"], "skill", code)
                 self.assertTrue(route["target"].startswith("suno-"), code)
+                self.assertTrue((SKILL_DIR / route["stub"]).is_file(), route["stub"])
 
     def test_build_routing_table_agent_capabilities(self):
         """Mac's own capabilities route to their reference, named after the file."""
@@ -381,9 +382,11 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(table["RS"], {"name": "refine-song", "type": "prompt", "target": "references/refine-song.md"})
 
     def test_build_routing_table_external_skills(self):
-        """A capability file naming a skill routes to that skill, with its action as the name."""
+        """A capability file naming a skill routes to that skill, with its action as the name
+        and the file itself as the stub that says what to pass."""
         table = mod.build_routing_table(self._roster()[0])
-        self.assertEqual(table["MB"], {"name": "manage-profiles", "type": "skill", "target": "suno-band-profile-manager"})
+        self.assertEqual(table["MB"], {"name": "manage-profiles", "type": "skill", "target": "suno-band-profile-manager",
+                                       "stub": "references/manage-bands.md"})
 
     def test_routing_table_is_keyed_by_code_in_menu_order(self):
         """Codes only; their order is the menu's line order, so a number maps to a printed line."""
@@ -450,7 +453,8 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         table = mod.build_routing_table(entries)
         self.assertEqual(table["LX"], {"name": "liner-notes", "type": "learned",
                                        "target": str(sanctum / "capabilities" / "liner-notes.md")})
-        self.assertEqual(table["FM"], {"name": "answer", "type": "skill", "target": "suno-fan-mail"})
+        self.assertEqual(table["FM"], {"name": "answer", "type": "skill", "target": "suno-fan-mail",
+                                       "stub": str(sanctum / "capabilities" / "fan-mail.md")})
 
     def test_learned_capability_replaces_or_retires_a_built_in(self):
         """A learned file with a built-in's code takes its place; `retired: true` drops the code."""
@@ -674,7 +678,7 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         (tmp_path / "_bmad").mkdir()
         out = _run_main([str(tmp_path), "--wake", "--scaffold"])
         self.assertTrue(out.startswith("MODE: FIRST_BREATH"))
-        self.assertIn("references/init.md", out)
+        self.assertIn("references/first-breath.md", out)
         self.assertIn("===== HOW-I-REMEMBER.md =====", out)
         self.assertIn("===== memory map =====", out)
         self.assertNotIn("(missing:", out)
@@ -861,6 +865,19 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(state["template_upgrade"], upgrade)
         self.assertIn(f"Template upgrade pending: {upgrade['safe']} safe change(s), 5 to integrate. "
                       "Follow references/upgrade-sanctum.md.", state["warnings"])
+
+    def test_template_upgrade_warns_on_files_to_distill_and_learned_rows(self):
+        """Nothing safe or to integrate, but files to distill or learned rows to fix: still warned."""
+        tmp_path = self.tmp_path
+        sanctum = _make_sanctum(tmp_path)
+        _full_spine(sanctum)
+        upgrade = {"safe": 0, "integrate": [], "to_distill": ["memory/disciplines/research.md"],
+                   "learned_rows_without_frontmatter": ["capabilities/a.md", "capabilities/b.md"]}
+        with mock.patch.object(mod, "template_upgrade", return_value=upgrade):
+            state = mod.build_state(_args(), tmp_path, SKILL_DIR)
+        self.assertIn("Template upgrade pending: 0 safe change(s), 0 to integrate, 1 in to_distill, "
+                      "2 in learned_rows_without_frontmatter. Follow references/upgrade-sanctum.md.",
+                      state["warnings"])
 
     def test_template_upgrade_is_null_and_silent_when_nothing_is_pending_to_check(self):
         tmp_path = self.tmp_path

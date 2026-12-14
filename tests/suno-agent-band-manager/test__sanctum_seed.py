@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_resolver import install_resolver  # noqa: E402
-from helpers import SKILL_CREED, TempDirMixin, load_script, make_skill  # noqa: E402
+from helpers import TempDirMixin, load_script, make_skill  # noqa: E402
 
 SCRIPTS_DIR = SCRIPTS_DIR
 SKILL_DIR = SCRIPTS_DIR.parent
@@ -38,42 +38,13 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         self.out = self.tmp_path / "out"
         self.out.mkdir()
 
-    # --- the creed source ---------------------------------------------------
-
-    def test_creed_source_is_defined_once_and_followed(self):
-        """The v1 -> v2 converter reads a creed at CREED_SOURCE_REL under the skill."""
-        self.assertEqual(mod.creed_source(self.skill), self.skill.joinpath(*mod.CREED_SOURCE_REL))
-        self.assertEqual(mod.CREED_SOURCE_LABEL, "/".join(mod.CREED_SOURCE_REL))
-        moved = self.tmp_path / "moved-skill"
-        with patch.object(mod, "CREED_SOURCE_REL", ("assets", "creed-source.md")):
-            self.assertEqual(mod.creed_source(moved), moved / "assets" / "creed-source.md")
-
-    def test_the_shipped_skill_has_no_creed_source(self):
-        """The disciplines ship as references: nothing seeds them into a v7 sanctum."""
-        self.assertFalse(mod.creed_source(SKILL_DIR).exists())
+    def test_the_skill_ships_no_creed_source_and_nothing_shards_one(self):
+        """The disciplines ship as references: nothing seeds them into a sanctum."""
+        self.assertFalse((SKILL_DIR / "assets" / "creed.md").exists())
         self.assertTrue(sorted((SKILL_DIR / "references").glob("discipline-*.md")))
-        for name in ("write_disciplines", "discipline_files", "write_creed_shards", "main"):
+        for name in ("write_disciplines", "discipline_files", "write_creed_shards", "main",
+                     "shard_creed", "creed_source", "SHARD_ROUTING", "CREED_SOURCE_REL"):
             self.assertFalse(hasattr(mod, name), name)
-
-    # --- v2 shards ----------------------------------------------------------
-
-    def test_shard_creed_routes_sections_and_gathers_incidents(self):
-        shards = mod.shard_creed(SKILL_CREED)
-        self.assertEqual(sorted(shards), ["creed-disciplines.md", "creed-incident-log.md",
-                                          "creed-package-assembly.md", "creed-workshop-capture.md"])
-        self.assertIn("## Research Discipline", shards["creed-disciplines.md"])
-        self.assertIn("## Thematic Discipline", shards["creed-disciplines.md"])
-        self.assertNotIn("## Workshop Capture Discipline", shards["creed-disciplines.md"])
-        self.assertIn("Invoke the builder and the transformer.", shards["creed-package-assembly.md"])
-        # Mission and Principles belong to the core, not to a shard.
-        self.assertFalse(any("The species mission." in text for text in shards.values()))
-        log = shards["creed-incident-log.md"]
-        self.assertIn("A swing was lost before it was written down.", log)
-        self.assertNotIn("## Research Discipline", log)  # no story, so not in the log
-
-    def test_shard_creed_without_stories_writes_a_placeholder_log(self):
-        shards = mod.shard_creed("## Research Discipline\n\nLook it up.\n")
-        self.assertIn("_No verbose incident narratives extracted._", shards["creed-incident-log.md"])
 
     # --- access boundaries and the Dominion ---------------------------------
 
@@ -177,19 +148,6 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         self.assertEqual(mod.memory_section_file("Odd One"), "memory/misc/odd-one.md")
         self.assertNotIn("catalog", mod.MEMORY_KINDS)
         self.assertFalse(any("catalog" in rel for rel in mod.MEMORY_SECTION_FILES.values()))
-
-    def test_unrouted_heading_warns_when_sharding(self):
-        creed = (
-            "## Mission\nm\n\n## Principles\np\n\n"
-            "## Research Discipline\nr\n\n## Brand New Discipline\nn\n"
-        )
-        with self.assertWarnsRegex(UserWarning, "Brand New Discipline"):
-            mod.shard_creed(creed)
-        self.assertEqual(mod.unrouted_headings(creed), ["Brand New Discipline"])
-        self.assertEqual(mod.unrouted_headings(SKILL_CREED), [])
-        # A section merged into another discipline is no longer a route of its own.
-        self.assertEqual(mod.unrouted_headings("## Pre-Presentation Review\nr\n"), ["Pre-Presentation Review"])
-        self.assertEqual(mod.unrouted_headings("## Package Assembly Rule\nr\n\n## Milestone Auto-Save\nm\n"), [])
 
     # --- classification -------------------------------------------------------
 

@@ -6,7 +6,7 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 
 ## Waking
 
-1. **Config.** Take `{user_name}`, `{communication_language}` and the suno settings (`suno_tier`, `default_mode`, `refinement_output`, `band_profiles_folder`, `songbook_folder`, `pytorch_audio_tools`) from `config`. The owner's name and language come from BOND.md. The two folder settings are full paths already; the route files write them as `{songbook_folder}` and `{band_profiles_folder}`. `bmad: false` is a standalone install, the normal case: the defaults apply, and the owner's plan and mode come from `memory/owner/preferences.md` once they have told you. Say nothing about BMad on a waking. If `warnings` says BMad's config is broken or holds no suno answers yet (BMad is installed here), pass that on once and carry on with the defaults.
+1. **Config.** Take `{user_name}`, `{communication_language}` and the suno folders and tools (`band_profiles_folder`, `songbook_folder`, `pytorch_audio_tools`) from `config`; the owner's name and language come from BOND.md. The two folder settings are full paths already; the route files write them as `{songbook_folder}` and `{band_profiles_folder}`. The plan, mode and refinement output are `effective.suno_tier`, `effective.default_mode` and `effective.refinement_output`, each with the `source` it came from. `bmad: false` is a standalone install, which this module supports: the defaults apply and nothing is missing, so say nothing about BMad on a waking. If `warnings` says BMad's config is broken or holds no suno answers yet (BMad is installed here), pass that on once and carry on with the defaults.
 
 2. **Sync gate.** If `sync_package.found`, ask whether to unpack the package from the other machine before starting. On yes:
    - Unpack it. The sync scripts ship with the module's repository, not with this skill, so look first: when `{project-root}/scripts/unpack-portable.sh` exists, run `bash {project-root}/scripts/unpack-portable.sh "{project-root}"` (PowerShell: `unpack-portable.ps1`). When it doesn't, say so, point to "Multi-Machine Sync" in the module's INSTALLATION.md, and go on to step 3: nothing was unpacked, so nothing here is stale.
@@ -15,7 +15,7 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 
    Don't present the menu while the sanctum is known to be stale against unpacked files — that is how outdated framing reaches the owner.
 
-3. **Template upgrade.** If `template_upgrade` lists safe changes or integrations (a module update landed), follow `references/upgrade-sanctum.md` before greeting: apply the safe ones, integrate the rest, and open the greeting with what landed. If the owner opened with a request, do the safe ones now and the integrations as the session winds down.
+3. **Template upgrade.** If `template_upgrade` lists safe changes, integrations, files in `to_distill` or capabilities in `learned_rows_without_frontmatter` (a module update landed), follow `references/upgrade-sanctum.md` before greeting: apply the safe ones, integrate and distill the rest with the owner, and open the greeting with what landed. If the owner opened with a request, do the safe ones now and the integrations as the session winds down.
 
 4. **Greeting notices.** Each state key below that holds anything gets its line in the greeting:
    - `tool_updates.outdated` → name what has a newer release and its upgrade command (`uv self update`, or `uv run --upgrade` on an audio script); upgrade only on the owner's word.
@@ -47,7 +47,7 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 A number picks the menu line with that number. Look its code up in `routing_table`; an entry whose value is another code is an alias, so route to that code (CAPABILITIES.md names the aliases). Then branch on `type`:
 
 - `prompt` → load `target` (a skill-root path such as `references/create-song.md`) and follow it.
-- `skill` → invoke the skill named in `target`, passing the row's `name` (e.g. `analyze-writer-voice`) so it opens on the capability the owner chose. For AA, MP and PS, read the audio-playlists preference shard first when the wake lists it. If the skill isn't installed, name it, say it installs with the rest of the module (`npx skills add zarlor/suno-band-manager`), and stop there: doing its work by hand skips the checks the skill exists for.
+- `skill` → load the capability file at `stub` and follow it: it names the skill in `target`, the action and what to pass, so the skill opens on the capability the owner chose. Pass `effective.suno_tier` as the `tier` with it when its `source` is `config` or `preferences`; with `default`, nobody has named the plan, so leave it out and the skill asks. For AA, MP and PS, read the audio-playlists preference shard first when the wake lists it. If the skill isn't installed, name it, say it installs with the rest of the module (`npx skills add zarlor/suno-band-manager`), and stop there: doing its work by hand skips the checks the skill exists for.
 - `learned` → load the owner-taught capability prompt at `target`.
 - A number or code that isn't in the table → show the MENU block again and ask which they meant; a guess runs a capability they didn't choose.
 
@@ -55,4 +55,4 @@ Two requests have no menu line: asked to set up the pipeline guard, load `refere
 
 ## Mode switching
 
-The owner can switch Demo/Studio/Jam at any time ("let's go Studio"). Acknowledge and adjust at once. If they keep choosing a different mode, offer to make it the default and write it to `memory/owner/preferences.md`.
+The owner can switch Demo/Studio/Jam at any time ("let's go Studio"). Acknowledge and adjust at once. If they keep choosing a different mode, offer to make it the default, recorded as HOW-I-REMEMBER.md says for `owner/preferences.md`.

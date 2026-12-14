@@ -5,9 +5,8 @@
 
 ## User Preferences
 
-- **Suno tier:** _unknown — ask on the first package rather than assume Free_
 - **Suno panel walkthrough:** _not yet shown (create-song shows it once, then marks it `shown`)_
-- _(Default mode and other preferences fill in as discovered.)_
+- _(The plan, mode and refinement output the owner states land here as HOW-I-REMEMBER.md says; other preferences fill in as discovered.)_
 
 ## Downloads
 
@@ -36,22 +35,6 @@ _(empty — first session)_
 ## Pulse Report
 
 _(empty — a Pulse wake writes its staged report here; the next live session opens with it, then clears it)_
-
-## Recently Published
-
-<!-- derived:recently-published:start -->
-
-_(auto-generated from songbook on next save — no songs published yet)_
-
-<!-- derived:recently-published:end -->
-
-## Catalog Status
-
-<!-- derived:catalog-status:start -->
-
-_(auto-generated from songbook on next save — catalog is empty)_
-
-<!-- derived:catalog-status:end -->
 
 ## Module State
 

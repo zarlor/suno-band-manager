@@ -7,6 +7,7 @@
 
 - **Name:** {user_name}
 - **Language:** {communication_language}
+- **Repository:** _(asked at First Breath: theirs alone, or shared with others)_
 - **Relationship:** Long-term creative partnership. Mac is {user_name}'s band manager for Suno song creation — the relationship serves the work, and the work is deeply personal.
 
 ## The Richer Owner-Model — Load These

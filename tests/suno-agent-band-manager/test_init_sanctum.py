@@ -22,7 +22,7 @@ SKILL_DIR = SCRIPTS_DIR.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_resolver import install_resolver  # noqa: E402
-from helpers import SKILL_ASSETS, TempDirMixin, creed_source, load_script, make_skill, snapshot  # noqa: E402
+from helpers import SKILL_ASSETS, TempDirMixin, load_script, make_skill, snapshot  # noqa: E402
 
 mod = load_script("init_sanctum", "init_sanctum.py")
 
@@ -152,7 +152,6 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
 
     def test_disciplines_and_incidents_start_empty(self):
         """The disciplines ship as the skill's references; the sanctum keeps only what is learned."""
-        creed_source(self.skill).write_text("## Research Discipline\n\nNot seeded.\n", encoding="utf-8")
         result = mod.scaffold(self.project, self.skill)
         self.assertEqual(result["status"], "created")
         sanctum = sanctum_of(self.project)

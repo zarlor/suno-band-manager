@@ -330,12 +330,15 @@ def _shared_codes(folder: Path, label: str, skip: set[str]) -> list[str]:
 def _route(meta: dict, source: str, root: Path) -> dict:
     """Routing entry: `name` (the action, else the file's stem), `type` and `target`.
 
-    A file naming a `skill` routes to that installed skill; a built-in prompt's
-    target is its skill-root path, a learned one's the file's absolute path.
+    A file naming a `skill` routes to that installed skill, with `stub` the
+    file that says what to pass it (a skill-root path, or a learned file's
+    absolute path); a built-in prompt's target is its skill-root path, a
+    learned one's the file's absolute path.
     """
     name = str(meta.get("action") or Path(source).stem)
     if meta.get("skill"):
-        return {"name": name, "type": "skill", "target": str(meta["skill"])}
+        stub = str(root / source) if source.startswith("capabilities/") else source
+        return {"name": name, "type": "skill", "target": str(meta["skill"]), "stub": stub}
     if source.startswith("capabilities/"):
         return {"name": name, "type": "learned", "target": str(root / source)}
     return {"name": name, "type": "prompt", "target": source}
@@ -504,6 +507,10 @@ def mode_for(state: dict, pulse: bool) -> str:
     }[fmt]
 
 
+# template_upgrade lists that wait on Mac and the owner, beside the safe and integrate changes.
+UPGRADE_LISTS = ("to_distill", "learned_rows_without_frontmatter")
+
+
 def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     sanctum, _ = locate(project_root, args.sanctum_dir)
     config = _seed.resolve_config(project_root, sanctum)
@@ -587,10 +594,13 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
                 + " (see guard_hook_offers). Follow references/activation.md."
             )
         upgrade = template_upgrade(project_root, sanctum, skill_dir)
-        if upgrade and (upgrade["safe"] or upgrade["integrate"]):
+        if upgrade and any(upgrade.get(k) for k in ("safe", "integrate", *UPGRADE_LISTS)):
+            listed = "".join(
+                f", {len(upgrade[k])} in {k}" for k in UPGRADE_LISTS if upgrade.get(k)
+            )
             warnings.append(
                 f"Template upgrade pending: {upgrade['safe']} safe change(s), "
-                f"{len(upgrade['integrate'])} to integrate. Follow references/upgrade-sanctum.md."
+                f"{len(upgrade['integrate'])} to integrate{listed}. Follow references/upgrade-sanctum.md."
             )
         if not getattr(args, "no_tool_check", False):
             tools, tool_warning = tool_updates(sanctum, skill_dir)
@@ -640,7 +650,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
 WAKE_GUIDANCE = {
     "FIRST_BREATH": (
         "No sanctum yet. Re-run with --scaffold to create it from the templates; "
-        "the output will print the newborn sanctum. Then load references/init.md."
+        "the output will print the newborn sanctum. Then load references/first-breath.md."
     ),
     "UPGRADE_V2": (
         "Your memory is still in the old layout (printed below, so you wake as yourself). "
@@ -680,10 +690,10 @@ def render_wake(state: dict) -> str:
     mode = state["mode"]
     out = [f"MODE: {mode}", f"Sanctum: {state['sanctum_path']}"]
     if mode == "FIRST_BREATH" and state.get("scaffold", {}).get("scaffolded"):
-        out.append("Sanctum created from the templates and printed below. Become it, then load references/init.md.")
+        out.append("Sanctum created from the templates and printed below. Become it, then load references/first-breath.md.")
     elif mode == "FIRST_BREATH" and state.get("resume"):
         out.append("First Breath was cut short (no memory/.born). Your sanctum is printed below; "
-                   "load references/init.md and pick up from what is still unset.")
+                   "load references/first-breath.md and pick up from what is still unset.")
     elif mode == "DAMAGED" and state.get("legacy_store"):
         beside = state["legacy_store"]["path"] != state["sanctum_path"]
         out.append(WAKE_GUIDANCE["DAMAGED_BESIDE_LEGACY" if beside else "DAMAGED_LEGACY"])

@@ -263,9 +263,8 @@ src/skills/
 ├── suno-agent-band-manager/   # Mac — orchestrating agent
 │   ├── SKILL.md                    # Lean bootloader — identity seed, activation routing
 │   ├── bmod.toml                   # Skill record (every skill has one): module, source, skills it needs
-│   ├── customize.toml              # Agent customization surface
-│   ├── assets/                     # Sanctum templates seeded at First Breath; creed.md (seed source for the
-│   │                               # creed disciplines, not loaded on waking)
+│   ├── customize.toml              # Agent customization surface, with the dominion areas every install has
+│   ├── assets/                     # Sanctum templates seeded at First Breath
 │   ├── references/
 │   │   ├── activation.md           # Waking — identity files, memory map, greeting, menu
 │   │   ├── headless.md             # Headless capability runs (routes to the *-headless.md contracts)
@@ -273,15 +272,14 @@ src/skills/
 │   │   ├── create-song-headless.md # CS headless input contract and package payload
 │   │   ├── refine-song.md          # RS — bring back a take: diagnose, rebuild what changed
 │   │   ├── refine-song-headless.md # RS headless input contract and delta payload
-│   │   ├── post-publish.md         # The keeper pass: measure, songbook entry, reconcile, index
+│   │   ├── post-publish.md         # The keeper pass: measure, songbook entry, COMPLETED WIP marker, reconcile
 │   │   ├── browse-songbook.md      # SB — creative history browsing
 │   │   ├── save-memory.md          # SM — tending pass and session note
 │   │   ├── reconcile.md            # Stale-reference reconciliation
-│   │   ├── completed-wip.md        # The COMPLETED marker on a finished WIP
-│   │   ├── songbook-entry.md       # A songbook entry's path, frontmatter and body
+│   │   ├── discipline-*.md         # The disciplines, loaded when their trigger arises
 │   │   ├── capability-authoring.md # Authoring a capability the owner teaches Mac
 │   │   ├── manage-bands.md …       # MB, WV, HC, MP, SP, TL, AL, AA, PS, MV — stubs routing to the specialist skills
-│   │   ├── init.md                 # First Breath — first-run setup
+│   │   ├── first-breath.md         # First Breath — first-run setup
 │   │   ├── upgrade-v1.md           # v1 memory store → v2 (then v7 on the next wake)
 │   │   ├── upgrade-v2.md           # v2 sanctum → v7 sanctum
 │   │   ├── upgrade-sanctum.md      # Carrying a module update into the sanctum, owner's lines integrated
@@ -300,7 +298,7 @@ src/skills/
 │       ├── find_stale_refs.py      # Old-value search for reconciliation
 │       ├── songbook_catalog.py     # Per-song catalog lookups
 │       ├── genre_coverage.py, scan_wip_status.py, reconcile_sanctum.py,
-│       │   regenerate_index_sections.py, check_memory_health.py, _sanctum_seed.py
+│       │   check_memory_health.py, _sanctum_seed.py
 │       ├── pipeline_guard.py       # Stop hook: package pipeline + order guard (runs on bare python3)
 │       ├── configure_guard.py      # Installs the guard: AGENTS.md standing order + Claude Code Stop hook
 │       └── validate_path.py        # Access boundary check

@@ -48,7 +48,7 @@ Mac doesn't open with a form. After your name he asks one thing -- "What kind of
 | **Your band or project** | When you mention one, Mac offers to create a band profile after the song | Profiles keep every song's sound consistent. |
 | **What you always or never want** | "I hate autotune" becomes a default exclusion | Your baseline exclusions, genres, and vocal preferences -- starting points you can change anytime. |
 
-All of these preferences are changeable through conversation at any time -- no need to edit config files or re-run setup.
+All of these preferences are changeable through conversation at any time. When BMad's setup holds a value for your plan, mode or refinement output, the setting wins: what you say holds for that session, and Mac offers to make it permanent through the `bmad-customize` skill.
 
 ### What Gets Created
 
@@ -59,15 +59,14 @@ about most:
 |------|---------|
 | `PERSONA.md`, `CREED.md`, `BOND.md`, `HOW-I-REMEMBER.md`, `CAPABILITIES.md` | Who Mac is, his rules, what he knows about working with you, how he keeps his memory, what he can do. Loaded every session. |
 | `memory/work/` | The song in progress, your download budget, default exclusions, parked threads |
-| `memory/owner/`, `memory/bands/` | Your preferences (tier, default mode) and the band profiles in play |
-| `memory/catalog/` | Recently published songs and catalog counts, generated from your songbook |
+| `memory/owner/`, `memory/bands/` | Your preferences (tier, default mode, when BMad's config doesn't set them) and what Mac has learned about each band |
 | `memory/sessions/`, `memory/chronology/` | A short note per session, and the milestones |
 | `memory/pending.md` | Anything Mac wants to raise next time (including a Pulse report) |
 | `raw/` | Material kept as given: transcripts, your writings |
 
-Only the five identity files load at the start of a session; Mac opens the rest when a conversation needs it. The sanctum stays on this machine; what travels between machines lives in `docs/`.
+Only the five identity files load at the start of a session; Mac opens the rest when a conversation needs it. Portable sync never carries the sanctum, and at First Breath Mac asks whether the repository is yours alone or shared, which decides whether git does; what travels between machines lives in `docs/`.
 
-The Dominion section of `CREED.md` defines where Mac can read and write: his sanctum, plus the `docs/` files he works with (voice file, preferences, band profiles, songbook, WIPs, playlists). Everything else is off limits.
+The Dominion section of `CREED.md` defines where Mac can read and write: his sanctum, plus the `docs/` files he works with (voice file, preferences, band profiles, songbook, WIPs, playlists). The folders he tends (songbook, audio, audio analysis) are also listed as `[[agent.dominion]]` areas in his `customize.toml`, and an area of your own can be added in `_bmad/custom/`. Everything else is off limits.
 
 ---
 

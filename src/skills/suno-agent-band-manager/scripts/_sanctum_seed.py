@@ -32,7 +32,6 @@ import os
 import re
 import subprocess
 import sys
-import warnings
 from pathlib import Path, PurePosixPath
 
 # ---------------------------------------------------------------------------
@@ -563,121 +562,8 @@ def write_access_boundaries(out_dir: Path, assets_dir: Path, variables: dict) ->
     return "access-boundaries.md"
 
 
-# ---------------------------------------------------------------------------
-# v2 creed shards (the v1 -> v2 converter only)
-# ---------------------------------------------------------------------------
-
-# migrate_sidecar_to_v2.py slices a skill creed into v2 shard files when the
-# skill folder holds one. A v7 sanctum is never seeded from it: the disciplines
-# ship as references/discipline-*.md.
-CREED_SOURCE_REL = ("assets", "creed.md")
-CREED_SOURCE_LABEL = "/".join(CREED_SOURCE_REL)
-
-
-def creed_source(skill_path: Path) -> Path:
-    """The authored creed inside the skill folder."""
-    return Path(skill_path).joinpath(*CREED_SOURCE_REL)
-
-
+# Splits a markdown file before each `## ` heading.
 SECTION_SPLIT_RE = re.compile(r"(?m)^(?=##\s)")
-# Within a creed section, the rule sits above this heading and its story below it.
-INCIDENT_MARKER_RE = re.compile(r"(?m)^### Why — the incident\s*$")
-
-# Source creed "## " headings -> shard destinations (prefix match).
-SHARD_ROUTING = {
-    "creed-workshop-capture.md": ["Workshop Capture Discipline"],
-    "creed-disciplines.md": [
-        "Research Discipline",
-        "Thematic Discipline",
-        "Catalog Verification Discipline",
-        "Document State Marker Discipline",
-        "Hedge Preservation Discipline",
-        "Milestone Auto-Save",
-    ],
-    "creed-package-assembly.md": ["Package Assembly Rule"],
-}
-# Headings the CREED core template carries. The shipped creed source no longer
-# has them; one that still does (an older bundle) is not sharded and not warned about.
-CORE_HEADINGS = ("Mission", "Principles")
-
-
-def _heading_of(section: str) -> str:
-    return section.splitlines()[0].strip() if section.strip() else ""
-
-
-def unrouted_headings(creed_text: str) -> list[str]:
-    """Source creed headings that no shard takes and the core does not carry."""
-    out: list[str] = []
-    for section in SECTION_SPLIT_RE.split(creed_text):
-        if not section.strip().startswith("##"):
-            continue
-        body = _heading_of(section).lstrip("#").strip()
-        if any(body.startswith(p) for prefixes in SHARD_ROUTING.values() for p in prefixes):
-            continue
-        if any(body.startswith(c) for c in CORE_HEADINGS):
-            continue
-        out.append(body)
-    return out
-
-
-def shard_creed(creed_text: str) -> dict[str, str]:
-    """Slice the source creed into shard files by heading prefix.
-
-    Returns {shard_filename: content}, plus a `creed-incident-log.md` that
-    gathers the sections carrying a `### Why — the incident` story. A heading that no shard
-    takes (and that the core does not carry) raises a UserWarning, so a new
-    discipline added to the creed cannot silently miss a freshly born sanctum.
-    """
-    for heading in unrouted_headings(creed_text):
-        warnings.warn(
-            f"{CREED_SOURCE_LABEL} heading not routed to any shard: '{heading}'. "
-            "Add it to SHARD_ROUTING in _sanctum_seed.py.",
-            UserWarning,
-            stacklevel=2,
-        )
-
-    sections = [p for p in SECTION_SPLIT_RE.split(creed_text) if p.strip().startswith("##")]
-    shard_content: dict[str, list[str]] = {name: [] for name in SHARD_ROUTING}
-    incident_sections: list[str] = []
-
-    for section in sections:
-        heading_body = _heading_of(section).lstrip("#").strip()
-        routed = False
-        for shard_name, prefixes in SHARD_ROUTING.items():
-            if any(heading_body.startswith(p) for p in prefixes):
-                shard_content[shard_name].append(section.rstrip() + "\n")
-                routed = True
-                break
-        if not routed:
-            continue
-        if INCIDENT_MARKER_RE.search(section) or "instance" in heading_body.lower():
-            incident_sections.append(section.rstrip() + "\n")
-
-    out: dict[str, str] = {}
-    for shard_name, secs in shard_content.items():
-        if not secs:
-            continue
-        title = shard_name.replace("creed-", "").replace(".md", "").replace("-", " ").title()
-        header = (
-            f"# Mac — Creed Shard: {title}\n\n"
-            "> Loaded on demand. Lifted verbatim from the skill creed. The "
-            "always-loaded CORE (Mission, Three Laws, Sacred Truth, Package "
-            "Assembly core) lives in `CREED.md`.\n"
-        )
-        out[shard_name] = header + "\n" + "\n".join(secs).rstrip() + "\n"
-
-    incident_body = "\n".join(incident_sections).rstrip() if incident_sections else (
-        "_No verbose incident narratives extracted._"
-    )
-    out["creed-incident-log.md"] = (
-        "# Mac — Creed Incident Log\n\n"
-        "> Not loaded on waking. Verbose narratives behind the documented "
-        "discipline-failure incidents — the 'why' archive. The rules themselves "
-        "live in the creed shards; this is reference only.\n\n"
-        + incident_body
-        + "\n"
-    )
-    return out
 
 
 # ---------------------------------------------------------------------------

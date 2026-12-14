@@ -241,16 +241,6 @@ _None._
 
 _None._
 
-## Recently Published
-
-<!-- derived:recently-published:start -->
-<!-- derived:recently-published:end -->
-
-## Catalog Status
-
-<!-- derived:catalog-status:start -->
-<!-- derived:catalog-status:end -->
-
 ## Module State
 
 - Version: synthetic
@@ -299,53 +289,6 @@ _(empty — a Pulse wake stages its report here)_
 """,
 }
 
-SKILL_CREED = """# Creed source (synthetic)
-
-> Not loaded on waking.
-
-## Mission
-
-The species mission.
-
-## Principles
-
-- A principle the core carries.
-
-## Research Discipline
-
-Look it up before you claim it.
-
-## Thematic Discipline — Read the Songbook Before Making Thematic Claims
-
-Read the dossier first.
-
-### Steps
-
-1. Open the songbook.
-
-### Why — the incident
-
-Once, a theme was claimed unread.
-
-## Workshop Capture Discipline
-
-Capture verbatim first.
-
-### Why — the incident
-
-A swing was lost before it was written down.
-
-## Package Assembly Rule
-
-Invoke the builder and the transformer.
-"""
-
-
-def creed_source(skill):
-    """Where the scripts read the creed source inside a skill folder (their one definition)."""
-    return load_script("_sanctum_seed", "_sanctum_seed.py").creed_source(skill)
-
-
 # The synthetic skill's shipped disciplines (references/discipline-<name>.md).
 # Lines of 40 characters or more count as shipped text a learned file carried over.
 SKILL_DISCIPLINES = {
@@ -368,9 +311,6 @@ def make_skill(root, name="skill"):
     (skill / "references").mkdir()
     for discipline, text in SKILL_DISCIPLINES.items():
         (skill / "references" / f"discipline-{discipline}.md").write_text(text, encoding="utf-8")
-    creed = creed_source(skill)
-    creed.parent.mkdir(parents=True, exist_ok=True)
-    creed.write_text(SKILL_CREED, encoding="utf-8")
     return skill
 
 

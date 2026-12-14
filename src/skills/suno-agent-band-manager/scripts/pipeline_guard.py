@@ -68,8 +68,13 @@ answer is grounded before the Stop check has to block it.
 **PreToolUse hook (``--dominion``).** On Write/Edit while Mac is awake in the
 session (a ``/suno-agent-band-manager`` command or a ``Skill`` call for it), a
 target outside the sanctum is checked against the Dominion in the sanctum's
-``CREED.md`` with ``validate_path.py``'s rules. A path the Dominion doesn't
-allow gets an ``ask`` decision, so the owner approves or refuses the write.
+``CREED.md`` with ``validate_path.py``'s rules, then against the write areas
+(``access = "write"``) of the merged ``[[agent.dominion]]`` customization: the
+skill's ``customize.toml``, then ``_bmad/custom/suno-agent-band-manager.toml``
+and ``.user.toml`` (an entry with the same ``id`` replaces, ``retired = true``
+drops it; read with stdlib ``tomllib``, and with no areas parsed the creed
+decides alone). A CREED.md Deny Zone wins over any area. A path neither
+allows gets an ``ask`` decision, so the owner approves or refuses the write.
 When the sanctum, its CREED.md or ``validate_path.py`` is absent, or the
 transcript can't be read, the hook stays silent (a note on stderr).
 
@@ -113,7 +118,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Save to, Wild Card). An unreadable transcript is not a violation: "
             "a note goes to stderr. --dominion (PreToolUse hook on "
             "Write/Edit): while Mac is awake, ask the owner before a write "
-            "outside the sanctum that the CREED.md Dominion does not allow."
+            "outside the sanctum that neither the CREED.md Dominion nor a "
+            "write area of the [[agent.dominion]] customization allows "
+            "(a CREED.md Deny Zone always asks)."
         ),
         epilog=(
             "Stop input: last_assistant_message, transcript_path, "
@@ -1253,6 +1260,66 @@ def load_validate_path(script_dir: Path | None = None):
     return module
 
 
+# The override files bmad-customize writes for this skill, team then personal.
+# Read here, not through resolve_customization.py: the hook fires on every
+# write, on bare python3, and on standalone installs that have no resolver.
+CUSTOM_OVERRIDES = (f"{AGENT_SKILL}.toml", f"{AGENT_SKILL}.user.toml")
+
+
+def _toml_dominion(path: Path) -> list | None:
+    """The `agent.dominion` list in one TOML file; None when the file is absent,
+    unreadable or not TOML (or tomllib is missing, on Python before 3.11)."""
+    try:
+        import tomllib
+    except ImportError:
+        return None
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    agent = data.get("agent")
+    entries = agent.get("dominion") if isinstance(agent, dict) else None
+    return entries if isinstance(entries, list) else None
+
+
+def dominion_areas(root: Path, script_dir: Path | None = None) -> list[dict]:
+    """The `[[agent.dominion]]` areas of the merged customization: the skill's
+    shipped customize.toml, then `_bmad/custom/<skill>.toml` and `.user.toml`.
+
+    An entry with an id already listed replaces it, `retired = true` drops it,
+    and an entry with no path is skipped. Each area comes back as
+    {id, path (absolute, resolved), access ("write" or "read")}.
+    """
+    skill_root = (script_dir or Path(__file__).resolve().parent).parent
+    merged: dict = {}
+    for source in (skill_root / "customize.toml", *(root / "_bmad" / "custom" / name for name in CUSTOM_OVERRIDES)):
+        for i, entry in enumerate(_toml_dominion(source) or []):
+            if isinstance(entry, dict):
+                merged[entry.get("id") or f"{source}#{i}"] = entry
+    areas = []
+    for key, entry in merged.items():
+        raw = entry.get("path")
+        if entry.get("retired") is True or not isinstance(raw, str) or not raw.strip():
+            continue
+        if raw.startswith("{project-root}"):
+            raw = str(root) + raw.removeprefix("{project-root}")
+        path = Path(raw).expanduser()
+        areas.append({
+            "id": str(key),
+            "path": (path if path.is_absolute() else root / path).resolve(),
+            "access": "write" if entry.get("access") == "write" else "read",
+        })
+    return areas
+
+
+def in_write_area(target: Path, areas: list[dict]) -> str | None:
+    """The id of a write area holding target, else None."""
+    for area in areas:
+        if area["access"] == "write" and (target == area["path"] or area["path"] in target.parents):
+            return area["id"]
+    return None
+
+
 def run_dominion_hook(input_data: dict, script_dir: Path | None = None) -> dict | None:
     """The PreToolUse decision, or None to leave the write to normal permissions."""
     if input_data.get("tool_name") not in WRITE_TOOLS:
@@ -1285,6 +1352,10 @@ def run_dominion_hook(input_data: dict, script_dir: Path | None = None) -> dict 
     )
     if result.get("allowed"):
         return None
+    # A write area in the customization allows what the creed's lists don't
+    # name; the creed's Deny Zones still win.
+    if result.get("reason") != "deny zone" and in_write_area(target_path, dominion_areas(root, script_dir)):
+        return None
     try:
         if not mac_awake(input_data.get("transcript_path", "")):
             return None
@@ -1294,7 +1365,7 @@ def run_dominion_hook(input_data: dict, script_dir: Path | None = None) -> dict 
     why = (
         f"a Deny Zone ({result.get('matched_rule')})"
         if result.get("reason") == "deny zone"
-        else "not in its Write Access list"
+        else "not in its Write Access list or a write area of its customization"
     )
     return {
         "hookSpecificOutput": {

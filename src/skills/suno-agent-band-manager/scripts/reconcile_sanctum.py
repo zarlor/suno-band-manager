@@ -7,15 +7,13 @@
 
 After `unpack-portable.sh/.ps1` extracts a sync archive on a receiving
 machine, the sanctum (`{project-root}/_bmad/memory/suno-agent-band-manager/`,
-per-machine; it never travels) still reflects this machine's prior local state,
+which portable sync never carries) still reflects this machine's prior local state,
 even though the freshly-arrived docs/ files (WIPs, songbook entries, band
 profiles, playlist docs, the voice file) may hold updates its memory should
 take in.
 
 The store-freshness reference is the newest file Mac wrote under `memory/`
-(standing files, session notes, chronology, `memory/.tended`). The generated
-`memory/catalog/` files are left out: regenerating them is not Mac having seen
-a doc.
+(standing files, session notes, chronology, `memory/.tended`).
 
 This script produces a punch list for the agent to walk through:
 
@@ -74,11 +72,6 @@ def _load_sanctum_seed():
 
 _seed = _load_sanctum_seed()
 
-# memory/ subfolders whose files do not count toward the store's freshness:
-# the catalog is generated from the songbook, not written from what Mac saw.
-DERIVED_DIRS = ("catalog",)
-
-
 def resolve_sanctum_dir(project_root: Path, sanctum_dir: str | None) -> Path:
     """The v7 sanctum, or the --sanctum-dir override.
 
@@ -89,16 +82,11 @@ def resolve_sanctum_dir(project_root: Path, sanctum_dir: str | None) -> Path:
 
 
 def store_files(sanctum: Path) -> list[Path]:
-    """Files under memory/ that say what Mac has seen (everything but the catalog)."""
+    """Files under memory/: what Mac has seen."""
     memory = sanctum / "memory"
     if not memory.is_dir():
         return []
-    out = []
-    for path in memory.rglob("*"):
-        rel = path.relative_to(memory)
-        if path.is_file() and not (len(rel.parts) > 1 and rel.parts[0] in DERIVED_DIRS):
-            out.append(path)
-    return out
+    return [path for path in memory.rglob("*") if path.is_file()]
 
 
 def _format_mtime(mtime: float) -> str:

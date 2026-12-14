@@ -5,8 +5,7 @@
 """Tests for migrate_sidecar_to_v2.py.
 
 Uses a small SYNTHETIC fixture sidecar built in tmp_path — never the real data —
-and the synthetic skill from helpers.make_skill for the templates and the creed
-source. One smoke test migrates with the shipped skill and checks shape only.
+and the synthetic skill from helpers.make_skill for the templates. One smoke test migrates with the shipped skill and checks shape only.
 """
 
 from pathlib import Path
@@ -233,15 +232,12 @@ class MigrateSidecarToV2Tests(TempDirMixin, unittest.TestCase):
         self.assertNotIn("{user_name}", (out_dir / "PERSONA.md").read_text())
         self.assertIn("Fixtureville", (out_dir / "PERSONA.md").read_text())
 
-    def test_creed_shards_produced(self):
+    def test_no_creed_shards_produced(self):
+        """The disciplines ship in the skill: the v1 -> v2 conversion seeds no shard."""
         synthetic_project = make_synthetic_project(self.tmp_path)
         tmp_path, sanctum = synthetic_project
         out_dir, _ = run_migrate(tmp_path, sanctum)
-        # Shards sliced from the skill's creed source, one file per routed group plus the incident log.
-        shards = mod.shard_creed(mod._seed.creed_source(skill_of(tmp_path)).read_text())
-        self.assertEqual(sorted(p.name for p in out_dir.glob("creed-*.md")), sorted(shards))
-        for name, text in shards.items():
-            self.assertEqual((out_dir / name).read_text(), text, name)
+        self.assertEqual(list(out_dir.glob("creed-*.md")), [])
 
     def test_rerun_is_clean(self):
         synthetic_project = make_synthetic_project(self.tmp_path)

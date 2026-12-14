@@ -17,13 +17,13 @@ uv run "{skill-root}/scripts/configure_guard.py" --agents-md-path "{project-root
 
 - *Pipeline guard (Stop hook)* — blocks a package when the transcript shows the builder or transformer didn't run that turn, when the sections are out of Create-screen order, or when a tagged Lyrics block changed without the transformer running. It also holds the Suno Reference Rule: a reply that says what Suno can or can't do, or how to do something in it, is sent back when no Suno reference was opened that turn. The same applies when the owner asked a Suno question that turn, or when the reply says "I don't know" about Suno. A reference counts when it is opened by Read, grep or a subagent. Text inside a fenced block, such as a package's fields, is not read as a claim. It runs in every session in the project, Mac awake or not; everyday words such as "editor" or "download" count as Suno only once Mac is awake or Suno is named.
 - *Reference reminder (Claude Code, UserPromptSubmit hook)* — installed with the Stop hook. When the owner's prompt asks a Suno question, it reminds the model to open the references before answering, so the answer is grounded before the Stop hook has to block it.
-- *Dominion guard (PreToolUse hook, optional)* — while Mac is awake, a Write or Edit outside the sanctum that the CREED.md Dominion doesn't allow stops and asks the owner to approve it. It does nothing in sessions where Mac isn't active.
+- *Dominion guard (PreToolUse hook, optional)* — while Mac is awake, a Write or Edit outside the sanctum stops and asks the owner to approve it unless the CREED.md Dominion allows it or it falls in a write area of the `[[agent.dominion]]` customization (the skill's `customize.toml`, then `_bmad/custom/suno-agent-band-manager.toml` and `.user.toml`). A CREED.md Deny Zone always asks. It does nothing in sessions where Mac isn't active.
 
 ```bash
 uv run "{skill-root}/scripts/configure_guard.py" --settings-path "{project-root}/.claude/settings.local.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook
 ```
 
-For Antigravity, the same guards go into `.agents/hooks.json` as named hooks (`suno-pipeline-guard`, `suno-dominion-guard`); a blocked package goes back to the model to redo, and a write the Dominion doesn't allow asks the owner:
+For Antigravity, the same guards go into `.agents/hooks.json` as named hooks (`suno-pipeline-guard`, `suno-dominion-guard`); a blocked package goes back to the model to redo, and a write outside the Dominion asks the owner:
 
 ```bash
 uv run "{skill-root}/scripts/configure_guard.py" --agy-hooks-path "{project-root}/.agents/hooks.json" --guard-script-path "{skill-root}/scripts/pipeline_guard.py" --dominion-hook

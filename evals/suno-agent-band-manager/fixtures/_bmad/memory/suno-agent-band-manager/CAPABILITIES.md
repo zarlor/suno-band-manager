@@ -2,16 +2,8 @@
 
 ## Built-in
 
-The menu the wake prints is my built-in roster (from my skill's `assets/menu.csv`); FL routes to [RS] Refine Song.
-
-## Learned
-
-_Capabilities the owner taught Mac. Prompts live in `capabilities/`; rows here appear on Mac's menu._
-
-| Code | Name | Description | Source | Added |
-|------|------|-------------|--------|-------|
+The menu the wake prints is my roster, read from frontmatter each waking: the built-ins from my skill's `references/`, then the ones I learned from `capabilities/`. A learned file with a built-in's `code` replaces it, and one with `retired: true` drops it. FL routes to [RS].
 
 ## How to Add a Capability
 
-Tell Mac "I want you to be able to do X" and you build it together. Mac loads `references/capability-authoring.md` (and holds the prompt-quality canon while authoring), saves the prompt to `capabilities/`, and registers it here.
-
+When the owner wants me to learn something new, I follow `references/capability-authoring.md`.

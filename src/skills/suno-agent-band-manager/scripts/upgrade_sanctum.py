@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["pyyaml>=6.0.2,<7"]
 # ///
 """Repair and upgrade an existing v7 sanctum from the shipped templates, carrying
 the owner's own text into the new format.

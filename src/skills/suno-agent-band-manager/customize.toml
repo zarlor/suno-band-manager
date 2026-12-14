@@ -15,15 +15,13 @@ title = "Band Manager"
 
 # --- Configurable below. Overrides merge per BMad structural rules: ---
 #   scalars: override wins • arrays (persistent_facts, activation_steps_*): append
+#   dominion: entries merge by `id`; an override with the same id replaces it
 
 # Opens Mac's greeting. Override to change the mark a team sees in front of him.
 icon = "🎺"
 
-# Steps run in activation step 2: after the wake script has printed the state and
-# the sanctum, and before Mac adopts the sanctum and binds his rules. The wake is
-# always first (it is what resolves these), so a step here cannot run ahead of it.
-# Override to add a load or a check every session needs. Applied in headless and
-# Pulse runs too.
+# Steps run in activation step 1, before the wake prints the sanctum. Override to
+# add a load or a check every session needs. Applied in headless and Pulse runs too.
 activation_steps_prepend = []
 
 # Steps run in activation step 5, once the mode is known: interactive, just before
@@ -31,8 +29,47 @@ activation_steps_prepend = []
 # per-session setup.
 activation_steps_append = []
 
-# Standing context for the whole session, loaded in activation step 2: literal
+# Standing context for the whole session, loaded in activation step 1: literal
 # sentences, or `file:` paths and globs under {project-root}. Override to add house
 # rules. Static build-time context, not the sanctum: the sanctum is the agent's own
 # memory across wakings and it never goes here.
 persistent_facts = []
+
+# The areas outside the sanctum Mac owns or tends, where the work lives so the owner,
+# other agents and other machines can read it. These ship because their path is the
+# same in every install; an area whose path is the owner's (a moved songbook, a stems
+# folder) is settled at First Breath and written to _bmad/custom/suno-agent-band-manager.toml
+# or .user.toml. An override with an area's id replaces the whole entry; retired = true
+# drops it. access: "write" (Mac maintains it) or "read" (he consults it). The per-file
+# rules inside docs/ (the voice file, preferences, WIPs, playlists) and the Deny Zones
+# stay in the Dominion of the sanctum's CREED.md, which wins over an area here.
+
+[[agent.dominion]]
+id = "songbook"
+path = "{project-root}/docs/songbook"
+access = "write"
+about = "A song's entry, written when a keeper is picked (post-publish) or a published song is refined"
+
+[[agent.dominion]]
+id = "audio-analysis"
+path = "{project-root}/docs/audio-analysis"
+access = "write"
+about = "Measurements of downloaded renders, archived by the keeper routine"
+
+[[agent.dominion]]
+id = "audio"
+path = "{project-root}/docs/audio"
+access = "write"
+about = "Keeper audio by band, downloaded with the owner's yes; a file is never replaced without asking"
+
+[[agent.dominion]]
+id = "band-profiles"
+path = "{project-root}/docs/band-profiles"
+access = "read"
+about = "Band profiles, written through the suno-band-profile-manager skill"
+
+[[agent.dominion]]
+id = "docs"
+path = "{project-root}/docs"
+access = "read"
+about = "The voice file, preferences, WIPs and playlists are written per the file rules in CREED.md's Dominion"

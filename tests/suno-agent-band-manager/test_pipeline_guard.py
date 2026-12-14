@@ -759,6 +759,79 @@ class DominionHookTests(GuardTestCase):
         self.assertEqual(json.loads(out.out)["hookSpecificOutput"]["permissionDecision"], "ask")
 
 
+class DominionAreaTests(GuardTestCase):
+    """Write areas from the merged [[agent.dominion]] customization widen the creed's lists."""
+
+    def skill_with(self, toml_text):
+        """A stand-in skill folder: validate_path.py beside a customize.toml holding toml_text."""
+        skill_root = self.tmp_path / "skill"
+        scripts = skill_root / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "validate_path.py").write_bytes((SCRIPTS_DIR / "validate_path.py").read_bytes())
+        (scripts / "_sanctum_seed.py").write_bytes((SCRIPTS_DIR / "_sanctum_seed.py").read_bytes())
+        (skill_root / "customize.toml").write_text(toml_text, encoding="utf-8")
+        return scripts
+
+    AREAS = (
+        '[[agent.dominion]]\nid = "songbook"\npath = "{project-root}/docs/songbook"\naccess = "write"\n\n'
+        '[[agent.dominion]]\nid = "docs"\npath = "{project-root}/docs"\naccess = "read"\n\n'
+        '[[agent.dominion]]\nid = "source"\npath = "{project-root}/src"\naccess = "write"\n'
+    )
+
+    def test_shipped_write_area_allows_a_write_the_creed_does_not_list(self):
+        root, _, awake, _ = self.make_project()
+        scripts = self.skill_with(self.AREAS)
+        self.assertIsNone(mod.run_dominion_hook(
+            write_payload(root / "docs" / "songbook" / "band" / "song.md", awake), script_dir=scripts))
+
+    def test_read_area_does_not_allow_a_write(self):
+        root, _, awake, _ = self.make_project()
+        scripts = self.skill_with(self.AREAS)
+        decision = mod.run_dominion_hook(write_payload(root / "docs" / "notes.md", awake), script_dir=scripts)
+        self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "ask")
+
+    def test_creed_deny_zone_wins_over_a_write_area(self):
+        root, _, awake, _ = self.make_project()
+        scripts = self.skill_with(self.AREAS)
+        decision = mod.run_dominion_hook(write_payload(root / "src" / "x.py", awake), script_dir=scripts)
+        self.assertIn("Deny Zone", decision["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_overrides_replace_by_id_and_retire(self):
+        root, _, awake, _ = self.make_project()
+        scripts = self.skill_with(self.AREAS)
+        custom = root / "_bmad" / "custom"
+        custom.mkdir(parents=True)
+        (custom / f"{mod.AGENT_SKILL}.toml").write_text(
+            '[[agent.dominion]]\nid = "songbook"\npath = "{project-root}/music/songbook"\naccess = "write"\n'
+            '\n[[agent.dominion]]\nid = "stems"\npath = "stems"\naccess = "write"\n', encoding="utf-8")
+        (custom / f"{mod.AGENT_SKILL}.user.toml").write_text(
+            '[[agent.dominion]]\nid = "stems"\npath = "stems"\naccess = "write"\nretired = true\n', encoding="utf-8")
+        areas = {a["id"]: a for a in mod.dominion_areas(root.resolve(), scripts)}
+        self.assertEqual(areas["songbook"]["path"], (root / "music" / "songbook").resolve())
+        self.assertNotIn("stems", areas)
+        self.assertIsNone(mod.run_dominion_hook(write_payload(root / "music" / "songbook" / "a.md", awake),
+                                                script_dir=scripts))
+        for target in (root / "docs" / "songbook" / "a.md", root / "stems" / "a.wav"):
+            self.assertIsNotNone(mod.run_dominion_hook(write_payload(target, awake), script_dir=scripts), target)
+
+    def test_unparseable_customization_falls_back_to_the_creed(self):
+        root, _, awake, _ = self.make_project()
+        scripts = self.skill_with("[[agent.dominion]\nnot toml")
+        self.assertEqual(mod.dominion_areas(root.resolve(), scripts), [])
+        self.assertIsNone(mod.run_dominion_hook(write_payload(root / "docs" / "wip-song.md", awake), script_dir=scripts))
+        decision = mod.run_dominion_hook(write_payload(root / "docs" / "songbook" / "a.md", awake), script_dir=scripts)
+        self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "ask")
+
+    def test_shipped_customization_names_the_keeper_areas(self):
+        """The skill's own customize.toml: songbook, analysis and audio are write areas, docs read."""
+        root, _, awake, _ = self.make_project()
+        areas = {a["id"]: a["access"] for a in mod.dominion_areas(root.resolve())}
+        self.assertEqual(areas, {"songbook": "write", "audio-analysis": "write", "audio": "write",
+                                 "band-profiles": "read", "docs": "read"})
+        self.assertIsNone(mod.run_dominion_hook(write_payload(root / "docs" / "audio" / "band" / "a.wav", awake)))
+        self.assertIsNotNone(mod.run_dominion_hook(write_payload(root / "docs" / "band-profiles" / "b.yaml", awake)))
+
+
 # --- the packages shard of the owner's preferences must be read before a package ---
 
 

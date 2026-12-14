@@ -136,7 +136,7 @@ class ReconcileSidecarTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(payload["status"], "needs_reconciliation")
         self.assertTrue(payload["store_path"].endswith("memory/work/current.md"))
 
-    def test_store_reference_is_newest_memory_file_but_not_the_catalog(self):
+    def test_store_reference_is_newest_memory_file(self):
         tmp_path = self.tmp_path
         import os
         current = _scaffold_sidecar(tmp_path)
@@ -146,10 +146,6 @@ class ReconcileSidecarTests(TempDirMixin, unittest.TestCase):
         note.parent.mkdir(parents=True)
         note.write_text("note\n", encoding="utf-8")
         os.utime(note, (base + 100, base + 100))
-        catalog = sanctum / "memory" / "catalog" / "status.md"
-        catalog.parent.mkdir(parents=True)
-        catalog.write_text("derived\n", encoding="utf-8")
-        os.utime(catalog, (base + 1000, base + 1000))  # regenerated later: ignored
         doc = tmp_path / "docs" / "wip-x.md"
         doc.parent.mkdir()
         doc.write_text("x\n", encoding="utf-8")
@@ -215,14 +211,14 @@ class ReconcileSidecarTests(TempDirMixin, unittest.TestCase):
     def test_validator_error_finding_alone_needs_reconciliation(self):
         _scaffold_sidecar(self.tmp_path)
         self._stub_validator({"status": "fail", "findings": [
-            {"severity": "error", "category": "index_drift", "path": "x", "message": "m"}]})
+            {"severity": "error", "category": "songbook_drift", "path": "x", "message": "m"}]})
         payload = mod.build_report(self.tmp_path)
         self.assertEqual(payload["newer_files"], [])
         self.assertIs(payload["needs_reconciliation"], True)
         self.assertEqual(payload["status"], "needs_reconciliation")
         code, out = self._main(str(self.tmp_path), "--format", "json")
         self.assertEqual(code, 1)
-        self.assertEqual(json.loads(out)["validator"]["findings"][0]["category"], "index_drift")
+        self.assertEqual(json.loads(out)["validator"]["findings"][0]["category"], "songbook_drift")
 
     def test_validator_warnings_alone_stay_clean(self):
         _scaffold_sidecar(self.tmp_path)

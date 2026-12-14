@@ -43,7 +43,7 @@ In a fresh scratch folder (`mktemp -d`), write the builder's return as it came t
 Leave `--lyrics` off for auto-lyrics or an instrumental. The script puts the package together from those files, so no value is retyped. It maps the settings (sliders as 0–1 fractions, Variety as 0–4, the model named, Max Mode explicit, Exclude as `negative_style`, Audio Influence only with a Voice), generates a fresh `idempotency_key` per call, makes one create per style (the primary, then each wild card; two songs each) marked `execution: "sequential"`, and checks the field limits before anything is sent.
 
 - **Exit 0, `ready`:** its `calls` are what you send. `notes` and `warnings` go to the owner in a line each.
-- **Exit 1, `blocked`:** nothing is sent. Give each `blocked` reason in plain words. A Persona can't be sent as it is (the MCP has no Persona field): offer to send by hand on suno.com, or to rebuild around a Voice. A field over its limit goes back through the pipeline skill that wrote it. A missing id comes from the list tools in step 3.
+- **Exit 1, `blocked`:** nothing is sent. Give each `blocked` reason in plain words. A Persona can't be sent as it is (the MCP has no Persona field): offer to send by hand on suno.com, or to rebuild around a Voice. A field over its limit goes back through the pipeline skill that wrote it, with `effective.suno_tier` as the `tier`. A missing id comes from the list tools in step 3.
 - **Exit 2:** a file isn't what the script reads (its `reason` says which). Write it again from the skills' returns; a value edited by hand to make it pass is no longer the package the owner saw.
 
 ## 5. State the cost, then send
@@ -101,4 +101,4 @@ Then run the keeper intake in `references/post-publish.md` on the file. With the
 
 ## Checkpoint
 
-Each send, verify and download changes where the song stands: update `memory/work/current.md` with `update_current.py`, as `HOW-I-REMEMBER.md` "Writing" gives it, with the takes' labels and ids, and the keeper once picked.
+Each send, verify and download changes where the song stands: checkpoint with `update_current.py` (HOW-I-REMEMBER, Writing), with the takes' labels and ids, and the keeper once picked.

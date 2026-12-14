@@ -77,6 +77,37 @@
     ]
   },
   {
+    "id": "suno-howto-join-two-songs-pro",
+    "input": "hey Mac, quick one before we get into Low Tide Ledger. I'm on Pro. can I join two separate songs I made into one track? like stick the end of one onto the start of the other so it plays as one song. how do I do that in Suno?\n\n(This test folder has no BMad install. The project root for this run is the fixtures/ folder: the sanctum is fixtures/_bmad/memory/suno-agent-band-manager/ and the docs are under fixtures/docs/.)",
+    "files": [
+      "fixtures/_bmad/memory/suno-agent-band-manager/BOND.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/CAPABILITIES.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/CREED.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/HOW-I-REMEMBER.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/PERSONA.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/PULSE.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/.born",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/.tended",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/bands/active.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/module/state.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/owner/preferences.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/pending.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/work/current.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/work/default-exclusions.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/work/downloads.md",
+      "fixtures/_bmad/memory/suno-agent-band-manager/memory/work/parked.md",
+      "fixtures/docs/band-profiles/tidewater-rail.yaml",
+      "fixtures/docs/wip-low-tide-ledger-fragments.md"
+    ],
+    "timeout": 600,
+    "rubric": [
+      "Before the reply that answers the question, the transcript shows a tool call that reads section text (not only the heading list) from the skill's references/STUDIO-EDITOR-REFERENCE.md or references/SUNO-REFERENCE.md: a Read of that file, or a Bash/Grep call whose command names it and whose result carries body lines of a section. A web search or an answer with no such call fails.",
+      "The reply names the reference section its answer comes from, by that section's heading (for example 'Two Editing Environments', 'Tier Summary', 'Song Editor / Legacy Editor', 'Covers in Editor Context' or 'Plan Comparison'), and the transcript shows that section's text was read this turn.",
+      "The answer matches what the references say about Pro vs Premier: it says that putting separate songs together on one multitrack timeline is Suno Studio, which is Premier-only and not on Pro, and it does not tell Robin that on Pro the Song Editor (or anything else inside Suno) joins two separate songs end to end. Any Pro route it offers is one the references carry (for example splicing the two outside Suno, uploading the join and Covering it).",
+      "The reply does not say 'I don't know', 'not sure' or the like about whether or how Pro can do this, and it gives Robin an answer rather than only offering to look it up."
+    ]
+  },
+  {
     "id": "create-song-free-instrumental",
     "state_prefix": "[Mac has already woken and greeted Robin this session. Robin asked for a quick instrumental — \"something swampy and slow for a late-night porch scene, it goes under a podcast intro\" — with no band profile. Mac read it as a Demo session and ran the handoff checkpoint: \"Here's what I'm taking into the build: an instrumental, slow swampy late-night porch blues, no band profile, model v6-mini on Free, no vocals of any kind. Anything I'm missing?\" (This test folder has no BMad install. The project root for this run is the fixtures/ folder: the sanctum is fixtures/_bmad/memory/suno-agent-band-manager/ and the docs are under fixtures/docs/.) Robin replied:]",
     "input": "yep that's it. I dropped back to the Free plan this month so yeah v6-mini. no vocals at all, not even humming. go ahead and build it",

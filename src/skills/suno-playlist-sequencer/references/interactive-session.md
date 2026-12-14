@@ -28,15 +28,15 @@ Done when the YAML holds the accepted order (`"written": true`), the archive and
 
 The workspace, `{workspace}`, is `{workflow.workspace_output_path}` with `{output_folder}`, `{active_initiative}` and `{band-slug}` filled in; `{output_folder}` and `{active_initiative}` come from activation's config load, and with no active initiative that segment is dropped. If `{docs}/{band-slug}-playlist-sequencing` exists, continue there instead, so a sequencing job in progress keeps its record.
 
-If the workspace holds a `.memlog.md`, read it once at intake and treat settled placements as the standing record: raise any conflict with a prior call before changing it. Otherwise run `uv run "{project-root}/_bmad/scripts/memlog.py" init --workspace {workspace} --field topic="{album} sequencing"`. Without `memlog.py` (a standalone install), append each entry below to `{workspace}/.memlog.md` as one dated line that starts with its type.
+If the workspace holds a `.memlog.md`, read it once at intake and treat settled placements as the standing record: raise any conflict with a prior call before changing it. Otherwise create it with a `# {album} sequencing` heading.
 
 ## Logging
 
-Append with `uv run "{project-root}/_bmad/scripts/memlog.py" append --workspace {workspace} --type <type> --text "<the entry>"` (`--text` is required):
+Append each entry to `{workspace}/.memlog.md` as one line: `- YYYY-MM-DD <type>: <the entry>`.
 
-- `--type decision` for each placement, with the alternatives rejected and any locked-arc break the user authorizes.
-- `--type event` for the write itself (the YAML rewritten), not another decision, appended only after the `--write` output shows `"written": true` (a separate command, never chained after the write).
-- `--type direction` for narrative asides ("that one's really about my dad"), which are often the thematic context a songbook read would otherwise have to find.
+- `decision` for each placement, with the alternatives rejected and any locked-arc break the user authorizes.
+- `event` for the write itself (the YAML rewritten), not another decision, appended only after the `--write` output shows `"written": true` (a separate command, never chained after the write).
+- `direction` for narrative asides ("that one's really about my dad"), which are often the thematic context a songbook read would otherwise have to find.
 
 When the user confirms a felt BPM by ear, offer to record it as `felt_bpm:` on that track, so the script stops misreading it.
 

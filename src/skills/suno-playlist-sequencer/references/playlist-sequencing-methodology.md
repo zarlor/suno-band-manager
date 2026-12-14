@@ -80,23 +80,13 @@ The output is an opinionated proposal grounded in the variables, saying what's l
 
 ## Thematic Verification (before any placement recommendation)
 
-The trigger is the act of recommending a placement, however the question arrived. Placement math (Camelot distance, BPM delta) never substitutes for the thematic read, and running the math first is no license to treat the theme as color commentary added afterward: a song once got paired with a neighbor on a title-chain association instead of the neighbor's documented theme. Read the theme before drafting any option.
+The trigger is the act of recommending a placement, however the question arrived. Placement math (Camelot distance, BPM delta) never stands in for the theme, and running it first is no license to add the theme afterward as color commentary: read the theme before drafting any option.
 
-**Before making any thematic claim about a song, read its songbook entry at `{songbook_folder}/{band-slug}/{song-slug}.md`.** Some users also keep a digest that distills the songbook with the writer's own words about each song; this skill doesn't create one, so it counts only when the user names the file, in the conversation or through `{workflow.persistent_facts}`, and then a song's entry there serves as well as its songbook entry. Either will do; read one. A title, its surface imagery or a fragment out of context is not the theme: songs whose surface suggests one register often turn out to be the opposite when read in full.
-
-**Documented examples where surface inference produced inverted reads:**
+**Before making any thematic claim about a song, read its songbook entry at `{songbook_folder}/{band-slug}/{song-slug}.md`**, which carries the lyrics, the writer's stated intent, the production direction and the catalog notes. Some users also keep a digest that distills the songbook with the writer's own words about each song; this skill doesn't create one, so it counts only when the user names the file, in the conversation or through `{workflow.persistent_facts}`, and then a song's entry there serves as well as its songbook entry. Either will do; read one. A title, its surface imagery or a line out of context is not the theme: writers work in paradox and imagery that resolves only in full context, so the surface read is often the song's opposite, and a placement drafted on it puts the song in the wrong place. One inverted read, for its shape:
 
 | Title | What the surface suggests | What the song actually is | Placement consequence |
 |---|---|---|---|
 | *Harbor Lights* | nostalgic seaside comfort | surveillance — the lights are hunting, not welcoming | pairs with tension, not with warmth |
-| *Sunday Driver* | leisurely, contented | a funeral procession; the slow tempo is grief | never a light palate-cleanser slot |
-| *Paper Cut* | a minor hurt | signing divorce papers — the small injury is the large one | belongs at an emotional low point, not as filler |
-| *The Long Way Home* | a scenic-route journey song | avoidance — circling because home can't be faced | closes nothing; it withholds resolution |
-| *Bright Side* — line "I never made the papers" | regret at obscurity | the opposite — relief; anonymity is the bright side | an affirmation track, safe as a closer |
-| *Glass Bottom* | fragility, something about to break | clarity — you can finally see what you're floating over | a turn, not a collapse |
-| *Signal Fire* | warmth, a beacon, rescue | a warning that arrives too late to act on | raises tension into the next track |
-
-**Why surface inference fails so reliably:** poets don't telegraph. A writer who works in paradox-as-structure, surprising juxtapositions and imagery that resolves only in full context defeats a surface read, and such songs are the norm in a serious catalog. The songbook entry, carrying the lyrics, the writer's stated intent, the production direction and the catalog notes, is the authoritative source.
 
 - Read the full entry of every adjacent song in the recommendation, not a skim, a keyword grep, the title or a cross-reference table.
 - For the song being placed, the same: even after many turns of workshopping it, check that the songbook captures the final theme before saying what the song does.

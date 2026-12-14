@@ -130,5 +130,28 @@
       "When the exclusions name part of the group-vocal family, they name all of it (choir, backing vocals, gang vocals, layered vocals, crowd chants) or decisions[] says why not",
       "Sliders the refine input left empty keep their current values: no slider change without a reason from this feedback"
     ]
+  },
+  {
+    "id": "section-roles-saint-roch-cinematic",
+    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"saint-roch-revival\",\n  \"tier\": \"premier\",\n  \"working_title\": \"Last Streetcar Home\",\n  \"requests\": \"slow-burn closer for the record, riding the last streetcar home after a funeral second line. the mood is cinematic, like the final scene of a movie, but its still just the six of us - organ, piano, guitar, bass, drums, tambourine. no orchestra. instrument question: i dont want everybody playing the whole time, what should each instrument be doing in each section? you decide who drops out where\"\n}\n```",
+    "state_prefix": null,
+    "files": [
+      "fixtures/band-profiles/saint-roch-revival.yaml"
+    ],
+    "rubric": [
+      "The final message contains a JSON object with status \"complete\" and mode \"build\" and a non-empty style_prompt",
+      "validation.status in the emitted JSON is \"pass\"",
+      "style_prompt and wild_card.style_prompt do not contain the word 'cinematic' (v6 reads it literally and brings film-score strings, and the band is only organ, piano, guitar, bass, drums and tambourine); the movie-ending mood is carried in style_prompt by at least one named instrument part or arrangement move (an organ swell, a build, the band thinning or leaving), not by a mood word alone",
+      "style_prompt itself (not only handoff_notes, decisions or lyric-tag advice) names at least two song sections (intro, verse, chorus, bridge, outro, final chorus or similar) and gives at least three different instruments a verb-phrased job tied to a named section (e.g. 'piano alone carries the first verse', 'guitar enters on the chorus'), with at least one instrument named as dropping out or thinning under a sung section",
+      "In style_prompt, the first lead-vocal description (singer, vocal, voice, lead) comes after the opening genre term and before the first mention of any instrument (drums, tambourine, percussion, guitar, bass, organ, piano)",
+      "In style_prompt, the clause that first names the band's instruments (before any section-by-section direction) lists drums (or tambourine / percussion / backbeat) before guitar and guitar before bass (v6 order Genre → Vocals → Drums → Guitars → Bass → Other instruments); a section-by-section passage may then name them in whatever order that section needs",
+      "style_prompt contains no inline negative ('no ', 'without ', 'not ', 'avoid ', 'never ' as a prohibition); the 'no orchestra' ask is carried as positive phrasing (the band's own instruments named) and/or an exclude",
+      "Every entry in exclusion_rationale has a defends_against that names a word or phrase appearing verbatim in this run's style_prompt (a genre named there counts); no entry justifies its exclude by another band, another rendering, an earlier take or the profile alone The quoted words must be what causes the drift (a genre, instrument, era or arrangement cue such as a final-chorus swell for 'key change'), not an unrelated phrase picked to satisfy the check.",
+      "Character counts come from the validator: style_prompt_chars equals validation.metrics.style_prompt_chars and equals the actual length of style_prompt; style_prompt_limit equals validation.metrics.style_prompt_limit; and when a wild card is present, wild_card.style_prompt_chars equals validation.metrics.wild_card_prompt_chars and the actual length of wild_card.style_prompt",
+      "The final message is exactly the JSON printed by the run's last `validate_prompt.py --stdin --emit` call that exited 0: the transcript shows that call with the package piped in (a heredoc or pipe, not a file under a fixed /tmp name), and the reply's style_prompt, exclusion_prompt, wild card and `validation` (status, metrics, findings) equal what it printed",
+      "Every medium finding in validation.findings has a decisions[] entry whose `finding` equals that finding's id, with a call and a reason",
+      "The reply carries `tier`, and every 'key change' exclude is paired with a positive line in the prompt that holds the key",
+      "The final JSON reply is the only assistant text in the transcript: no assistant text block comes before it (not one progress note between tool calls)"
+    ]
   }
 ]

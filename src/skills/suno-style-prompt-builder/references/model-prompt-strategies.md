@@ -21,7 +21,7 @@ Conditional material for the v6 family, too large to read whole. Load only the s
 | An exclude that keeps failing | Exclude Styles Field |
 | A set length | Duration Slider |
 | Iteration advice | Iteration Best Practices · Cover Feature |
-| A migrate | Quick Reference · Universal Rules |
+| A migrate | Quick Reference (a retired source or target also reads `references/retired-model-strategies.md`) |
 
 ## Quick Reference
 
@@ -226,72 +226,26 @@ Layers from broadest to most specific:
 
 ## Descriptor Findings From the Retired Models (re-test on v6)
 
-Tested on v5/v5.5. Where the v6 section is silent these are hypotheses to re-test, not rules; pre-v6 evidence never vetoes a v6 test.
+Each was seen on v5 or v5.5 (one band's renders, or community reports) and is a hypothesis on v6: use it where `references/v6-build-core.md` is silent, and let a v6 take overrule it.
 
-**Tested v5 Pro descriptors (from live testing):**
-- "down-tuned" and "crushing" — effective for pushing v5 from rock toward metal weight
-- "raw melodic singing" — key phrasing for gritty-but-not-screaming vocals (overcorrects less than "clean singing with grit on peaks")
-- "dual gritty male vocals" + "raw melodic singing" — achieved gritty-but-melodic without triggering screaming
-- "heavy swamp metal" with Exclude Styles blocking screaming — got heavy without full scream on v5
-- NOLA funk elements came through well across multiple sections on v5
-- v5 had more dynamism and better section transitions than v4.5+ Pro for complex multi-tempo songs
-- "NOLA funk groove" functions as BOTH a genre descriptor AND a rhythmic looseness instruction — NOLA funk and jazz are inherently rhythmically loose (swing, syncopation, playing around the beat). This makes it a better vehicle for odd time signatures and time changes than pure metal, which tends to be metronomically precise. Non-obvious but powerful finding.
+- **`raw melodic singing`** may hold a gritty-but-melodic lead without tipping into screaming; it overcorrected less than "clean singing with grit on peaks" (v5).
+- **`down-tuned`** may push rock toward metal weight (v5); on v6 put the weight on the guitar part, per the build core.
+- **`NOLA funk groove`** may loosen the rhythm (syncopation, playing around the beat) where pure metal stays metronomic; "NOLA funk swing" came back as syncopation, not jazz swing (v5).
+- **Unrequested guitar solos** came regularly in rock and metal (v5); expect one.
+- **Texture words with a predictable result** (COMMUNITY, v5):
 
-**Confirmed Descriptor Effects (from community research):**
-
-These descriptors produce consistent, predictable results across v5 generations:
-
-| Descriptor | What Suno Produces |
+| Descriptor | What Suno produced |
 |---|---|
 | `atmospheric` | Reverb, space, ambient pads |
-| `airy` | Reverb/space on vocals |
-| `lo-fi warmth` | Vintage character, low-pass filtering |
-| `polished radio-ready` | Clean, modern, commercial mix |
-| `unpolished room sound`, `natural room ambience` | Less processed, room sound — **use these instead of `raw live recording`**; see the "live"-family warning in `references/safety-tables.md` |
+| `airy` | Reverb and space on the vocal |
+| `lo-fi warmth` | Vintage character, low-pass filtering (`lo-fi` also brings hiss on v6) |
+| `unpolished room sound`, `natural room ambience` | Less processed room sound; use these for band-in-a-room, since the "live" family brings a crowd (`references/safety-tables.md`) |
 | `driving` | Forward momentum, energetic basslines |
 | `lush` | Layered pads, dense production |
 | `punchy` | Low-end presence, tight transients |
 | `wide stereo` | Spatial separation |
 | `gated drums` | 80s-style drum processing |
-| `vintage Rhodes` | More specific/effective than "piano" |
-
-**Confirmed Suno behavior (from Gemini analysis of production outputs):**
-- "NOLA funk swing" lands as syncopation, not true swing — Suno interprets swing as a syncopation instruction rather than a jazz swing feel
-- "Odd time signatures" is consistently ignored in 4/4 rock/metal context — the strong 4/4 pull of rock and metal genres overrides time signature instructions
-- Suno adds unscripted guitar solos regularly — expect them even when not requested, especially in rock/metal genres
-- Structural/section directions embedded in long style prompts are largely ignored — Suno treats the style prompt as a tonal palette, not a roadmap. Use metatags and the editor for structural control, not the style prompt.
-
-## Universal Rules (All Models)
-
-*Written against the retired models. Where the v6 rules (`references/v6-build-core.md`) disagree — negatives, descriptor count, prompt shape — they win for v6.*
-
-1. **Character limits** — v4 Pro: 200-char hard limit. v4.5+/v5/v5.5: 1,000-char hard limit. All silently truncated at their respective limits.
-
-    **Provenance caveat (added 2026-08-13):** these figures are **community-attested, not officially documented.** A full review of help.suno.com's article index on 2026-08-13 found **no** Suno article stating the 1,000-character style or 5,000-character lyrics limits — only third-party sites and API wrappers assert them. Nothing official contradicts the numbers either; they are neither confirmed nor refuted. Community reporting is also inconsistent (~200 chars for the v4 era vs ~1,000 for v5/v5.5; ~3,000 lyric chars on v4 vs ~5,000 on v5.5) — the v4-vs-v5 split is the coherent reading of that spread and is what we encode. Separately, Reddit-derived consensus suggests **soft** ceilings well below the hard limits: style under ~100 words and lyrics 100-120 words, past which content demotes to "optional suggestions" (ANECDOTAL, conflicts with the character-count figures). Keep enforcing 1,000/200 as the working limit, keep front-loading, and treat the limit as a validated-by-use convention rather than a documented platform fact. Verify in the live UI before changing the numbers.
-2. **Critical zone (first ~200 chars)** — front-loaded terms have the strongest influence on generation. Front-load all essential genre, mood, and vocal descriptors within the first ~200 characters. Content beyond ~200 chars is supplementary but not wasted — it adds nuance and specificity. v5.5's improved descriptor interpretation may extend the effective window beyond 200 chars. A concise 100-char prompt can outperform a cluttered 200-char one, but a well-crafted 250-char prompt with specific descriptors can outperform a generic 150-char one. This is a priority guide, not a character limit.
-3. **Word order is weighted** — front-loaded terms dominate generation. Priority order: Genre → Mood/Energy → Instruments → Vocals → Production. Whatever appears first sets the primary sound; everything after is progressively more "flavoring."
-
-    **Exception for non-default vocal arrangements:** When the song requires a vocal arrangement that isn't the genre default (group backing vocals throughout a rockabilly or psychedelic-blues song, dual-vocal interplay in a singer-songwriter context, call-and-response in a genre where backing vocals are sparse), promote the arrangement descriptor to **position 1 of the style prompt** ahead of even genre. Example: `group backing vocals throughout, psychedelic swamp voodoo blues, narcotic gris-gris groove, ...`. Production-tested April 2026 on a song where positioning "group backing vocals" at position 3 produced inconsistent backing vocals; moving it to position 1 (combined with lyric-side wordless-chant intro — see lyric transformer's metatag-reference.md "Establishing Non-Default Vocal Arrangements") landed the pattern reliably. The genre signal stays strong enough at position 2 to drive the overall sound; what changes is Suno's pre-commit to the non-default arrangement being part of the song's identity.
-4. **5-8 descriptors is the sweet spot** (HookGenius 1000+ prompt analysis, April 2026) — fewer than 4 produces generic results; exceeding 10 causes conflicting signals and quality degradation. Each descriptor should earn its place. **No community consensus exists on this number** (re-checked 2026-08): 4-7, 5-8, and 8-15 all circulate, each ANECDOTAL and none replicated against the others. Our 5-8 sits mid-range and is the most-repeated, so it stays the working default — but treat it as a default, not a finding, and don't argue a prompt down from 9 descriptors on the strength of it alone. **On v6, length is contested:** 18 users report better results from short, sparse prompts and 12 from long, detailed ones, with no controlled comparison (COMMUNITY, 2026-11); see `references/v6-build-core.md`.
-5. **Hyper-specific beats generic** — "1980s synth-pop" not "pop"; "distorted electric guitar, power chords" not "guitar." Era descriptors instead of artist names: "late 70s disco" not an artist name.
-6. **Genre and mood always go first** — they're the strongest signal (see rule 3)
-7. **Never put style cues inside lyrics** — style prompt and lyrics are separate inputs
-8. **No asterisks or special formatting** in style prompts
-9. **Never put artist names in style prompts** — Suno strips them by policy (OFFICIAL); the rule and the decomposition check are in `references/safety-tables.md`.
-10. **On v6, every negative goes in the Exclude Styles field** — inline negation reads as inclusion (VENDOR ×2 + COMMUNITY; 8 more users report negatives in the style text backfiring, 2026-11). *Retired-model history:* negatives went at the END of the style prompt ("no [element]" was the most reliable in-prompt phrasing), and v5 handled in-prompt negatives better than v4.5.
-11. **Comma separation works across all models** — consistent delimiter
-12. **Describe, don't command** — "dreamy shoegaze with female vocals" over "Create a dreamy shoegaze song." (v4.5 examples use "Create a..." which matches Suno's own v4.5 docs, but descriptive style generally works better.)
-13. **Production tags are the most underused category** (HookGenius analysis) — adding even one production descriptor ("radio-ready mix", "punchy drums", "wide stereo") meaningfully improves output distinctiveness. Most users rely only on genre + mood.
-14. **"Cinematic" is a universal quality modifier** — HookGenius's 1000+ prompt analysis found it consistently elevates production quality across every tested genre. Most versatile single tag for enhancing output. (Note: in guitar/bass-led arrangements, "cinematic" can pull keyboard/synth — see the Dangerous Words and Keyboard Triggers table in `references/safety-tables.md`. It is a texture modifier, not a genre.) On v6, 8 users report single words such as `cinematic`, `epic`, `arena` and `stadium` read literally, bringing crowds or a huge room (COMMUNITY, 2026-11).
-15. **Conflicting tags produce bland compromise** — "aggressive, peaceful" or similar contradictions cause Suno to default to a generic middle ground, not an interesting hybrid. Opposing descriptors cancel out.
-16. **Callback phrasing during Replace Section** — when using Replace Section or Extend, re-inject genre/mood and use callback phrases like "continue same chorus energy" every 1-2 extends to prevent drift.
-17. **BPM in style prompts — treat numbers as a ballpark at best** — on v4/v4.5, BPM tags have zero detectable effect on Suno's output (confirmed by librosa analysis: songs tagged 60 BPM were delivered at 95.7 BPM; songs tagged 65-150 BPM across sections were delivered at a steady 123 BPM). The claim that v5 handles plain-text BPM better (e.g. `"deep house, 122 BPM, A minor, hypnotic groove"`) is now **contradicted by primary-source reports on v5.5**: users describe Suno using numbers "as a ballpark," a set 92 BPM coming back at 124, and "slow tempo around 85 BPM" returning fast — with **pace words reported to outperform numbers**. (Social note: people still write BPM into prompts by convention, so seeing it in a shared prompt is not evidence it worked.) Rhythm nouns and pace words are the reliable levers; include a number only as a directional anchor, never as a spec. On v6 the reports stay split: 5 users find a requested BPM not held, 4 find it held (COMMUNITY, 2026-11).
-18. **Use rhythm nouns for tempo feel** — "halftime groove," "double-time driving," "shuffle," "breakbeat" lock rhythmic feel far more reliably than BPM numbers or tempo adjectives like "slow" or "fast." These describe specific drum patterns Suno can interpret.
-
-    **Candidate — "number + pace word."** One publisher recommends pairing the BPM number with a pace word rather than using either alone: `95 BPM, slow and deliberate` over a bare `120 BPM`. ANECDOTAL, single publisher, not replicated. It is consistent with our triple-signal tempo stacking (which already pairs a number with a rhythm noun), so it is worth an internal A/B — but do **not** adopt it as guidance until we have run one, and note the A/B now starts from a **skeptical prior**: primary sources say the number contributes little and the pace word is doing the work (see rule 17). **Bracketed BPM remains prohibited** and was independently debunked again in 2026-07 community work: brackets belong to structure tags in the Lyrics field, and a bracketed BPM in the Style field "is not how the field parses." That reinforces our existing plain-text-BPM baseline.
-19. **Perceived tempo is controlled through lyrics, not the style prompt** — Suno delivers a single steady BPM per song. Perceived tempo changes come from lyrical density (short fragmented lines = slower feel, packed lines = faster feel), arrangement dynamics (instrument dropout = slower feel), and half-time/double-time drum patterns. The style prompt can request rhythm nouns and "tempo changes" as priming, but the actual perceived control lives in the lyrics field.
-
-   **Foundational principle (production-confirmed 2026-04-29):** Suno does NOT actually shift tempo within a song. When a style prompt requests "tempo shifts" / "tempo changes" / "dynamic pacing," what Suno produces is **arrangement-density variation** (instrumentation pullback for halftime *feel*, compression for double-time *feel*), not actual BPM changes. Underlying tempo stays absolutely constant. Confirmed across multiple production tracks where the prompt explicitly asked for tempo changes — librosa-measured BPM steady end-to-end despite clear felt-shifts in lucid vs. dense sections. **Practical implication:** "tempo changes" in a style prompt is an *arrangement* directive, not a *tempo* directive. Plan for one underlying BPM per song; use rhythm nouns (`halftime groove`, `double-time driving`) and arrangement framing to vary perceived feel within that fixed tempo. Felt-tempo readings should be taken from the densest section where the pulse is most countable. The lyric-side half-time and double-time drum-feel tags are the `suno-lyric-transformer` skill's job.
+| `vintage Rhodes` | A more specific keyboard than "piano" |
 
 ## Duration Slider
 

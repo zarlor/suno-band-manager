@@ -4,6 +4,73 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [Unreleased] — draft, not released
+
+BMad v7.2 alignment, from a Smithy review of the module, its agent and its six skills. The skills now follow the v7.2 layout and standards. Mac's sanctum holds only what he learns, and five cuts that might have dropped behaviour were measured before they were made. Standalone use without BMad stays supported, as a recorded exception.
+
+### Added
+
+- **Suno Reference Rule** (`pipeline_guard.py`, `configure_guard.py`, CREED core, root CLAUDE.md/AGENTS.md/GEMINI.md): any answer about how Suno works comes from the module's references, opened in the same turn, with the section named. On Claude Code and Antigravity the Stop hook blocks a Suno capability answer from a turn that opened no reference, and a prompt hook reminds on Suno questions. The reminder skips task notifications and relayed messages.
+- **New scripts and subcommands, each with tests:**
+  - `package_to_mcp.py`: `assemble` (with `--delta` for a refine) and `signals`;
+  - `scan_wip_status.py --mark-completed`; `init_sanctum.py --set-owner`;
+  - `apply_profile.py --snapshot/--undo`;
+  - `validate_sequence.py --reply` and `seams_to_disclose`;
+  - `assemble_summary.py --spacing/--headless`; `analyze_input.py --profile`;
+  - `songbook_entry.py`; the style builder's `ledger.py`;
+  - `comfyui_video.py`: `batch`, `flash-extract` and `crop`;
+  - `visuals_plan.py record`; `external_frames.py upload-cmd`;
+  - `upgrade_sanctum.py --distill`.
+- **Mac's effective settings:** the wake reports `effective.{suno_tier, default_mode, refinement_output}` with each one's source (config, then Mac's own preference lines, then the default). Mac passes the tier to the specialist skills.
+- **Dominion areas in `customize.toml`** (`[[agent.dominion]]`): songbook, audio-analysis and audio (write), band-profiles and docs (read). The Dominion guard honours them, merged with `_bmad/custom` overrides. CREED's Deny Zones still win.
+- **First Breath asks whether the repository is the owner's alone or shared.** The answer decides where the owner's own areas go and whether to offer gitignoring the sanctum. An already-born Mac asks once on waking.
+- **Help routing** (`bmod-suno/help/routing.toml`, `[skill.help]` per member) and frontmatter on the help topics.
+- **Eval cases:**
+  - new: a Suno how-to answered from the references, late-song degradation, section roles with a "cinematic" mood, a missing named profile;
+  - trigger near misses across the skills.
+
+### Changed
+
+- **Layout:** evals move to `evals/<skill>/` and script tests to `tests/<skill>/`, outside the skills, so they never ship.
+- **Mac, one wake path:**
+  - The menu is built from reference frontmatter; ten stub references route to the specialist skills, and `assets/menu.csv` is gone.
+  - Learned capabilities come from `capabilities/` frontmatter; the hand-kept Learned table is gone.
+  - `references/init.md` is now `references/first-breath.md`.
+  - Customization resolves before the wake, so `activation_steps_prepend` runs first.
+- **Mac, disciplines ship as skill references** (`references/discipline-*.md`) that routes load directly, so an update reaches a born Mac without a merge. The sanctum keeps only what he learned on top.
+- **Mac, the keeper route is one level:** `post-publish.md` holds the songbook entry and COMPLETED-marker sections.
+- **Mac, the canon copy is retired:** the copy of the prompt-quality canon gives way to `capability-authoring.md` and a pointer to bmad-toolsmith.
+- **No skill reads another's memory:** the tier comes from the caller, then `suno_tier`, then the user.
+- **Sequencer:** rationale word flags (smooth, best, natural) now advise instead of cutting; only a stated percentage or an unmeasured seam called smooth blocks. The interactive workflow moves out of what headless runs load. The workspace log is plain dated lines, since v7.2 no longer ships `_bmad/scripts/memlog.py`.
+- **Lyric transformer:** a missing or malformed named profile always blocks; a valid one without voice fields proceeds, logged.
+- **Visuals:**
+  - The description now reads "Directs Suno music videos and cover art", with "animate my cover" added.
+  - The cover route loads `cover-art.md` first, so concepts are pitched, or keep-or-replace is asked, before any frame is drawn.
+  - The ComfyUI reference splits into setup, loop-cover and music-video files.
+- **Model ids are no longer hardcoded** (`gemini_listen.py`, `external_frames.py`): they come from `--model`, then a setting, then the provider's live model list.
+- **Research history** (vote tallies, sweep dates, provenance) moves to `dev-docs/research-sources/<skill>-evidence.md`; each rule keeps its grade.
+- **Measured cuts:** the style builder's legacy rules leave the v6 routes, the sequencer's Thematic Verification is stated once, the elicitor's late-song block keeps current counts only, and the lyric v6 section loses its tallies. Mac's creed cores were measured and kept: the cut lost pipeline-skill invocation. See `dev-docs/decision-logs/module-v7.2-alignment.md`.
+
+### Removed
+
+- `assets/menu.csv`, `assets/creed.md`, `references/prompt-quality-canon.md`, `references/songbook-entry.md` and `references/completed-wip.md` (folded into `post-publish.md`).
+- `scripts/regenerate_index_sections.py`, and the sanctum's `memory/catalog/` mirror: `songbook_catalog.py` answers on demand.
+- `bmod-suno/help/help.md` (replaced by `routing.toml` and `where-things-land.md`).
+
+### Fixed
+
+- `loudness.py` returns no integrated loudness for clips shorter than the meter's block, instead of raising.
+- `verify_audio_files.py` reports an unreadable playlist as a finding.
+- `upgrade_sanctum.py` declares pyyaml, so it runs on its own.
+
+### Upgrade at a glance (existing installs)
+
+- `git pull` (or `npx skills update`), then wake Mac. He applies the safe template changes (backed up first) and carries your own lines into the new CREED table. He removes the seeded discipline copies and `memory/catalog/`, and lists any discipline or incident file that differs from the shipped text, to cut down with you.
+- If you kept your plan, mode or refinement output only in Mac's memory (no BMad config), keep them as `- suno_tier: pro`-style lines in `memory/owner/preferences.md`.
+- Mac asks once whether the repository is yours alone or shared.
+
+---
+
 ## [5.2.8] - 2026-12-13
 
 Patch release. The tools for jobs a coding agent can't do itself (listening to a song, drawing an image, rendering video) were checked end to end from Claude Code. Listening (Gemini via agy) and local video (ComfyUI + Wan 2.2) worked. Image generation did not: outside an Antigravity session, `agy` mode wrote a prompt card and stopped, so Claude Code, Codex and Gemini CLI never got a picture.

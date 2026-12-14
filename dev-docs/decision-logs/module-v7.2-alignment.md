@@ -46,3 +46,16 @@ These are measured first (Phase E, `bmad-eval` variant runs), then cut only if n
 - the lyric transformer's v6 tallies (leanness-3).
 
 Mac's structural changes are Phase D: disciplines as skill references, the catalog mirror, one wake path, the dominion in `customize.toml`, the keeper route, and the effective settings.
+
+## Phase E outcomes (2026-12-13)
+
+Each held cut was measured with a `bmad-eval` variant run, 3 runs per arm, graded per case against its rubric. Run folders are under `.eval-results/<skill>/` (gitignored).
+
+- **Lyric transformer, v6 tallies (leanness-3):** applied. Tied or beat on every expectation the cut could touch; ~1.6% fewer tokens.
+- **Sequencer, Thematic Verification (leanness-1):** applied. Tied on every thematic expectation (thematic-trap plus a control); ~7.6% fewer tokens. The kept example row is not a funeral, so it doesn't hand the target case its answer.
+- **Style builder, legacy rules (leanness-1):** applied. A new case reached the legacy sections; two full-skill runs loaded the contradicting "section directions are ignored" finding, the variant none. Tied or beat; ~10% fewer tokens.
+- **Elicitor, late-song block (leanness-1):** applied on the second variant. The first lost one expectation: folding the post-export EQ option into another bullet dropped its own "spends a download" note. With that option back in its own bullet, the variant beat the full skill on it (3/3 against 2/3).
+- **Mac, creed cores (leanness-1/2):** kept. The variant skipped the pipeline skills in 2 of 3 create-song runs (it read the builder's SKILL.md and wrote its return by hand), where the full skill invoked them every time. The Suno Reference Rule part held on its rubric, but two variant replies wrongly said the references don't cover the question, so it stays too.
+
+Rule drawn from it: a cut that rewords a bullet's own consequence clause ("it spends a download", "invoke it now") is a behaviour change, not leanness, and is measured as one.
+

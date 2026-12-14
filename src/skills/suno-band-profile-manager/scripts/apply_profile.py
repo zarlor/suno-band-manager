@@ -25,8 +25,10 @@ Operations (exactly one per call):
   --duplicate N Copy the profile to the slug of new name N and set its `name`
                 to N; --bump-version increments `version`.
   --load        Emit the parsed profile as JSON (no transcription by hand).
+  --undo        Restore the profile from its undo snapshot (see --snapshot)
+                and remove the snapshot. Fails when there is none.
   --delete      Archive the profile together with its decision log, draft,
-                --force backup and playlist YAML to
+                undo snapshot, --force backup and playlist YAML to
                 {profiles}/archive/{slug}-{UTC stamp}/ (--purge deletes
                 instead; the draft is archived as draft-{slug}.yaml so it
                 cannot replace the profile). Without --confirm it only reports
@@ -36,6 +38,12 @@ Operations (exactly one per call):
 
 --stage PATH writes the result of --set/--append/--duplicate to PATH instead
 of the profile, so it can be validated and diffed before the real write.
+
+--snapshot (with --set or --append) copies the profile as it was to
+{profiles}/drafts/{slug}.prior.yaml before writing, so --undo can put it back.
+Every other write to the profile (--set, --append, --save, --duplicate onto the
+slug, --undo) removes that snapshot and reports it as `snapshot_cleared`, so an
+undo never restores over a later change. --delete takes it with the profile.
 
 Comment preservation: the file is split into top-level key blocks; untouched
 blocks are copied byte for byte, and only changed blocks are re-rendered.
@@ -189,6 +197,23 @@ def _write_atomic(path: Path, text: str) -> None:
     finally:
         if tmp.exists():
             tmp.unlink()
+
+
+def _snapshot_path(profiles_dir: Path, slug: str) -> Path:
+    return profiles_dir / "drafts" / f"{slug}.prior.yaml"
+
+
+def _clear_snapshot(profiles_dir: Path, slug: str) -> str | None:
+    """Remove the slug's undo snapshot (and an emptied drafts/ folder); return its path if one went."""
+    snap = _snapshot_path(profiles_dir, slug)
+    if not snap.exists():
+        return None
+    snap.unlink()
+    try:
+        snap.parent.rmdir()  # only when nothing else is in drafts/
+    except OSError:
+        pass
+    return str(snap)
 
 
 def _backup(path: Path) -> Path:
@@ -647,11 +672,21 @@ def _edit_profile(args, target: Path, mutate) -> dict:
     rendered = render_preserving(orig_text, tree)
     previous = LAST_MODIFIED_RE.search(rendered["text"])
     rendered["text"] = touch_last_modified(rendered["text"])
+    snapshot = cleared = None
+    if not getattr(args, "stage", None):
+        cleared = _clear_snapshot(target.parent, args.slug)
+        if getattr(args, "snapshot", False):
+            snapshot = _snapshot_path(target.parent, args.slug)
+            _write_atomic(snapshot, orig_text)
     _write_atomic(out_path, rendered["text"])
     result = {"script": SCRIPT_NAME, "status": "complete", "slug": args.slug,
               "profile_path": str(target), **fields, "timestamp": _now()}
     if getattr(args, "stage", None):
         result["staged_path"] = str(out_path)
+    if snapshot:
+        result["snapshot_path"] = str(snapshot)
+    elif cleared:
+        result["snapshot_cleared"] = cleared
     if previous:
         result["last_modified_was"] = previous.group(0)[len(previous.group(1)):]
     warnings = []
@@ -701,11 +736,14 @@ def cmd_save(args) -> dict:
         return _fail(f"Profile already exists: {target}. Use --set to edit it, or pass "
                      "--force to overwrite it.")
     backup = _backup(target) if target.exists() else None  # --force: keep the version being replaced
+    cleared = _clear_snapshot(profiles_dir, slug)
     _write_atomic(target, raw if raw.endswith("\n") else raw + "\n")
     result = {"script": SCRIPT_NAME, "status": "complete", "operation": "save",
               "slug": slug, "profile_path": str(target), "timestamp": _now()}
     if backup:
         result["backup_path"] = str(backup)
+    if cleared:
+        result["snapshot_cleared"] = cleared
     log = profiles_dir / f"{slug}.decision-log.md"
     if log.exists() and getattr(args, "archive_existing_log", False):
         # Headless: no one to ask, and appending would graft an earlier band's reasoning on.
@@ -839,6 +877,9 @@ def cmd_duplicate(args) -> dict:
                        "slug": new_slug, "profile_path": str(target)})
         if backup:
             result["backup_path"] = str(backup)
+        cleared = None if staged else _clear_snapshot(profiles_dir, new_slug)
+        if cleared:
+            result["snapshot_cleared"] = cleared
         log = profiles_dir / f"{new_slug}.decision-log.md"
         if log.exists():
             result["existing_decision_log"] = str(log)
@@ -857,6 +898,20 @@ def cmd_load(args) -> dict:
             "profile": json.loads(json.dumps(data, default=str))}
 
 
+def cmd_undo(args) -> dict:
+    """Put the profile back as the --snapshot write found it, then drop the snapshot."""
+    profiles_dir = _resolve_profiles_dir(args)
+    snap = _snapshot_path(profiles_dir, args.slug)
+    target = profiles_dir / f"{args.slug}.yaml"
+    if not snap.exists():
+        return _fail(f"No undo snapshot for '{args.slug}' at {snap}: the last write was not made "
+                     "with --snapshot, or a later write or undo has already removed it. Nothing was written.")
+    _write_atomic(target, snap.read_text(encoding="utf-8"))
+    _clear_snapshot(profiles_dir, args.slug)
+    return {"script": SCRIPT_NAME, "status": "complete", "operation": "undo", "slug": args.slug,
+            "profile_path": str(target), "restored_from": str(snap), "timestamp": _now()}
+
+
 def cmd_delete(args) -> dict:
     dirs = resolve_dirs(args.project_root, profiles_dir=args.profiles_dir,
                         docs_dir=args.docs_dir, songbook_dir=args.songbook_dir)
@@ -868,6 +923,7 @@ def cmd_delete(args) -> dict:
     candidates = [profile,
                   profiles_dir / f"{slug}.decision-log.md",
                   draft,
+                  _snapshot_path(profiles_dir, slug),
                   profiles_dir / f"{slug}.yaml.bak",
                   dirs["docs_dir"] / f"{slug}-playlist.yaml"]
     found = [p for p in candidates if p.exists()]
@@ -934,11 +990,13 @@ def main():
     ops.add_argument("--duplicate", metavar="NEW_NAME",
                      help="Copy the profile to NEW_NAME's slug and set its name to NEW_NAME.")
     ops.add_argument("--load", action="store_true", help="Emit the profile as JSON.")
+    ops.add_argument("--undo", action="store_true",
+                     help="Restore the profile from the snapshot a --snapshot write left, and remove it.")
     ops.add_argument("--drop", metavar="KEYS",
                      help="Remove these top-level keys (comma list) from --in PATH (a draft, edited in place or "
                           "written to --stage) or from the slug's profile (needs --stage); other blocks byte for byte.")
     ops.add_argument("--delete", action="store_true",
-                     help="Archive (or --purge) the profile, decision log, draft and playlist YAML.")
+                     help="Archive (or --purge) the profile, decision log, draft, undo snapshot and playlist YAML.")
     parser.add_argument("--set-json", metavar="JSON", help="Inline JSON overrides for --set.")
     parser.add_argument("--lists", choices=["append", "replace"],
                         help="How --set treats list values that meet an existing non-empty list.")
@@ -948,6 +1006,9 @@ def main():
     parser.add_argument("--bump-version", action="store_true", help="Increment version on --duplicate.")
     parser.add_argument("--stage", metavar="PATH",
                         help="Write the --set/--append/--duplicate result to PATH instead of saving; with --save, stage the input YAML there byte for byte (headless create).")
+    parser.add_argument("--snapshot", action="store_true",
+                        help="With --set/--append (not --stage): keep the profile as it was in "
+                             "drafts/<slug>.prior.yaml so --undo can restore it.")
     parser.add_argument("--confirm", action="store_true", help="Carry out --delete.")
     parser.add_argument("--purge", action="store_true", help="With --delete: delete instead of archive.")
     parser.add_argument("--in", dest="input", metavar="PATH", help="Read input YAML from a file.")
@@ -971,9 +1032,12 @@ def main():
     args = parser.parse_args()
 
     selected = [args.save, args.do_set, bool(args.append), bool(args.duplicate),
-                args.load, args.delete, bool(args.drop)]
+                args.load, args.delete, bool(args.drop), args.undo]
     if sum(bool(s) for s in selected) != 1:
-        parser.error("Exactly one of --save, --set, --append, --duplicate, --load, --delete, --drop is required.")
+        parser.error("Exactly one of --save, --set, --append, --duplicate, --load, --delete, --drop, "
+                     "--undo is required.")
+    if args.snapshot and (args.stage or not (args.do_set or args.append)):
+        parser.error("--snapshot goes with --set or --append, without --stage.")
     if args.slug and args.slug.endswith((".yaml", ".yml")):
         args.slug = Path(args.slug).stem
     if not args.save and not args.slug and not (args.drop and args.input):
@@ -997,6 +1061,8 @@ def main():
             result = cmd_duplicate(args)
         elif args.load:
             result = cmd_load(args)
+        elif args.undo:
+            result = cmd_undo(args)
         else:
             result = cmd_delete(args)
     except SchemaError as e:

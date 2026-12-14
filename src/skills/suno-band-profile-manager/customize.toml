@@ -28,10 +28,11 @@ activation_steps_append = []
 
 persistent_facts = []
 
-# An instruction run after any operation that wrote files (Create, Edit,
-# Duplicate, Delete, a saved writer-voice analysis, Health Check appends, a
-# playlist scaffold or edit; headless writes too), e.g. "commit the changed
-# profile files" or "sync docs/band-profiles". Override wins. Empty = nothing.
+# An instruction run after any operation that wrote files (Create, Edit or
+# its undo, Duplicate, Delete, a saved writer-voice analysis, Health Check
+# appends, a playlist scaffold or edit; headless writes too), e.g. "commit the
+# changed profile files" or "sync docs/band-profiles". Override wins.
+# Empty = nothing.
 
 on_complete = ""
 

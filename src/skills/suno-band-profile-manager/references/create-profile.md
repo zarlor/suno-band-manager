@@ -1,12 +1,10 @@
 # Create Profile
 
-The outcome is a saved band profile at `{band_profiles_folder}/{slug}.yaml`, a sibling decision log, and the band's empty playlist YAML. The profile's real readers are the Style Prompt Builder, Lyric Transformer and Feedback Elicitor: every field must be specific enough for the Style Prompt Builder to write a distinctive prompt from it. Vague profiles produce vague songs. The field list, caps, tier gates and Voice rules are in the profile schema, loaded with this file.
-
-All scripts run as `uv run "{skill-root}/scripts/<name>.py" … --project-root "{project-root}"`. They read `band_profiles_folder` and `songbook_folder` from module config themselves.
+The outcome is a saved band profile at `{band_profiles_folder}/{slug}.yaml`, a sibling decision log, and the band's empty playlist YAML. The profile's real readers are the Style Prompt Builder, Lyric Transformer and Feedback Elicitor: every field must be specific enough for the Style Prompt Builder to write a distinctive prompt from it. Vague profiles produce vague songs. The field list, caps, Tier gates and "A band with a Voice" rules are in `references/profile-schema.md`, read with this file.
 
 ## Open the floor
 
-Invite the user to dump everything: the vibe, bands it should sound like, lyrics or poems lying around, links — and which Suno plan they are on (free / Pro / Premier), so you only offer what they can use. Ask for the plan up front because it gates half the later discovery (sliders, Voices, Custom Models, studio preferences). Once you know it, run `uv run "{skill-root}/scripts/tier_features.py" <tier>` (the JSON lists what the plan has and lacks) and prune discovery to their reality. Extract what they give, then ask only about what is missing. Absorb volunteered details out of order; never force the user back into sequence.
+Invite the user to dump everything: the vibe, bands it should sound like, lyrics or poems lying around, links. Settle their Suno plan (free / Pro / Premier) up front, because it gates half the later discovery (sliders, Voices, Custom Models, studio preferences): the `tier` the caller passed, else `{suno_tier}` from config, else ask the user. Once you know it, run `uv run "{skill-root}/scripts/tier_features.py" <tier>` (the JSON lists what the plan has and lacks) and prune discovery to their reality. Extract what they give, then ask only about what is missing. Absorb volunteered details out of order; never force the user back into sequence.
 
 ## Working state lives on disk
 
@@ -17,7 +15,7 @@ Invite the user to dump everything: the vibe, bands it should sound like, lyrics
 ## What only you can bring
 
 - **References.** Break each "sounds like" down into instrumentation, production style, vocal approach, energy and era. Check the sound with web search whenever the tool is available (load it if it is deferred) and say that you did; only when there is no search tool, say so and work from the user's description. Confirm the breakdown matches what they hear, and wait for that before it goes in the profile; a user who says to skip it ("I trust you, save it") waives it, and you say it wasn't confirmed. Never search the disk outside the project for references.
-- **Vocals** (skip if instrumental). Push for evocative specifics ("warm, breathy female vocal with indie folk phrasing", not "female vocals"). A band with a Voice keeps timbre and gender words out of the file entirely, comments included (the decision log can quote what the owner said about the voice), and follows the schema's "A band with a Voice".
+- **Vocals** (skip if instrumental). Push for evocative specifics ("warm, breathy female vocal with indie folk phrasing", not "female vocals"). A band with a Voice keeps timbre and gender words out of the file entirely, comments included (the decision log can quote what the owner said about the voice), and follows "A band with a Voice" in `references/profile-schema.md`.
 - **Style baseline.** Show the draft: "Read this like a recipe for your sound — does every ingredient belong?"
 - **Exclusions.** Capture them as given. Suno handles negatives poorly, so the Style Prompt Builder turns them into positive language later.
 - **Writer voice.** Offer to analyze samples now or later.

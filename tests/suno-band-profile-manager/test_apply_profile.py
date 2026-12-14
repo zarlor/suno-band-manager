@@ -67,6 +67,7 @@ class Args:
         self.purge = False
         self.docs_dir = None
         self.songbook_dir = None
+        self.snapshot = False
         for k, v in kw.items():
             setattr(self, k, v)
 
@@ -203,6 +204,7 @@ cmd_drop = apply_mod.cmd_drop
 touch_last_modified = apply_mod.touch_last_modified
 cmd_load = apply_mod.cmd_load
 cmd_delete = apply_mod.cmd_delete
+cmd_undo = apply_mod.cmd_undo
 _segments = apply_mod._segments
 
 
@@ -496,7 +498,6 @@ class TestWriteSafety(TmpPathTestCase):
         self.assertEqual([p.name for p in store.iterdir()], [f"{SLUG}.yaml"])  # no .tmp left behind
 
     def test_save_force_overwrites_and_keeps_a_backup(self):
-        # The documented undo: `--save --force --in drafts/{slug}.prior.yaml`.
         store = make_store(self.tmp_path)
         text = FIXTURE.read_text().replace("Copper Lantern Choir", "Tin Roof Parade")
         cmd_save(Args(profiles_dir=str(store), input=str(_write_tmp(store, text))))
@@ -508,7 +509,7 @@ class TestWriteSafety(TmpPathTestCase):
         self.assertEqual((store / "tin-roof-parade.yaml.bak").read_text(), text)
 
     def test_save_force_with_a_slug_restores_a_file_named_differently_from_its_name(self):
-        # Undo for a renamed band: the slug, not the profile's `name`, picks the file.
+        # A renamed band: the slug, not the profile's `name`, picks the file.
         store = make_store(self.tmp_path)
         prior = FIXTURE.read_text()
         cmd_set(Args(slug=SLUG, profiles_dir=str(store), set_json='{"name": "Brass Lantern Choir"}'))
@@ -619,6 +620,76 @@ class TestWriteSafety(TmpPathTestCase):
         self.assertIs(result["comments_dropped"], True)
         self.assertIn("model_preference", result["warnings"][0])
         self.assertNotIn("# moved to v6 2026-09-12", (store / f"{SLUG}.yaml").read_text())
+
+
+class TestSnapshotAndUndo(TmpPathTestCase):
+    def test_snapshot_then_undo_restores_the_profile_byte_for_byte(self):
+        store = make_store(self.tmp_path)
+        before = (store / f"{SLUG}.yaml").read_text()
+        result = cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True,
+                              set_json='{"tier": "premier"}'))
+        snap = store / "drafts" / f"{SLUG}.prior.yaml"
+        self.assertEqual(Path(result["snapshot_path"]), snap)
+        self.assertEqual(snap.read_text(), before)
+        self.assertEqual(_read_yaml(store / f"{SLUG}.yaml")["tier"], "premier")
+        undone = cmd_undo(Args(slug=SLUG, profiles_dir=str(store)))
+        self.assertEqual(undone["status"], "complete")
+        self.assertEqual((store / f"{SLUG}.yaml").read_text(), before)
+        self.assertFalse(snap.exists())
+        self.assertFalse((store / "drafts").exists())  # an emptied drafts/ goes too
+        self.assertFalse((store / f"{SLUG}.yaml.bak").exists())
+
+    def test_snapshot_keeps_other_drafts(self):
+        store = make_store(self.tmp_path)
+        (store / "drafts").mkdir()
+        (store / "drafts" / f"{SLUG}.yaml").write_text(DRAFT_TEXT)
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True, set_json='{"tier": "premier"}'))
+        cmd_undo(Args(slug=SLUG, profiles_dir=str(store)))
+        self.assertEqual((store / "drafts" / f"{SLUG}.yaml").read_text(), DRAFT_TEXT)
+
+    def test_undo_without_a_snapshot_writes_nothing(self):
+        store = make_store(self.tmp_path)
+        before = (store / f"{SLUG}.yaml").read_text()
+        result = cmd_undo(Args(slug=SLUG, profiles_dir=str(store)))
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("No undo snapshot", result["error"])
+        self.assertEqual((store / f"{SLUG}.yaml").read_text(), before)
+
+    def test_a_later_write_clears_the_snapshot(self):
+        store = make_store(self.tmp_path)
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True, set_json='{"tier": "premier"}'))
+        later = cmd_append(Args(slug=SLUG, profiles_dir=str(store), append="generation_learnings",
+                                append_json='"a later lesson"'))
+        self.assertEqual(Path(later["snapshot_cleared"]), store / "drafts" / f"{SLUG}.prior.yaml")
+        self.assertEqual(cmd_undo(Args(slug=SLUG, profiles_dir=str(store)))["status"], "fail")
+        self.assertIn("a later lesson", (store / f"{SLUG}.yaml").read_text())
+
+    def test_save_force_clears_the_snapshot(self):
+        store = make_store(self.tmp_path)
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True, set_json='{"tier": "premier"}'))
+        result = cmd_save(Args(slug=SLUG, profiles_dir=str(store), force=True,
+                               input=str(_write_tmp(store, FIXTURE.read_text()))))
+        self.assertIn("snapshot_cleared", result)
+        self.assertFalse((store / "drafts" / f"{SLUG}.prior.yaml").exists())
+
+    def test_a_staged_edit_or_a_noop_leaves_the_snapshot(self):
+        store = make_store(self.tmp_path)
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True, set_json='{"tier": "premier"}'))
+        snap = store / "drafts" / f"{SLUG}.prior.yaml"
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), stage=str(self.tmp_path / "stage.yaml"),
+                     set_json='{"tier": "free"}'))
+        noop = cmd_set(Args(slug=SLUG, profiles_dir=str(store), set_json='{"tier": "premier"}'))
+        self.assertTrue(noop["unchanged"])
+        self.assertTrue(snap.exists())
+
+    def test_delete_takes_the_snapshot(self):
+        store = make_store(self.tmp_path)
+        docs = _band_files(store)
+        cmd_set(Args(slug=SLUG, profiles_dir=str(store), snapshot=True, set_json='{"tier": "premier"}'))
+        result = cmd_delete(Args(slug=SLUG, profiles_dir=str(store), confirm=True,
+                                 project_root=str(docs.parent)))
+        self.assertIn(f"{SLUG}.prior.yaml", {p.name for p in Path(result["archive_dir"]).iterdir()})
+        self.assertFalse((store / "drafts" / f"{SLUG}.prior.yaml").exists())
 
 
 class TestDuplicateAndLoad(TmpPathTestCase):
@@ -776,6 +847,26 @@ class TestEndToEnd(TmpPathTestCase):
         self.assertEqual(code, 1)
         self.assertEqual(result["status"], "fail")
 
+
+    @needs_uv
+    def test_uv_snapshot_and_undo(self):
+        store = make_store(self.tmp_path)
+        before = (store / f"{SLUG}.yaml").read_text()
+        code, result = _run(SLUG, "--set", "--snapshot", "--set-json", '{"tier": "premier"}',
+                            "--profiles-dir", str(store))
+        self.assertEqual(code, 0, result)
+        self.assertIn("snapshot_path", result)
+        code, result = _run(SLUG, "--undo", "--profiles-dir", str(store))
+        self.assertEqual((code, result["operation"]), (0, "undo"))
+        self.assertEqual((store / f"{SLUG}.yaml").read_text(), before)
+        code, result = _run(SLUG, "--undo", "--profiles-dir", str(store))
+        self.assertEqual((code, result["status"]), (1, "fail"))
+        proc = subprocess.run(["uv", "run", "--quiet", str(SCRIPT), SLUG, "--set", "--snapshot",
+                               "--stage", str(self.tmp_path / "s.yaml"), "--set-json", "{}",
+                               "--profiles-dir", str(store)],
+                              capture_output=True, text=True, timeout=180)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("--snapshot goes with --set or --append", proc.stderr)
 
     @needs_uv
     def test_uv_exit_codes_follow_status(self):

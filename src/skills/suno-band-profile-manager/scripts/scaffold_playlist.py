@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6.0"]
+# dependencies = ["pyyaml>=6.0.2,<7"]
 # ///
 """Scaffold a band's canonical playlist YAML, {docs}/{band-slug}-playlist.yaml.
 
@@ -23,10 +23,11 @@ quoted YAML scalar, so titles with quotes, colons or backslashes stay valid.
 Folders: --profiles-dir / --docs-dir / --songbook-dir, else module config,
 else {project-root}/docs/... (see profile_paths.py).
 
---from-songbook never drops an entry silently: a published entry that has no
-title or cannot be read comes back under `skipped` with its reason, and a
-missing band folder as a `warnings` line, so an empty playlist is not mistaken
-for a band with no songs. --force copies the playlist it replaces to
+--from-songbook never drops an entry silently: an entry that cannot be read,
+whose frontmatter does not parse, or that is published without a title comes
+back under `skipped` with its reason, and a missing band folder as a
+`warnings` line, so an empty playlist is not mistaken for a band with no songs.
+A file with no frontmatter at all is not a songbook entry and is passed over. --force copies the playlist it replaces to
 {slug}-playlist.yaml.bak first (`backup_path`), since the track order and
 audio filenames in it exist nowhere else.
 
@@ -41,10 +42,8 @@ import shutil
 import sys
 from pathlib import Path
 
-try:
-    import yaml
-except ImportError:  # optional: frontmatter and profile names fall back to a line parser
-    yaml = None
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import frontmatter  # noqa: E402
 
 
 def _q(value: str) -> str:
@@ -52,43 +51,13 @@ def _q(value: str) -> str:
     return json.dumps(str(value), ensure_ascii=False)
 
 
-def _parse_mapping(text: str) -> dict:
-    """A YAML mapping's top-level keys ({} when it isn't one). Without pyyaml,
-    a line parser reads unindented `key: value` lines."""
-    if yaml is not None:
-        try:
-            data = yaml.safe_load(text)
-            return data if isinstance(data, dict) else {}
-        except yaml.YAMLError:
-            return {}
-    data = {}
-    for line in text.splitlines():
-        m = re.match(r"""^([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$""", line)
-        if m and m.group(1) not in data:
-            val = m.group(2)
-            if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-                val = val[1:-1]
-            data[m.group(1)] = val
-    return data
-
-
-def _frontmatter(content: str) -> dict:
-    """The leading `---` block of a Markdown file as a dict ({} when absent)."""
-    content = content.lstrip("\ufeff")  # a byte-order mark would hide the opening ---
-    if not content.startswith("---"):
-        return {}
-    end = content.find("\n---", 3)
-    return _parse_mapping(content[3:end]) if end >= 0 else {}
-
-
 def _profile_name(profiles_dir: Path, slug: str) -> str | None:
-    """The band profile's `name`, when the profile exists and has one."""
+    """The band profile's `name`, when the profile exists, parses and has one."""
     try:
-        text = (profiles_dir / f"{slug}.yaml").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        name = frontmatter.load((profiles_dir / f"{slug}.yaml").read_text(encoding="utf-8")).get("name")
+    except (OSError, UnicodeDecodeError, ValueError):
         return None
-    name = _parse_mapping(text).get("name")
-    return str(name).strip() if name is not None and str(name).strip() else None
+    return name.strip() if isinstance(name, str) and name.strip() else None
 
 
 def _band_name_from_slug(slug: str) -> str:
@@ -98,22 +67,34 @@ def _band_name_from_slug(slug: str) -> str:
     return " ".join(p.capitalize() for p in parts if p)
 
 
-def _read_frontmatter(md_path: Path) -> dict:
+def _read_frontmatter(md_path: Path) -> dict | None:
+    """A songbook entry's frontmatter fields as text, or None for a file without frontmatter.
+
+    Raises OSError or UnicodeDecodeError for an unreadable file and ValueError for frontmatter
+    that is unterminated, not valid YAML, or not a mapping."""
+    text = md_path.read_text(encoding="utf-8")
     try:
-        return _frontmatter(md_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return {}
+        yaml_text, _ = frontmatter.split(text)
+    except ValueError as exc:
+        if str(exc) == "document has no frontmatter":
+            return None
+        raise  # an opening fence with no closing one is a broken entry, not a plain file
+    return frontmatter.load(yaml_text)
+
+
+def _field(fields: dict | None, key: str) -> str:
+    value = (fields or {}).get(key)
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _extract_title_from_songbook(md_path: Path) -> str | None:
     """A songbook entry's frontmatter `title`, or None."""
-    title = _read_frontmatter(md_path).get("title")
-    return str(title).strip() if title and str(title).strip() else None
+    return _field(_read_frontmatter(md_path), "title") or None
 
 
 def _is_published(md_path: Path) -> bool:
     """True when the entry's frontmatter says `status: published`."""
-    return str(_read_frontmatter(md_path).get("status", "")).strip().lower() == "published"
+    return _field(_read_frontmatter(md_path), "status").lower() == "published"
 
 
 def discover_songbook_tracks(
@@ -125,7 +106,8 @@ def discover_songbook_tracks(
     songbook_dir: the songbook root holding `{band_slug}/`. Defaults to
     `{docs_dir}/songbook`, and docs_dir to `{project_root}/docs`.
     skipped: when given, receives {"file", "reason"} for every entry that
-    could not be seeded (unreadable, or published without a title).
+    could not be seeded (unreadable, unparseable frontmatter, or published
+    without a title).
     """
     base_docs = docs_dir if docs_dir is not None else project_root / "docs"
     root = songbook_dir if songbook_dir is not None else base_docs / "songbook"
@@ -135,14 +117,19 @@ def discover_songbook_tracks(
     tracks = []
     for md_path in sorted(band_dir.glob("*.md")):
         try:
-            md_path.read_text(encoding="utf-8")
+            fields = _read_frontmatter(md_path)
         except (OSError, UnicodeDecodeError) as exc:
             if skipped is not None:
                 skipped.append({"file": md_path.name, "reason": f"unreadable: {exc}"})
             continue
-        if not _is_published(md_path):
+        except ValueError as exc:
+            if skipped is not None:
+                skipped.append({"file": md_path.name,
+                                "reason": f"frontmatter does not parse: {' '.join(str(exc).split())}"})
             continue
-        title = _extract_title_from_songbook(md_path)
+        if _field(fields, "status").lower() != "published":
+            continue
+        title = _field(fields, "title")
         if title:
             # Report relative to project_root when possible; otherwise the
             # absolute path (a --docs-dir outside the project root).

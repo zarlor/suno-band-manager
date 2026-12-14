@@ -38,7 +38,7 @@ vocal:
   delivery: "intimate, conversational"   # required
   energy: "restrained, building"         # required
   diction: ""                  # optional refinement
-  persona_reference: ""        # Suno Persona name. Personas still work; they live inside the Voices menu
+  persona_reference: ""        # Suno Persona name. Personas live inside the Voices menu
   persona_source_song: ""      # the song the Persona came from, so it can be recreated
   # NOTE: a Persona pulls the sound toward the era of its source song; an era-specific
   # piece wants no Persona or one made from an era-appropriate song.
@@ -64,7 +64,7 @@ studio_preferences:                # Premier
   key: ""                          # e.g. "C minor"
   time_signature: ""               # e.g. "3/4"
 
-custom_model_id: ""                # Pro/Premier; up to 3 per account, trained on 6+ original tracks, now on v6
+custom_model_id: ""                # Pro/Premier; up to 3 per account, trained on 6+ original tracks, runs on v6
 custom_model_notes: ""             # what it was trained on and the production style it brings
 
 writer_voice:                      # optional; filled by Analyze Writer Voice, each key backed by a quoted line
@@ -101,7 +101,12 @@ The plan decides which fields a profile may carry. Feature facts (credits, downl
 
 ## A band with a Voice
 
-A Voice carries vocal character (gender, timbre, lilt, mic artifacts), not genre. With `voice_id` set, keep gender and timbre words out of `style_baseline` and `vocal.tone` (which then says how the voice is used — "hushed, close" — not how it sounds — "smoky, husky") and leave `vocal.gender` empty, since a stored gender invites them back and they fight the captured character; delivery words stay. Spend the baseline on arrangement: instrumentation, genre, production, dynamics. A clean Voice can't scream, so a harsh-vocal exclusion wastes Exclude Styles space; suggest production and genre guards instead. A stored `style_influence` around 65 suits a Voice used across genres, so the prompt leads the band.
+A Voice carries vocal character (gender, timbre, lilt, mic artifacts), not genre. With `voice_id` set:
+
+- **Keep gender and timbre words out** of `style_baseline` and `vocal.tone`, and leave `vocal.gender` empty: a stored gender invites them back, and they fight the captured character. Delivery words stay.
+- **`vocal.tone` says how the voice is used** ("hushed, close"), not how it sounds ("smoky, husky").
+- **Spend the baseline on arrangement:** instrumentation, genre, production, dynamics.
+- **Drop harsh-vocal exclusions:** a clean Voice can't scream, so they waste Exclude Styles space; suggest production and genre guards instead. Store `style_influence` around 65 for a Voice used across genres, so the prompt leads the band.
 
 ## Who reads what
 

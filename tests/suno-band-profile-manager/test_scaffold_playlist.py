@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["pyyaml>=6.0"]
 # ///
 """Tests for scaffold_playlist.py"""
 
@@ -305,6 +305,31 @@ class TestMain(TmpPathTestCase):
         self.assertIn("no title", skipped["b-untitled.md"])
         self.assertIn("unreadable", skipped["d-latin.md"])
         self.assertIn("2 songbook entries were left out", payload["warnings"][0])
+
+    def test_from_songbook_reports_frontmatter_that_does_not_parse(self):
+        tmp_path = self.tmp_path
+        band = tmp_path / "docs" / "songbook" / "my-band"
+        band.mkdir(parents=True)
+        (band / "a-good.md").write_text('---\ntitle: "Good Song"\nstatus: published\n---\n')
+        (band / "b-broken.md").write_text('---\ntitle: "Unclosed\nstatus: published\n---\n')
+        (band / "c-open.md").write_text("---\ntitle: Never Closed\nstatus: published\n")
+        (band / "d-notes.md").write_text("Notes with no frontmatter.\n")
+        proc = _run("my-band", "--project-root", str(tmp_path), "--from-songbook")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["tracks_seeded"], 1)
+        skipped = {s["file"]: s["reason"] for s in payload["skipped"]}
+        self.assertEqual(sorted(skipped), ["b-broken.md", "c-open.md"])  # a plain file is not a skip
+        self.assertIn("frontmatter does not parse", skipped["b-broken.md"])
+        self.assertIn("not terminated", skipped["c-open.md"])
+
+    def test_album_name_skips_a_profile_that_does_not_parse(self):
+        tmp_path = self.tmp_path
+        profiles = tmp_path / "docs" / "band-profiles"
+        profiles.mkdir(parents=True)
+        (profiles / "my-band.yaml").write_text('name: "Unclosed\n')
+        payload = json.loads(_run("my-band", "--project-root", str(tmp_path)).stdout)
+        self.assertEqual(payload["album"], "My Band")
 
     def test_from_songbook_without_a_band_folder_warns(self):
         tmp_path = self.tmp_path

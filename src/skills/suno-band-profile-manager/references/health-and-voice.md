@@ -1,7 +1,5 @@
 # Health Check and Writer Voice
 
-Scripts run as `uv run "{skill-root}/scripts/<name>.py" … --project-root "{project-root}"`. Every profile write goes through `{skill-root}/scripts/apply_profile.py`, which keeps the owner's YAML comments, key order and existing list entries.
-
 ## Health Check
 
 The outcome is a friendly, concrete read of whether this profile can carry a distinctive song, with improvements offered rather than failures listed, and nothing written without the user's yes.
@@ -15,10 +13,11 @@ Read the profile, its decision log and the output of `uv run "{skill-root}/scrip
 
 Every rewrite you offer follows these rules:
 
-- **It meets the log's standard itself.** That covers every sound field you rewrite (`genre`, `style_baseline`, `mood`, `vocal.tone`, `vocal.delivery`, `vocal.energy`): if the log asks for a real instrument plus a place or texture, so does every rewrite, `vocal.tone` included.
+- **It meets the log's standard itself, checked word by word before you present it.** That covers every sound field you rewrite (`genre`, `style_baseline`, `mood`, `vocal.tone`, `vocal.delivery`, `vocal.energy`): if the log asks for a real instrument plus a place or texture, so does every rewrite, `vocal.tone` included. One that falls short gets reworked, and you claim the standard only for rewrites that meet it.
 - **It builds on what the profile and its log already say.** When a rewrite would have to invent a sound (from a parked idea, say), give one example, say it is invented, and ask the user for the real direction instead of rewriting every field around it.
 - **A `style_baseline` rewrite places the vocal direction inside its first ~200 characters,** the part that influences generation most.
-- **Check each rewrite against the standard word by word before presenting it.** One that names no real instrument, or no place or texture when the log asks for both, gets reworked, and you claim the standard only for rewrites that meet it.
+
+A rewrite the user accepts is saved through Edit: read `references/edit-profile.md` and `references/profile-schema.md` and follow them, so the change is staged, validated against the schema and shown as a diff before it is applied.
 
 Then ask whether recent sessions taught anything worth recording. A durable pattern goes to `generation_learnings`; this round's settings go to `generation_history`. Add each, once the user agrees, with `uv run "{skill-root}/scripts/apply_profile.py" {slug} --append <field> --append-json '<entry>' --project-root "{project-root}"`.
 

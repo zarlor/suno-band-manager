@@ -1188,11 +1188,16 @@ def run_stop_hook(input_data: dict) -> dict | None:
     return None
 
 
+_MACHINE_PROMPT_RE = re.compile(r"<task-notification>|\[SYSTEM NOTIFICATION\b|<teammate-message\b")
+
+
 def run_prompt_hook(input_data: dict) -> dict | None:
     """The UserPromptSubmit reminder, or None to stay silent."""
     prompt = input_data.get("prompt") or ""
     if not isinstance(prompt, str) or not QUESTION_RE.search(prompt):
         return None
+    if prompt.lstrip().startswith(_NON_PROMPT_PREFIXES) or _MACHINE_PROMPT_RE.search(prompt):
+        return None  # a task notification or relayed message, not the owner asking
     try:
         awake = mac_awake(input_data.get("transcript_path", ""))
     except TranscriptUnavailable:

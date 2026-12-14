@@ -1057,6 +1057,12 @@ class PromptReminderTests(GuardTestCase):
         self.assertIsNone(self.prompt("Approved"))
         self.assertIsNone(self.prompt("can you fix the editor test?"))
 
+    def test_task_notifications_are_not_the_owner_asking(self):
+        for text in ("<task-notification>\n<result>Can the Suno editor join songs?</result>\n</task-notification>",
+                     "[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>Suno review done?</task-notification>"):
+            with self.subTest(text=text[:30]):
+                self.assertIsNone(self.prompt(text))
+
     def test_everyday_words_count_once_mac_is_awake(self):
         self.assertIsNone(self.prompt("does an Extend keep the tempo?"))
         self.assertIsNotNone(self.prompt("does an Extend keep the tempo?", [user(MAC)]))

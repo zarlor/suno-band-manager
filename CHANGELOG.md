@@ -4,7 +4,7 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [Unreleased] — draft, not released
+## [5.3.0] — Unreleased (draft)
 
 BMad v7.2 alignment, from a Smithy review of the module, its agent and its six skills. The skills now follow the v7.2 layout and standards. Mac's sanctum holds only what he learns, and five cuts that might have dropped behaviour were measured before they were made. Standalone use without BMad stays supported, as a recorded exception.
 
@@ -62,6 +62,12 @@ BMad v7.2 alignment, from a Smithy review of the module, its agent and its six s
 - `loudness.py` returns no integrated loudness for clips shorter than the meter's block, instead of raising.
 - `verify_audio_files.py` reports an unreadable playlist as a finding.
 - `upgrade_sanctum.py` declares pyyaml, so it runs on its own.
+- `validate_sanctum.py` no longer flags what isn't drift:
+  - a playlist's `songbook_band` names the band whose songbook holds a re-recording's songs (a "Redux"), documented in the profile manager's playlist format;
+  - titles match across em/en dash and `--`, and a trailing "(NSFW)", "(Explicit)" or "(Clean)" tag;
+  - a "N published as of <date>" count is a dated snapshot;
+  - a Companion Files row may name several files or a glob;
+  - `mac-preferences.md`, loaded every waking, is not an on-demand companion.
 
 ### Upgrade at a glance (existing installs)
 

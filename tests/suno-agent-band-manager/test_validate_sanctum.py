@@ -403,6 +403,11 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
             'title: "Harbor Lights"', 'title: "gnoS rorriM|Mirror Song"'))
         self.assertEqual(mod.check_playlist_songbook_parity(_songs(tmp_path), tmp_path), [])
 
+    def test_titles_match_across_dash_styles_and_a_rating_tag(self):
+        self.assertEqual(mod.normalize_title("Distant\u2014"), mod.normalize_title("Distant--"))
+        self.assertEqual(mod.normalize_title("Glass House (NSFW)"), mod.normalize_title("Glass House"))
+        self.assertNotEqual(mod.normalize_title("Glass House (Live)"), mod.normalize_title("Glass House"))
+
     def test_parity_ignores_unpublished_songs_missing_from_playlist(self):
         tmp_path = self.tmp_path
         _docs(tmp_path, "docs/band-profiles/paper-lanterns.yaml", "name: Paper Lanterns\n")
@@ -411,6 +416,33 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
         _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         _write_song(tmp_path, "draft.md", "---\ntitle: Draft\nband_profile: paper-lanterns\nstatus: wip\n---\n")
         self.assertEqual(mod.check_playlist_songbook_parity(_songs(tmp_path), tmp_path), [])
+
+    def test_parity_reads_the_source_band_of_a_re_recording(self):
+        tmp_path = self.tmp_path
+        _docs(tmp_path, "docs/band-profiles/paper-lanterns.yaml", "name: Paper Lanterns\n")
+        _docs(tmp_path, "docs/band-profiles/paper-lanterns-redux.yaml", "name: Paper Lanterns Redux\n")
+        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
+        _write_song(tmp_path, "tide-song.md", PUBLISHED_SONG.replace('title: "Harbor Lights"', 'title: "Tide Song"'))
+        redux = 'album: "PLR"\ntracks:\n  - name: "Harbor Lights"\n    file: a.mp3\n'
+        _docs(tmp_path, "docs/paper-lanterns-redux-playlist.yaml", redux)
+        _docs(tmp_path, "docs/paper-lanterns-playlist.yaml",
+              'album: "PL"\ntracks:\n  - name: "Harbor Lights"\n    file: a.mp3\n  - name: "Tide Song"\n    file: b.mp3\n')
+        flagged = mod.check_playlist_songbook_parity(_songs(tmp_path), tmp_path)
+        self.assertEqual(len(flagged), 1)
+        self.assertIn("'paper-lanterns-redux'", flagged[0].message)
+        _docs(tmp_path, "docs/paper-lanterns-redux-playlist.yaml", "songbook_band: paper-lanterns\n" + redux)
+        # Harbor Lights matches the source band; Tide Song, not re-recorded, is not asked for.
+        self.assertEqual(mod.check_playlist_songbook_parity(_songs(tmp_path), tmp_path), [])
+
+    def test_voice_catalog_ignores_a_dated_snapshot_count(self):
+        tmp_path = self.tmp_path
+        _docs(tmp_path, "docs/band-profiles/paper-lanterns.yaml", "name: Paper Lanterns\n")
+        # The snapshot comes first in the band section, where the first count is the one checked.
+        text = VOICE_FILE.format(count=1).replace(
+            "**Catalog status:**", "> Archived: the dated count (7 published as of 2026-07-18).\n\n**Catalog status:**")
+        _docs(tmp_path, "docs/voice-context-owner.md", text)
+        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
+        self.assertEqual(mod.check_voice_catalog_counts(_songs(tmp_path), tmp_path), [])
 
     def test_voice_catalog_counts_match_songbook(self):
         tmp_path = self.tmp_path
@@ -450,6 +482,27 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
         untracked = [f.path for f in findings if f.category == "companion_untracked"]
         self.assertEqual(untracked, ["docs/new-research.md"])
         self.assertEqual(mod.check_companion_files(tmp_path), [])  # no --since, no forward check
+
+    def test_companion_glob_row_covers_its_files_and_preferences_are_exempt(self):
+        tmp_path = self.tmp_path
+        voice = VOICE_FILE.format(count=1).replace(
+            "| `docs/gone.md` |", "| `docs/workshop-*-package.md` | per-song workshops | resuming one |\n| `docs/gone.md` |")
+        _docs(tmp_path, "docs/voice-context-owner.md", voice)
+        _docs(tmp_path, "docs/paper-lanterns-playlist.yaml", "tracks: []\n")
+        _docs(tmp_path, "docs/gone.md", "now here\n")
+        _docs(tmp_path, "docs/workshop-harbor-package.md", "# Harbor\n")
+        _docs(tmp_path, "docs/mac-preferences.md", "# Prefs\n")
+        _docs(tmp_path, "docs/new-research.md", "fresh\n")
+        (tmp_path / "docs" / "songbook" / "paper-lanterns").mkdir(parents=True)
+        findings = mod.check_companion_files(tmp_path, since="2000-01-01")
+        self.assertEqual([f.path for f in findings if f.category == "companion_untracked"], ["docs/new-research.md"])
+
+    def test_companion_row_can_name_several_files(self):
+        text = ("## Companion Files\n\n| File | What |\n|---|---|\n"
+                "| `docs/bands/a.yaml` + `a.decision-log.md` | profile |\n"
+                "| `docs/x.md`, `docs/y.md` | pair |\n\n## Next\n")
+        self.assertEqual(mod.companion_table_paths(text),
+                         ["docs/bands/a.yaml", "docs/bands/a.decision-log.md", "docs/x.md", "docs/y.md"])
 
     def test_recent_keeper_without_record_is_flagged(self):
         tmp_path = self.tmp_path

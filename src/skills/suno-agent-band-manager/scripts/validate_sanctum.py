@@ -69,6 +69,7 @@ Called by:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import functools
 import json
 import re
@@ -454,11 +455,17 @@ def _playlist_tracks(playlist: Any) -> list:
 _VERSION_SUFFIX_RE = re.compile(r"\s*\((?:version\s*\d+|v\d+|reprise|encore)\)\s*$", re.IGNORECASE)
 
 
+# A content-rating tag a published title carries that its songbook entry may not.
+_RATING_TAG_RE = re.compile(r"\s*\((?:nsfw|explicit|clean)\)\s*$", re.IGNORECASE)
+
+
 def normalize_title(title: str) -> str:
-    """Comparable form of a song title: version suffix dropped, curly quotes
-    straightened, whitespace collapsed, casefolded."""
-    t = _VERSION_SUFFIX_RE.sub("", str(title))
+    """Comparable form of a song title: version suffix and content-rating tag
+    dropped, curly quotes straightened, an em or en dash written as "--",
+    whitespace collapsed, casefolded."""
+    t = _RATING_TAG_RE.sub("", _VERSION_SUFFIX_RE.sub("", str(title)))
     t = t.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    t = t.replace("\u2014", "--").replace("\u2013", "--")
     return re.sub(r"\s+", " ", t).strip().casefold()
 
 
@@ -523,7 +530,13 @@ def check_playlist_songbook_parity(
             if isinstance(t, dict) and str(t.get("name", "")).strip()
         }
         band_songs = [s for s in songs if s.band == slug]
-        all_keys = set().union(*(title_keys(s) for s in band_songs)) if band_songs else set()
+        # A band that re-records another band's catalog names that band in
+        # `songbook_band`: its tracks may match either band's entries, and only
+        # its own entries must be placed.
+        source = str(playlist.get("songbook_band") or "").strip()
+        source_songs = [s for s in songs if source and s.band == source]
+        matchable = band_songs + source_songs
+        all_keys = set().union(*(title_keys(s) for s in matchable)) if matchable else set()
         rel = str(shown(playlist_path, project_root))
 
         no_entry = sorted(name for key, name in tracks.items() if key not in all_keys)
@@ -537,7 +550,8 @@ def check_playlist_songbook_parity(
                     severity="warning",
                     path=rel,
                     message=(
-                        f"playlist tracks with no songbook entry for band {slug!r}: "
+                        f"playlist tracks with no songbook entry for band {slug!r}"
+                        + (f" or {source!r}" if source else "") + ": "
                         + ", ".join(repr(n) for n in no_entry)
                     ),
                 )
@@ -563,7 +577,11 @@ def check_playlist_songbook_parity(
 # ---------------------------------------------------------------------------
 
 
-_PUBLISHED_COUNT_RE = re.compile(r"\*{0,2}(\d+)\*{0,2}\s+published(?:\s+tracks?)?\b", re.IGNORECASE)
+# A count followed by "as of <date>" is a dated snapshot, not a live claim.
+_PUBLISHED_COUNT_RE = re.compile(
+    r"\*{0,2}(\d+)\*{0,2}\s+published(?:\s+tracks?)?\b(?![^\n]{0,4}as\s+of\s+\d{4}-\d{2}-\d{2})",
+    re.IGNORECASE,
+)
 _SECTION_SPLIT_RE = re.compile(r"^##\s+(.+)$", re.MULTILINE)
 
 
@@ -738,7 +756,8 @@ def check_voice_catalog_order(songs: list[Song], project_root: Path) -> list[Fin
     return findings
 
 
-_COMPANION_ROW_RE = re.compile(r"^\|\s*`([^`]+)`\s*\|", re.MULTILINE)
+_COMPANION_CELL_RE = re.compile(r"^\|([^|\n]*`[^|\n]*)\|", re.MULTILINE)
+_BACKTICKED_RE = re.compile(r"`([^`]+)`")
 
 
 def companion_table_paths(voice_text: str) -> list[str]:
@@ -746,7 +765,16 @@ def companion_table_paths(voice_text: str) -> list[str]:
     m = re.search(r"^##\s+Companion Files.*?$(.*?)(?=^##\s)", voice_text + "\n## ", re.MULTILINE | re.DOTALL)
     if not m:
         return []
-    return [p.strip() for p in _COMPANION_ROW_RE.findall(m.group(1))]
+    # A first cell may name several files ("`a.yaml` + `a.decision-log.md`"); a bare
+    # file name sits in the same folder as the cell's first path.
+    paths: list[str] = []
+    for cell in _COMPANION_CELL_RE.findall(m.group(1)):
+        names = [n.strip() for n in _BACKTICKED_RE.findall(cell) if n.strip()]
+        if not names:
+            continue
+        folder = names[0].rsplit("/", 1)[0] + "/" if "/" in names[0] else ""
+        paths.extend(n if "/" in n or not folder else folder + n for n in names)
+    return paths
 
 
 def check_companion_files(project_root: Path, since: str | None = None) -> list[Finding]:
@@ -756,6 +784,7 @@ def check_companion_files(project_root: Path, since: str | None = None) -> list[
 
     findings: list[Finding] = []
     listed: set[str] = set()
+    patterns: list[str] = []  # glob rows such as docs/workshop-*-package.md
     for vf in _voice_files(project_root):
         try:
             text = vf.read_text(encoding="utf-8")
@@ -764,6 +793,7 @@ def check_companion_files(project_root: Path, since: str | None = None) -> list[
         rel = str(vf.relative_to(project_root))
         for ref in companion_table_paths(text):
             if any(c in ref for c in "*?{}"):
+                patterns.append(ref)
                 continue
             listed.add(ref.rstrip("/"))
             if not (project_root / ref).exists():
@@ -788,8 +818,10 @@ def check_companion_files(project_root: Path, since: str | None = None) -> list[
                 continue
             if path.name.startswith("wip-") or path.name in voice_names:
                 continue  # WIPs are tracked in memory/work/parked.md
+            if path.name == "mac-preferences.md":
+                continue  # loaded on every waking, not on demand
             rel = path.relative_to(project_root).as_posix()
-            if rel in listed or path.stat().st_mtime < cutoff:
+            if rel in listed or any(fnmatch.fnmatch(rel, p) for p in patterns) or path.stat().st_mtime < cutoff:
                 continue
             findings.append(
                 Finding(

@@ -9,6 +9,7 @@ Each band owns one canonical playlist file, `{docs}/{band-slug}-playlist.yaml`, 
 ```yaml
 album: "<Band display name>"
 audio_dir: "docs/audio/<band-slug>"   # optional; each file: is relative to it
+songbook_band: "<other-band-slug>"    # optional; a band that re-records another band's songs
 locked_arcs:                          # optional, sequencer-owned
   - ["<Song A>", "<Song B>"]
 tracks:
@@ -17,7 +18,7 @@ tracks:
     felt_bpm: 72                      # optional, sequencer-owned
 ```
 
-`file` is relative to `audio_dir` (default `docs/audio/{band-slug}/`) and is what the sequencer analyzes. Track names are unique within a playlist (the sequencer refuses duplicates), and `felt_bpm` is an unquoted positive number. Keep `locked_arcs` and `felt_bpm` intact when editing a track and leave their values to the sequencer.
+`file` is relative to `audio_dir` (default `docs/audio/{band-slug}/`) and is what the sequencer analyzes. Track names are unique within a playlist (the sequencer refuses duplicates), and `felt_bpm` is an unquoted positive number. Keep `locked_arcs` and `felt_bpm` intact when editing a track and leave their values to the sequencer. A band that re-records another band's catalog (a "Redux") keeps each song's entry in the original band's songbook; `songbook_band` names that band, so a track may match either band's entries.
 
 ## Bootstrapping
 

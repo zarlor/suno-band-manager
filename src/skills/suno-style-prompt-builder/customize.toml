@@ -37,11 +37,10 @@ persistent_facts = []
 on_complete = ""
 
 # Where the interactive refine loop keeps its version ledger (one line per
-# presented version, so the end-of-session summary survives compaction). Read
-# each time a version is presented. {output_folder} and {active_initiative}
-# come from the BMad config ({active_initiative} is dropped when none is set);
-# {song-slug} is filled per song. Override to keep ledgers somewhere else, e.g.
-# beside the song's workshop file. A ledger left at the earlier default,
-# {project-root}/.style-prompt-ledger-{song-slug}.md, is still continued there.
+# presented version, so the end-of-session summary survives compaction).
+# scripts/ledger.py fills it each time a version is presented: {output_folder}
+# and {active_initiative} from the BMad config ({active_initiative} is dropped
+# when none is set), {song-slug} per song. Override to keep ledgers somewhere
+# else, e.g. beside the song's workshop file.
 
 ledger_output_path = "{output_folder}/{active_initiative}/style-prompt-ledger-{song-slug}/style-prompt-ledger-{song-slug}.md"

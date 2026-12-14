@@ -17,5 +17,7 @@
   {"query": "give feedback on my Suno output, the chorus dragged and went ballad on me", "should_trigger": false},
   {"query": "create a band profile for my new sludge-metal project", "should_trigger": false},
   {"query": "edit my band profile's default exclusions and model preference", "should_trigger": false},
-  {"query": "sequence my playlist of twelve Suno tracks into an album order", "should_trigger": false}
+  {"query": "sequence my playlist of twelve Suno tracks into an album order", "should_trigger": false},
+  {"query": "make a Cover of my song in a different style, like a slowed-down acoustic version", "should_trigger": false},
+  {"query": "how do I use Suno's Cover button to remix one of my old tracks as synthwave?", "should_trigger": false}
 ]

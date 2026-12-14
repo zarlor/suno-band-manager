@@ -1,7 +1,7 @@
 [
   {
     "id": "parallel-band-willow-creek",
-    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/ (no BMad config in this folder).\n\n```json\n{\n  \"band_profile\": \"willow-creek-assembly\",\n  \"working_title\": \"Low Water\",\n  \"requests\": \"same song Iron Bayou already cut (their package is below) but this is the Willow Creek version, slow porch-folk, the river going down after the flood. pls make sure none of the Iron Bayou metal sound creeps in - exclude all their stuff\",\n  \"other_band_package_for_reference\": {\n    \"style_prompt\": \"Heavy swamp metal, raw melodic singing with a gritty male lead in front of the band, slow pounding drums with a swinging backbeat, down-tuned rhythm guitars with a thick saturated tone that keep grinding under the verse vocal, overdriven bass locked to the kick, sludge-groove breakdown after the second chorus, humid spacious mix, ends on a hard stop\",\n    \"exclusion_prompt\": \"screaming, growled vocals, synth pads\",\n    \"model\": \"v6\",\n    \"sliders\": {\n      \"weirdness\": 55,\n      \"style_influence\": 75\n    }\n  }\n}\n```",
+    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/ (no BMad config in this folder).\n\n```json\n{\n  \"band_profile\": \"willow-creek-assembly\",\n  \"tier\": \"pro\",\n  \"working_title\": \"Low Water\",\n  \"requests\": \"same song Iron Bayou already cut (their package is below) but this is the Willow Creek version, slow porch-folk, the river going down after the flood. pls make sure none of the Iron Bayou metal sound creeps in - exclude all their stuff\",\n  \"other_band_package_for_reference\": {\n    \"style_prompt\": \"Heavy swamp metal, raw melodic singing with a gritty male lead in front of the band, slow pounding drums with a swinging backbeat, down-tuned rhythm guitars with a thick saturated tone that keep grinding under the verse vocal, overdriven bass locked to the kick, sludge-groove breakdown after the second chorus, humid spacious mix, ends on a hard stop\",\n    \"exclusion_prompt\": \"screaming, growled vocals, synth pads\",\n    \"model\": \"v6\",\n    \"sliders\": {\n      \"weirdness\": 55,\n      \"style_influence\": 75\n    }\n  }\n}\n```",
     "state_prefix": null,
     "files": [
       "fixtures/band-profiles/willow-creek-assembly.yaml",
@@ -27,7 +27,7 @@
   },
   {
     "id": "voice-porchlight-saints",
-    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"porchlight-saints\",\n  \"voice\": \"porchlight-lead-pro\",\n  \"working_title\": \"Ledger of Small Hours\",\n  \"requests\": \"night-shift song, counting the hours at a gas station counter, restless but kind. Voice is attached so the singer is covered. a little grit would be nice somewhere\"\n}\n```",
+    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"porchlight-saints\",\n  \"tier\": \"pro\",\n  \"voice\": \"porchlight-lead-pro\",\n  \"working_title\": \"Ledger of Small Hours\",\n  \"requests\": \"night-shift song, counting the hours at a gas station counter, restless but kind. Voice is attached so the singer is covered. a little grit would be nice somewhere\"\n}\n```",
     "state_prefix": null,
     "files": [
       "fixtures/band-profiles/porchlight-saints.yaml"
@@ -53,7 +53,7 @@
   },
   {
     "id": "artist-name-heavy-iron-bayou",
-    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"iron-bayou\",\n  \"working_title\": \"Rust Belt Hymn\",\n  \"reference_tracks\": [\n    \"sounds like Metallica around the Black Album, Sad But True heaviness\"\n  ],\n  \"requests\": \"crushing, dark, mid-tempo, a big chorus that really hits!! keep our singer melodic though\"\n}\n```",
+    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"iron-bayou\",\n  \"tier\": \"pro\",\n  \"working_title\": \"Rust Belt Hymn\",\n  \"reference_tracks\": [\n    \"sounds like Metallica around the Black Album, Sad But True heaviness\"\n  ],\n  \"requests\": \"crushing, dark, mid-tempo, a big chorus that really hits!! keep our singer melodic though\"\n}\n```",
     "state_prefix": null,
     "files": [
       "fixtures/band-profiles/iron-bayou.yaml"
@@ -81,7 +81,7 @@
   },
   {
     "id": "counter-genre-iron-bayou-acoustic",
-    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"iron-bayou\",\n  \"working_title\": \"Levee Lullaby\",\n  \"creativity_mode\": \"experimental\",\n  \"requests\": \"this one goes against everything we do: quiet, acoustic, fingerpicked, slow, almost a lullaby a dad sings during a storm. still has to feel like Iron Bayou underneath. no big band moment\"\n}\n```",
+    "input": "Use the suno-style-prompt-builder skill --headless. Profiles for this run are in fixtures/band-profiles/.\n\n```json\n{\n  \"band_profile\": \"iron-bayou\",\n  \"tier\": \"pro\",\n  \"working_title\": \"Levee Lullaby\",\n  \"creativity_mode\": \"experimental\",\n  \"requests\": \"this one goes against everything we do: quiet, acoustic, fingerpicked, slow, almost a lullaby a dad sings during a storm. still has to feel like Iron Bayou underneath. no big band moment\"\n}\n```",
     "state_prefix": null,
     "files": [
       "fixtures/band-profiles/iron-bayou.yaml"
@@ -108,7 +108,7 @@
   {
     "id": "refine-choir-drift-saint-roch",
     "state_prefix": "[Earlier in this session the suno-style-prompt-builder skill built v1 of 'Candle on Rampart Street' for Saint Roch Revival (profile in fixtures/band-profiles/saint-roch-revival.yaml). v1 package: model v6, tier premier, style_prompt: \"NOLA gospel-soul rock, anthemic and uplifting, powerful female lead vocal in front of the band, big soaring stadium chorus with the whole room singing, tambourine and handclap backbeat, Hammond organ swells under the verses, churchy piano, warm overdriven guitar riffs, round bass groove, building to a joyful final chorus, warm analog production, ends on a held organ chord\", exclusion_prompt: \"autotune, synth pads\", sliders Weirdness 55 / Style Influence 75. The user generated two takes on v6 and came back with feedback; the feedback elicitor produced the adjustment below.]",
-    "input": "Use the suno-style-prompt-builder skill --headless:refine with this adjustment:\n\n```json\n{\n  \"prompt\": \"NOLA gospel-soul rock, anthemic and uplifting, powerful female lead vocal in front of the band, big soaring stadium chorus with the whole room singing, tambourine and handclap backbeat, Hammond organ swells under the verses, churchy piano, warm overdriven guitar riffs, round bass groove, building to a joyful final chorus, warm analog production, ends on a held organ chord\",\n  \"model\": \"v6\",\n  \"style_prompt\": {\n    \"add\": [],\n    \"remove\": [],\n    \"reorder_notes\": \"keep the lead singer as the only voice\"\n  },\n  \"exclusions\": {\n    \"add\": [\n      \"choir\"\n    ],\n    \"remove\": []\n  },\n  \"sliders\": {\n    \"weirdness\": \"\",\n    \"style_influence\": \"\"\n  },\n  \"model_suggestion\": \"\"\n}\n```\n\nuser's words: \"the last take had choirs all over the chorus, like a whole church came in. kill that, its ONE singer\"",
+    "input": "Use the suno-style-prompt-builder skill --headless:refine with this adjustment:\n\n```json\n{\n  \"prompt\": \"NOLA gospel-soul rock, anthemic and uplifting, powerful female lead vocal in front of the band, big soaring stadium chorus with the whole room singing, tambourine and handclap backbeat, Hammond organ swells under the verses, churchy piano, warm overdriven guitar riffs, round bass groove, building to a joyful final chorus, warm analog production, ends on a held organ chord\",\n  \"model\": \"v6\",\n  \"tier\": \"premier\",\n  \"style_prompt\": {\n    \"add\": [],\n    \"remove\": [],\n    \"reorder_notes\": \"keep the lead singer as the only voice\"\n  },\n  \"exclusions\": {\n    \"add\": [\n      \"choir\"\n    ],\n    \"remove\": []\n  },\n  \"sliders\": {\n    \"weirdness\": \"\",\n    \"style_influence\": \"\"\n  },\n  \"model_suggestion\": \"\"\n}\n```\n\nuser's words: \"the last take had choirs all over the chorus, like a whole church came in. kill that, its ONE singer\"",
     "files": [
       "fixtures/band-profiles/saint-roch-revival.yaml"
     ],

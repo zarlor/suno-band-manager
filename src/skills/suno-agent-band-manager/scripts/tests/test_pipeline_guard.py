@@ -3,7 +3,8 @@
 # requires-python = ">=3.11"
 # ///
 """Tests for pipeline_guard.py: package structure, structural skill evidence,
-turn scoping, fail-open on unreadable transcripts, and the Dominion hook."""
+turn scoping, fail-open on unreadable transcripts, the Dominion hook, and the
+Suno Reference Rule (Stop check and UserPromptSubmit reminder)."""
 
 import html
 import io
@@ -958,6 +959,127 @@ class AgyHostTests(GuardTestCase):
         self.assertIn("Deny Zone", out["reason"])
         payload["toolCall"]["name"] = "run_command"
         self.assertEqual(json.loads(self.run_main(payload, argv=("pipeline_guard.py", "--host", "agy", "--dominion")).out), {})
+
+
+# ---------------------------------------------------------------------------
+# Suno Reference Rule
+# ---------------------------------------------------------------------------
+
+REF = "/proj/.claude/skills/suno-agent-band-manager/references/STUDIO-EDITOR-REFERENCE.md"
+EDITOR_CLAIM = "On Pro the Song Editor works on one song at a time. Joining two songs is Studio, which is Premier only."
+UNSURE = "The Suno web editor might join them, but I can't drive it from here and don't know for sure that it can."
+MAC = f"<command-message>{mod.AGENT_SKILL}</command-message>\n<command-name>/{mod.AGENT_SKILL}</command-name>"
+
+
+class SunoReferenceRuleTests(GuardTestCase):
+    def stop(self, entries, message):
+        path = transcript(self.tmp_path, entries)
+        out = self.run_main(stop_payload(message, path)).out.strip()
+        return json.loads(out) if out else None
+
+    def test_a_capability_claim_without_a_reference_is_blocked(self):
+        decision = self.stop([user("can I join these two?")], EDITOR_CLAIM)
+        self.assertEqual(decision["decision"], "block")
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])
+        self.assertIn("STUDIO-EDITOR-REFERENCE.md", decision["reason"])
+
+    def test_i_dont_know_about_suno_is_blocked(self):
+        decision = self.stop([user("so what now")], UNSURE)
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])
+
+    def test_a_suno_question_is_blocked_even_when_the_answer_claims_nothing(self):
+        decision = self.stop([user("Can the Suno Song Editor join two songs?")], "Good question, let me think.")
+        self.assertIn("the owner asked a Suno question", decision["reason"])
+
+    def test_reading_a_reference_this_turn_passes(self):
+        for opened in (tool_use("Read", {"file_path": REF}),
+                       tool_use("Bash", {"command": f"grep -n Studio {REF}"}),
+                       tool_use("Grep", {"pattern": "Crop", "path": "/p/suno-feedback-elicitor/references/technical-resolution.md"}),
+                       tool_use("Read", {"file_path": "/proj/docs/suno-v6-research.md"})):
+            with self.subTest(opened=opened):
+                self.assertIsNone(self.stop([user("can I join these two?"), opened], EDITOR_CLAIM))
+
+    def test_a_reference_read_in_an_earlier_turn_does_not_count(self):
+        decision = self.stop([user("first"), tool_use("Read", {"file_path": REF}), user("can I join these?")], EDITOR_CLAIM)
+        self.assertEqual(decision["decision"], "block")
+
+    def test_a_subagent_reading_the_reference_counts(self):
+        entries = [user("can I join these two?"), agent("look it up", "toolu_r"),
+                   agent_result("toolu_r", "Studio is Premier only", agent_id="r1")]
+        subagent_file(self.tmp_path, "r1", [tool_use("Read", {"file_path": REF})])
+        self.assertIsNone(self.stop(entries, EDITOR_CLAIM))
+
+    def test_writing_a_reference_is_not_reading_it(self):
+        decision = self.stop([user("can I join?"), tool_use("Edit", {"file_path": REF})], EDITOR_CLAIM)
+        self.assertEqual(decision["decision"], "block")
+
+    def test_ordinary_messages_pass(self):
+        for message in ("Both takes are back; the seam lands at 0:59.",
+                        "You can open the editor and run the tests now.",
+                        "Done.\n```\nYou can't join songs in Suno\n```\n"):
+            with self.subTest(message=message):
+                self.assertIsNone(self.stop([user("thanks")], message))
+
+    def test_everyday_words_count_once_mac_is_awake(self):
+        claim = "An Extend can only grow forward from one recording."
+        self.assertIsNone(self.stop([user("ok")], claim))
+        decision = self.stop([user(MAC), user("ok")], claim)
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])
+
+    def test_a_second_stop_is_not_blocked_again(self):
+        path = transcript(self.tmp_path, [user("can I join?")])
+        payload = {**stop_payload(EDITOR_CLAIM, path), "stop_hook_active": True}
+        self.assertEqual(self.run_main(payload).out.strip(), "")
+
+    def test_no_transcript_fails_open(self):
+        out = self.run_main(stop_payload(EDITOR_CLAIM, ""))
+        self.assertEqual(out.out.strip(), "")
+        self.assertIn("no reference check", out.err)
+
+    def test_the_rule_adds_to_a_package_violation(self):
+        decision = self.stop([user("Can the Suno editor crop it? then make the song")], TAGGED_PACKAGE + "\n" + EDITOR_CLAIM)
+        self.assertIn("PIPELINE VIOLATION", decision["reason"])
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])
+
+
+class PromptReminderTests(GuardTestCase):
+    def prompt(self, text, entries=None):
+        path = transcript(self.tmp_path, entries or [user("hi")])
+        out = self.run_main({"prompt": text, "transcript_path": path}, argv=("pipeline_guard.py", "--prompt")).out.strip()
+        return json.loads(out) if out else None
+
+    def test_a_suno_question_gets_the_reminder(self):
+        decision = self.prompt("Can the Suno Song Editor join two songs?")
+        self.assertEqual(decision["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
+        self.assertIn("STUDIO-EDITOR-REFERENCE.md", decision["hookSpecificOutput"]["additionalContext"])
+
+    def test_other_prompts_are_silent(self):
+        self.assertIsNone(self.prompt("Approved"))
+        self.assertIsNone(self.prompt("can you fix the editor test?"))
+
+    def test_everyday_words_count_once_mac_is_awake(self):
+        self.assertIsNone(self.prompt("does an Extend keep the tempo?"))
+        self.assertIsNotNone(self.prompt("does an Extend keep the tempo?", [user(MAC)]))
+
+    def test_antigravity_gets_no_prompt_hook(self):
+        out = self.run_main({"prompt": "Can Suno join songs?"}, argv=("pipeline_guard.py", "--host", "agy", "--prompt")).out
+        self.assertEqual(json.loads(out), {})
+
+
+class AgyReferenceRuleTests(AgyHostTests):
+    def test_a_claim_is_sent_back_in_antigravity_shape(self):
+        decision = self.agy_stop([agy_step(0, "USER_INPUT", "can I join them?"), agy_step(1, "PLANNER_RESPONSE", EDITOR_CLAIM)])
+        self.assertEqual(decision["decision"], "continue")
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])
+
+    def test_a_reference_read_passes(self):
+        decision = self.agy_stop([
+            agy_step(0, "USER_INPUT", "can I join them?"),
+            agy_step(1, "PLANNER_RESPONSE", "", [("read_file", {"Path": REF})]),
+            agy_step(2, "GENERIC", "file contents"),
+            agy_step(3, "PLANNER_RESPONSE", EDITOR_CLAIM),
+        ])
+        self.assertEqual(decision, {})
 
 
 if __name__ == "__main__":

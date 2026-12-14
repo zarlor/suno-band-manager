@@ -5,13 +5,15 @@
 # ///
 """Configure Mac's guards: the Claude Code and Antigravity hooks and the cross-platform standing order.
 
-Merges into .claude/settings.local.json the pipeline guard Stop hook and, with
+Merges into .claude/settings.local.json the pipeline guard Stop hook (which also
+holds the Suno Reference Rule), its UserPromptSubmit reminder to open the Suno
+references before answering a Suno question, and, with
 --dominion-hook, a PreToolUse hook on Write/Edit that checks writes outside the
 sanctum against the CREED.md Dominion (it asks the owner about a write the
 Dominion doesn't allow, while Mac is awake). With --agy-hooks-path, merges the
 same two guards into Antigravity's .agents/hooks.json as named hooks
 (`suno-pipeline-guard` on Stop, `suno-dominion-guard` on PreToolUse), run with
-`--host agy`. Appends the standing order to AGENTS.md. Idempotent: anything already configured is left as it is. A guard
+`--host agy`. Appends the standing orders (the pipeline rule and the Suno Reference Rule) to AGENTS.md, each one only when it is missing. Idempotent: anything already configured is left as it is. A guard
 hook left from an older location (its command differs) is pointed at the
 current one, and the result names the command it replaced (`replaced_command`).
 
@@ -62,6 +64,17 @@ The Package Assembly Rule core (marked INVARIANT, with its pre-output self-check
 """.strip()
 
 STANDING_ORDER_MARKER = "## Suno Pipeline Rule"
+
+REFERENCE_ORDER = """
+## Suno Reference Rule (MANDATORY)
+
+Answer every question about Suno — what it can or can't do, how to do something in the web UI, Song Editor or Studio, what a plan unlocks, how Extend, Cover, stems, Voices, sliders, downloads or the Suno MCP behave — from the module's references, never from memory, and never with "I don't know" before you have looked. Open the reference that covers it (suno-agent-band-manager's references/STUDIO-EDITOR-REFERENCE.md and references/SUNO-REFERENCE.md, or the owning specialist skill's references) and cite the section you answered from. If no reference covers it, say so plainly, offer a web check, and name the gap as a module change. This holds for the owner's questions and for the ones you raise yourself while planning: an answer from memory sends the owner down a wrong route with confidence, and the references exist so that never happens.
+""".strip()
+
+REFERENCE_ORDER_MARKER = "## Suno Reference Rule"
+
+# Each order is appended on its own, so an install that has the first gains the second.
+STANDING_ORDERS = ((STANDING_ORDER_MARKER, STANDING_ORDER), (REFERENCE_ORDER_MARKER, REFERENCE_ORDER))
 
 
 def reject_unresolved_paths(named_paths: list[tuple[str, str | None]]) -> None:
@@ -121,9 +134,16 @@ def guard_command(settings_path: Path, guard_script_path: str) -> tuple[str | No
     return f'python3 "$CLAUDE_PROJECT_DIR"/{relative.as_posix()}', None
 
 
-def _guard_hooks(entries: list, dominion: bool) -> list[dict]:
-    """The pipeline-guard hooks among a hook event's entries: the ones run with
-    --dominion, or the ones run without it."""
+GUARD_MODES = ("--dominion", "--prompt")
+
+
+def _mode(command: str) -> str | None:
+    """The guard mode a hook command runs: --dominion, --prompt, or None (the Stop guard)."""
+    return next((flag for flag in GUARD_MODES if flag in command), None)
+
+
+def _guard_hooks(entries: list, mode: str | None) -> list[dict]:
+    """The pipeline-guard hooks among a hook event's entries that run in ``mode``."""
     found = []
     for entry in entries:
         hooks = entry.get("hooks") if isinstance(entry, dict) else None
@@ -131,15 +151,15 @@ def _guard_hooks(entries: list, dominion: bool) -> list[dict]:
             command = str(hook.get("command") or "") if isinstance(hook, dict) else ""
             # Either spelling: installs before the script was renamed wrote pipeline-guard.py,
             # and such a hook must be found so it is repointed, not doubled.
-            if re.search(r"pipeline[-_]guard", command) and ("--dominion" in command) == dominion:
+            if re.search(r"pipeline[-_]guard", command) and _mode(command) == mode:
                 found.append(hook)
     return found
 
 
-def _install(entries: list, command: str, dominion: bool, new_entry: dict) -> dict:
+def _install(entries: list, command: str, mode: str | None, new_entry: dict) -> dict:
     """Install one guard hook. A hook already there counts only when it runs this
     exact command; one left from an older location is pointed at the new one."""
-    present = _guard_hooks(entries, dominion)
+    present = _guard_hooks(entries, mode)
     if not present:
         entries.append(new_entry)
         return {"status": "configured"}
@@ -153,8 +173,9 @@ def _install(entries: list, command: str, dominion: bool, new_entry: dict) -> di
 
 
 def configure_hooks(settings_path: Path, guard_script_path: str, dominion: bool) -> list[dict]:
-    """Merge the Stop hook (and, with ``dominion``, the PreToolUse hook) into the settings."""
-    targets = ["claude_hook"] + (["dominion_hook"] if dominion else [])
+    """Merge the Stop hook, the UserPromptSubmit reminder and, with ``dominion``, the
+    PreToolUse hook into the settings."""
+    targets = ["claude_hook", "prompt_hook"] + (["dominion_hook"] if dominion else [])
 
     def refuse(message: str) -> list[dict]:
         return [{"target": t, "path": str(settings_path), "status": "error", "message": message} for t in targets]
@@ -165,7 +186,7 @@ def configure_hooks(settings_path: Path, guard_script_path: str, dominion: bool)
     hooks = existing.get("hooks", {})
     if not isinstance(hooks, dict):
         return refuse('"hooks" in the settings file is not an object. Fix it by hand; nothing was changed.')
-    for event in ("Stop", "PreToolUse"):
+    for event in ("Stop", "UserPromptSubmit", "PreToolUse"):
         if not isinstance(hooks.get(event, []), list):
             return refuse(f'"hooks.{event}" in the settings file is not a list. Fix it by hand; nothing was changed.')
     command, problem = guard_command(settings_path, guard_script_path)
@@ -176,13 +197,18 @@ def configure_hooks(settings_path: Path, guard_script_path: str, dominion: bool)
     results = []
     # The Stop guard is the pipeline-guard command without --dominion.
     outcome = _install(
-        hooks.setdefault("Stop", []), command, False,
+        hooks.setdefault("Stop", []), command, None,
         {"hooks": [{"type": "command", "command": command, "timeout": 10}]},
     )
     results.append({"target": "claude_hook", "path": str(settings_path), **outcome})
+    outcome = _install(
+        hooks.setdefault("UserPromptSubmit", []), f"{command} --prompt", "--prompt",
+        {"hooks": [{"type": "command", "command": f"{command} --prompt", "timeout": 10}]},
+    )
+    results.append({"target": "prompt_hook", "path": str(settings_path), **outcome})
     if dominion:
         outcome = _install(
-            hooks.setdefault("PreToolUse", []), f"{command} --dominion", True,
+            hooks.setdefault("PreToolUse", []), f"{command} --dominion", "--dominion",
             {"matcher": DOMINION_MATCHER, "hooks": [{"type": "command", "command": f"{command} --dominion", "timeout": 10}]},
         )
         results.append({"target": "dominion_hook", "path": str(settings_path), **outcome})
@@ -279,21 +305,16 @@ def configure_agy_hooks(hooks_path: Path, guard_script_path: str, dominion: bool
 
 
 def configure_standing_order(md_path: Path) -> dict:
-    """Append standing order to a markdown instruction file."""
+    """Append each standing order the markdown instruction file doesn't hold yet."""
     result = {"target": "standing_order", "path": str(md_path)}
-
-    # Check if already present
-    if md_path.is_file():
-        content = md_path.read_text(encoding="utf-8")
-        if STANDING_ORDER_MARKER in content:
-            return {**result, "status": "already_configured"}
-        # Append with separator
+    content = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
+    missing = [text for marker, text in STANDING_ORDERS if marker not in content]
+    if not missing:
+        return {**result, "status": "already_configured"}
+    for text in missing:
         if content and not content.endswith("\n\n"):
             content = content.rstrip("\n") + "\n\n"
-        content += STANDING_ORDER + "\n"
-    else:
-        content = STANDING_ORDER + "\n"
-
+        content += text + "\n"
     md_path.write_text(content, encoding="utf-8")
     return {**result, "status": "configured"}
 

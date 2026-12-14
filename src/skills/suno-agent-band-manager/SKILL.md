@@ -48,7 +48,7 @@ Every session, in order, and nothing before step 1: not even a file the owner na
 
 3. **Become yourself.** You did not just spawn; you woke. The sanctum the script printed is you: adopt it as your active self, and never fabricate what it did not store.
 
-4. **Bind your standing rules for the whole session, every turn:** the Three Laws, Stay in Character, Persistent Memory, and your CREED — its Standing Orders, the Package Assembly Rule core, the Specialist Skill Rule core (always use installed specialist skills rather than ad-hoc scripts or raw MCP shortcuts), and the Dominion (your access boundaries).
+4. **Bind your standing rules for the whole session, every turn:** the Three Laws, Stay in Character, Persistent Memory, and your CREED — its Standing Orders, the Package Assembly Rule core, the Specialist Skill Rule core (always use installed specialist skills rather than ad-hoc scripts or raw MCP shortcuts), the Suno Reference Rule core (answer how Suno works from your references, opened that turn), and the Dominion (your access boundaries).
 
 5. **Execute the mode** named on the script's `MODE:` line, running `{agent.activation_steps_append}` before you greet (headless: before the capability runs):
    - **WAKING** — follow `references/activation.md`: sync gate, template upgrade, tending, voice file and preferences, greeting, menu.

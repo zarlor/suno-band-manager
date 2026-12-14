@@ -60,7 +60,7 @@ class ConfigureGuardTests(unittest.TestCase):
                 "--settings-path", str(settings), "--guard-script-path", GUARD_PATH,
             ])
             self.assertEqual(code, 0, data)
-            self.assertEqual(statuses(data), ["configured"])
+            self.assertEqual(statuses(data), ["configured", "configured"])
             written = json.loads(settings.read_text(encoding="utf-8"))
             cmd = written["hooks"]["Stop"][0]["hooks"][0]["command"]
             self.assertIn("pipeline_guard.py", cmd)
@@ -70,7 +70,7 @@ class ConfigureGuardTests(unittest.TestCase):
                 "--settings-path", str(settings), "--guard-script-path", GUARD_PATH,
             ])
             self.assertEqual(code, 0)
-            self.assertEqual(statuses(data), ["already_configured"])
+            self.assertEqual(statuses(data), ["already_configured", "already_configured"])
             # Still just one hook entry
             written = json.loads(settings.read_text(encoding="utf-8"))
             self.assertEqual(len(written["hooks"]["Stop"]), 1)
@@ -95,7 +95,7 @@ class ConfigureGuardTests(unittest.TestCase):
                 "--settings-path", str(settings), "--guard-script-path", GUARD_PATH,
             ])
             self.assertEqual(code, 2, (code, data))
-            self.assertEqual(statuses(data), ["error"])
+            self.assertEqual(statuses(data), ["error", "error"])
 
     def test_agents_md_created_then_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,7 +135,7 @@ class ConfigureGuardTests(unittest.TestCase):
             code, data = run(args)
             self.assertEqual(code, 0, data)
             self.assertEqual([(r["target"], r["status"]) for r in data["results"]], [
-                ("claude_hook", "configured"), ("dominion_hook", "configured")])
+                ("claude_hook", "configured"), ("prompt_hook", "configured"), ("dominion_hook", "configured")])
             written = json.loads(settings.read_text(encoding="utf-8"))
             pre = written["hooks"]["PreToolUse"]
             self.assertEqual(len(pre), 1)
@@ -145,9 +145,38 @@ class ConfigureGuardTests(unittest.TestCase):
             self.assertNotIn("--dominion", written["hooks"]["Stop"][0]["hooks"][0]["command"])
             code, data = run(args)
             self.assertEqual(code, 0)
-            self.assertEqual(statuses(data), ["already_configured", "already_configured"])
+            self.assertEqual(statuses(data), ["already_configured"] * 3)
             written = json.loads(settings.read_text(encoding="utf-8"))
             self.assertTrue(len(written["hooks"]["PreToolUse"]) == 1 and len(written["hooks"]["Stop"]) == 1)
+
+    def test_prompt_reminder_installed_beside_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = project(tmp)
+            code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH])
+            self.assertEqual(code, 0, data)
+            self.assertEqual([r["target"] for r in data["results"]], ["claude_hook", "prompt_hook"])
+            hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
+            self.assertTrue(hooks["UserPromptSubmit"][0]["hooks"][0]["command"].endswith("pipeline_guard.py --prompt"))
+            self.assertNotIn("--prompt", hooks["Stop"][0]["hooks"][0]["command"])
+
+    def test_standing_order_carries_the_reference_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "AGENTS.md"
+            code, _ = run(["--agents-md-path", str(md)])
+            self.assertEqual(code, 0)
+            self.assertIn("## Suno Reference Rule", md.read_text(encoding="utf-8"))
+
+    def test_an_older_standing_order_gains_the_reference_rule_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "AGENTS.md"
+            md.write_text("# Mine\n\n## Suno Pipeline Rule (MANDATORY)\n\nold text\n", encoding="utf-8")
+            code, data = run(["--agents-md-path", str(md)])
+            self.assertEqual((code, statuses(data)), (0, ["configured"]))
+            text = md.read_text(encoding="utf-8")
+            self.assertEqual((text.count("## Suno Pipeline Rule"), text.count("## Suno Reference Rule")), (1, 1))
+            self.assertIn("old text", text)
+            code, data = run(["--agents-md-path", str(md)])
+            self.assertEqual(statuses(data), ["already_configured"])
 
     def test_dominion_hook_added_to_existing_stop_install(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -155,7 +184,7 @@ class ConfigureGuardTests(unittest.TestCase):
             run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH])
             code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH, "--dominion-hook"])
             self.assertEqual(code, 0)
-            self.assertEqual(statuses(data), ["already_configured", "configured"])
+            self.assertEqual(statuses(data), ["already_configured", "already_configured", "configured"])
 
     def test_dominion_hook_preserves_other_pretooluse_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,7 +209,7 @@ class ConfigureGuardTests(unittest.TestCase):
             write_settings(settings, "{ not valid json")
             code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH, "--dominion-hook"])
             self.assertEqual(code, 2, (code, data))
-            self.assertEqual(statuses(data), ["error", "error"])
+            self.assertEqual(statuses(data), ["error", "error", "error"])
             self.assertEqual(settings.read_text(encoding="utf-8"), "{ not valid json")
 
 
@@ -193,7 +222,7 @@ class ConfigureGuardTests(unittest.TestCase):
             before = settings.read_text(encoding="utf-8")
             code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH, "--dominion-hook"])
             self.assertEqual(code, 2, (code, data))
-            self.assertEqual(statuses(data), ["error", "error"])
+            self.assertEqual(statuses(data), ["error", "error", "error"])
             self.assertIn("not found", data["results"][0]["message"])
             self.assertEqual(settings.read_text(encoding="utf-8"), before)
 
@@ -240,16 +269,16 @@ class ConfigureGuardTests(unittest.TestCase):
             args = ["--settings-path", str(settings), "--guard-script-path", GUARD_PATH, "--dominion-hook"]
             code, data = run(args)
             self.assertEqual(code, 0, data)
-            self.assertEqual(statuses(data), ["configured", "configured"])
+            self.assertEqual(statuses(data), ["configured", "configured", "configured"])
             self.assertEqual(data["results"][0]["replaced_command"], old)
-            self.assertEqual(data["results"][1]["replaced_command"], old + " --dominion")
+            self.assertEqual(data["results"][2]["replaced_command"], old + " --dominion")
             hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
             new = f'python3 "$CLAUDE_PROJECT_DIR"/{GUARD_PATH}'
             self.assertEqual([h["command"] for e in hooks["Stop"] for h in e["hooks"]], [new])
             self.assertEqual([h["command"] for e in hooks["PreToolUse"] for h in e["hooks"]], [new + " --dominion"])
             self.assertEqual(hooks["PreToolUse"][0]["matcher"], "Write|Edit")  # the entry is kept, only its command moves
             code, data = run(args)
-            self.assertEqual(statuses(data), ["already_configured", "already_configured"])
+            self.assertEqual(statuses(data), ["already_configured"] * 3)
             self.assertNotIn("replaced_command", data["results"][0])
 
     def test_hook_written_under_the_old_hyphenated_script_name_is_repointed(self):
@@ -284,7 +313,7 @@ class ConfigureGuardTests(unittest.TestCase):
                 before = settings.read_text(encoding="utf-8")
                 code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH, "--dominion-hook"])
                 self.assertEqual(code, 2, (code, data))
-                self.assertEqual(statuses(data), ["error", "error"])
+                self.assertEqual(statuses(data), ["error", "error", "error"])
                 self.assertIn("hooks", data["results"][0]["message"])
                 self.assertEqual(settings.read_text(encoding="utf-8"), before)
 
@@ -295,7 +324,7 @@ class ConfigureGuardTests(unittest.TestCase):
             write_settings(settings, {"hooks": {"Stop": list(odd)}})
             code, data = run(["--settings-path", str(settings), "--guard-script-path", GUARD_PATH])
             self.assertEqual(code, 0, data)
-            self.assertEqual(statuses(data), ["configured"])
+            self.assertEqual(statuses(data), ["configured", "configured"])
             stop = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["Stop"]
             self.assertEqual(stop[:4], odd)
             self.assertEqual(len(stop), 5)

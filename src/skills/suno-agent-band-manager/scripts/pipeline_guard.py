@@ -49,6 +49,22 @@ transcript the verdict depends on, can't be read, the guard can't tell: it
 notes that on stderr and does not report a pipeline violation (the order check
 still runs).
 
+**Suno Reference Rule (same Stop hook).** When the last message says what
+Suno can or can't do, or how to do something in it (a capability sentence: a
+Suno term -- the editor, Studio, a plan, Extend, Cover, stems, a Voice, a
+slider, downloads, the MCP -- beside "can't", "only works", "Premier only",
+"you can", "by hand", "there's no way" and the like, or an "I don't know"
+about it), or when the owner's prompt this turn asks a Suno question, the turn
+must show a Suno reference opened: a Read, Grep or shell command naming a
+skill's ``references/*.md`` under a ``suno-*`` skill or a ``docs/suno-*``
+research file, in the main transcript or a subagent this turn spawned. Without
+one the stop is blocked and the model is sent to answer from the reference,
+citing the section. Fenced blocks (a package's fields) are not read as claims.
+
+**UserPromptSubmit hook (``--prompt``).** When the owner's prompt asks a Suno
+question, adds a reminder to open the references before answering, so the
+answer is grounded before the Stop check has to block it.
+
 **PreToolUse hook (``--dominion``).** On Write/Edit while Mac is awake in the
 session (a ``/suno-agent-band-manager`` command or a ``Skill`` call for it), a
 target outside the sanctum is checked against the Dominion in the sanctum's
@@ -113,10 +129,17 @@ def build_parser() -> argparse.ArgumentParser:
         default="claude",
         help="Hook host: claude (Claude Code, default) or agy (Antigravity CLI .agents/hooks.json)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--dominion",
         action="store_true",
         help="Run as the PreToolUse Dominion guard instead of the Stop pipeline guard",
+    )
+    mode.add_argument(
+        "--prompt",
+        action="store_true",
+        help="Run as the UserPromptSubmit hook: remind the model to open the Suno references "
+        "before answering a Suno question",
     )
     return parser
 
@@ -303,6 +326,104 @@ def detect_audio_measurement_report(message: str) -> bool:
             if hits >= 2:
                 return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Suno Reference Rule: claims and questions about what Suno can do
+# ---------------------------------------------------------------------------
+
+# Words that mean Suno wherever they appear, and everyday words that mean Suno
+# only in a Suno conversation (Mac awake, or Suno named in the message or the
+# prompt), so a coding session's "editor" or "download" is not read as a claim.
+SUNO_STRONG_RE = re.compile(
+    r"\b(?:Suno|Song Editor|Legacy Editor|Replace Section|Remaster|Add Vocals|Add Instrumental|"
+    r"Personas?|Custom Models?|Max Mode|Audio Influence|Style Influence|Weirdness|Get Whole Song|"
+    r"Exclude Styles|Inspo)\b",
+    re.IGNORECASE,
+)
+SUNO_TERM_RE = re.compile(
+    r"\b(?:Studio|web (?:UI|editor)|editor|Premier|Pro (?:plan|tier)|Free (?:plan|tier)|Crop|"
+    r"Extends?|extensions?|Covers?|stems?|Voices?|workspaces?|MCP|full-song|joins?|downloads?|"
+    r"uploads?|Variety|sliders?|AI \d\d)\b",
+    re.IGNORECASE,
+)
+CAPABILITY_RE = re.compile(
+    r"\bcan(?:not|'t|\u2019t| not| only)\b|\bcouldn(?:'|\u2019)t\b|"
+    r"\b(?:is|are)n(?:'|\u2019)t (?:possible|available|supported)\b|"
+    r"\bnot (?:possible|available|supported)\b|\bno way to\b|"
+    r"\bthere(?:'s|\u2019s| is) no (?:way|tool|option|feature|route)\b|"
+    r"\b(?:does|do)(?:n(?:'|\u2019)t| not) (?:support|let|allow|work|offer|have)\b|"
+    r"\bonly works?\b|\b(?:Premier|Pro|Free)[- ]only\b|\b(?:is |are )?(?:Premier|Pro) only\b|"
+    r"\brequires? (?:a )?(?:Premier|Pro)\b|\byou can\b|\blets you\b|\bby hand\b|"
+    r"manual: Suno web UI",
+    re.IGNORECASE,
+)
+UNCERTAIN_RE = re.compile(
+    r"\bI (?:don(?:'|\u2019)t|do not) know\b|\bI(?:'|\u2019)m not sure\b|"
+    r"\bnot sure (?:whether|if)\b|\bdon(?:'|\u2019)t know for sure\b|\bunclear whether\b",
+    re.IGNORECASE,
+)
+QUESTION_RE = re.compile(
+    r"\?|\bhow (?:do|can|would|to|does)\b|\bcan (?:I|you|we|it|Suno)\b|\bis there\b|"
+    r"\bdoes (?:it|Suno|the)\b|\bwhat can\b",
+    re.IGNORECASE,
+)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_FENCED_BLOCK_RE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[ \t]*$", re.MULTILINE | re.DOTALL)
+# What counts as opening a Suno reference: a skill's references/*.md under a
+# suno-* skill, the two Band Manager references by name, or docs/suno-* research.
+REFERENCE_PATH_RE = re.compile(
+    r"suno-[\w-]+/references/[^\s\"'`]*\.md|"
+    r"\b(?:SUNO-REFERENCE|STUDIO-EDITOR-REFERENCE)\.md\b|"
+    r"docs/suno-[\w.-]+",
+)
+REFERENCE_HOW = (
+    "open the reference that covers it and answer from it, citing the section: "
+    "suno-agent-band-manager's references/STUDIO-EDITOR-REFERENCE.md (Song Editor, Studio, stems, "
+    "Covers, Remaster, what each plan can edit) or references/SUNO-REFERENCE.md (models, plans, "
+    "generation, downloads, the MCP; its 'How to Load This File' table names the section), or a "
+    "specialist skill's references. Never answer from memory, and never answer 'I don't know' "
+    "without having looked. If no reference covers it, say so plainly, offer a web check, and "
+    "name the gap as a module change."
+)
+REFERENCE_REMINDER = "SUNO REFERENCE RULE: this is a question about Suno. Before answering, " + REFERENCE_HOW
+
+
+def _names_suno(text: str, suno_context: bool) -> bool:
+    return bool(SUNO_STRONG_RE.search(text) or (suno_context and SUNO_TERM_RE.search(text)))
+
+
+def suno_claims(message: str, suno_context: bool = False) -> list[str]:
+    """Sentences outside fenced blocks that say what Suno can or can't do, or doubt it."""
+    text = _FENCED_BLOCK_RE.sub(" ", message)
+    suno_context = suno_context or bool(SUNO_STRONG_RE.search(text))
+    claims = []
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        if _names_suno(sentence, suno_context) and (CAPABILITY_RE.search(sentence) or UNCERTAIN_RE.search(sentence)):
+            claims.append(sentence.strip())
+    return claims
+
+
+def is_suno_question(prompt: str, suno_context: bool = False) -> bool:
+    """True when the owner's prompt asks something about Suno."""
+    return bool(QUESTION_RE.search(prompt) and _names_suno(prompt, suno_context))
+
+
+def opens_reference(tool_use: dict) -> bool:
+    """True when a tool call reads a Suno reference (a write to one doesn't count)."""
+    if tool_use.get("name") in WRITE_TOOLS:
+        return False
+    values = []
+    stack = [tool_use.get("input") or {}]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, str):
+            values.append(item.replace("\\", "/"))
+    return any(REFERENCE_PATH_RE.search(v) for v in values)
 
 
 # ---------------------------------------------------------------------------
@@ -674,6 +795,8 @@ class Turn:
         # key -> (Agent tool_use id or None, agentId/name hint, only-entries-since timestamp)
         self.agents: dict[str, tuple[str | None, str | None, str | None]] = {}
         self.packages: list[str] = []  # assistant texts that hold a package
+        self.prompt: str = ""  # the owner's prompt that opened the turn
+        self.opened_reference = False  # a Suno reference was read this turn
 
 
 class Session:
@@ -686,6 +809,7 @@ class Session:
         self.returned: dict[str, set[str]] = {STYLE_SKILL: set(), LYRIC_SKILL: set()}
         # Files the main conversation read in the session (any turn).
         self.reads: set[str] = set()
+        self.mac_awake = False  # Mac was activated in the session
 
     def note_returns(self, text: str) -> set[str]:
         skills = set()
@@ -710,6 +834,9 @@ def scan_session(transcript_path: str) -> Session:
     for entry in read_entries(path):
         if is_owner_prompt(entry):
             session.turns.append(Turn())
+            session.turns[-1].prompt = _entry_text(entry)
+            if _COMMAND_RE.search(session.turns[-1].prompt):
+                session.mac_awake = True
             continue
         turn = session.turns[-1]
         if entry.get("agySubagent") or "agyResult" in entry:
@@ -723,11 +850,15 @@ def scan_session(transcript_path: str) -> Session:
             continue
         sidechain = bool(entry.get("isSidechain"))
         for tool_use in _extract_tool_uses(entry):
+            if opens_reference(tool_use):
+                turn.opened_reference = True
             if sidechain:
                 # Older Claude Code writes subagent entries inline.
                 turn.skills |= _skills_from_subagent_tool_use(tool_use)
                 continue
             turn.skills |= _skill_from_skill_tool(tool_use)
+            if AGENT_SKILL in turn.skills:
+                session.mac_awake = True
             turn.skills |= _specialist_from_main_tool_use(tool_use)
             tool_input = tool_use.get("input") or {}
             if tool_use.get("name") == "Read" and tool_input.get("file_path"):
@@ -796,6 +927,50 @@ def turn_evidence(
         except TranscriptUnavailable:
             unread.append(hint or key)
     return skills, unread
+
+
+def subagent_opened_reference(session: Session, turn: Turn) -> bool:
+    """True when a subagent this turn spawned, heard back from or messaged read a Suno reference."""
+    for _key, (use_id, hint, since) in sorted(turn.agents.items()):
+        if use_id:
+            sub = _subagent_transcript(
+                session.path, session.agent_ids.get(use_id), use_id, session.agent_names.get(use_id)
+            )
+        else:
+            sub = _subagent_transcript(session.path, hint, None, hint)
+        if sub is None:
+            continue
+        try:
+            for entry in read_entries(sub):
+                stamp = entry.get("timestamp")
+                if since and isinstance(stamp, str) and stamp < since:
+                    continue
+                if any(opens_reference(t) for t in _extract_tool_uses(entry)):
+                    return True
+        except TranscriptUnavailable:
+            continue
+    return False
+
+
+def reference_violation(message: str, session: Session) -> str | None:
+    """The Suno Reference Rule's block reason, or None when the turn passes."""
+    turn = session.turns[-1]
+    context = session.mac_awake or bool(SUNO_STRONG_RE.search(turn.prompt))
+    claims = suno_claims(message, context)
+    asked = is_suno_question(turn.prompt, context or bool(SUNO_STRONG_RE.search(message)))
+    if not (claims or asked):
+        return None
+    if turn.opened_reference or subagent_opened_reference(session, turn):
+        return None
+    if claims:
+        quoted = claims[0] if len(claims[0]) <= 160 else claims[0][:157] + "..."
+        what = f'this message says what Suno can or can\'t do ("{quoted}")'
+    else:
+        what = "the owner asked a Suno question this turn"
+    return (
+        f"SUNO REFERENCE RULE: {what}, and no Suno reference was opened this turn. "
+        + "Now " + REFERENCE_HOW + " Then send the corrected answer."
+    )
 
 
 def gather_evidence(transcript_path: str) -> tuple[set[str], list[str]]:
@@ -914,7 +1089,14 @@ def run_stop_hook(input_data: dict) -> dict | None:
     has_placement = detect_playlist_placement(message)
     has_analysis = detect_audio_measurement_report(message)
     if not (has_package or has_placement or has_analysis):
-        return None
+        try:
+            session = scan_session(input_data.get("transcript_path", ""))
+        except TranscriptUnavailable as exc:
+            if suno_claims(message):
+                note(f"{exc}; can't tell whether a Suno reference was opened, so no reference check.")
+            return None
+        reason = reference_violation(message, session)
+        return {"decision": "block", "reason": reason} if reason else None
 
     required_skills: list[str] = []
     if has_package:
@@ -996,9 +1178,28 @@ def run_stop_hook(input_data: dict) -> dict | None:
             + "; skipping specialist-skill check."
         )
 
+    if session is not None:
+        reason = reference_violation(message, session)
+        if reason:
+            reasons.append(reason)
+
     if reasons:
         return {"decision": "block", "reason": " ".join(reasons)}
     return None
+
+
+def run_prompt_hook(input_data: dict) -> dict | None:
+    """The UserPromptSubmit reminder, or None to stay silent."""
+    prompt = input_data.get("prompt") or ""
+    if not isinstance(prompt, str) or not QUESTION_RE.search(prompt):
+        return None
+    try:
+        awake = mac_awake(input_data.get("transcript_path", ""))
+    except TranscriptUnavailable:
+        awake = False
+    if not is_suno_question(prompt, awake):
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": REFERENCE_REMINDER}}
 
 
 # ---------------------------------------------------------------------------
@@ -1176,10 +1377,16 @@ def main():
         sys.exit(0)
     try:
         if args.host == "agy":
-            input_data = from_agy(input_data, args.dominion)
+            # Antigravity gets the Stop and Dominion guards; the prompt reminder is Claude Code's.
+            input_data = None if args.prompt else from_agy(input_data, args.dominion)
         decision = None
         if input_data is not None:
-            decision = run_dominion_hook(input_data) if args.dominion else run_stop_hook(input_data)
+            if args.dominion:
+                decision = run_dominion_hook(input_data)
+            elif args.prompt:
+                decision = run_prompt_hook(input_data)
+            else:
+                decision = run_stop_hook(input_data)
         if decision and args.host == "agy":
             decision = to_agy(decision, args.dominion)
     except Exception as exc:  # a hook must never crash the turn

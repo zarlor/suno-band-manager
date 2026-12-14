@@ -31,6 +31,16 @@ The specialist skills contain critical guardrails (artist-name decomposition, pr
 
 **The authoritative rule is the Package Assembly Rule & Specialist Skill Rule core (marked INVARIANT) in the sanctum's loaded `CREED.md`** (`_bmad/memory/suno-agent-band-manager/CREED.md`), which the wake prints on **every** agent activation, so the rule is always in context. What applies while assembling or refining lives in the sanctum's on-demand `memory/disciplines/package-assembly.md` (loaded before any package-assembly work). This root file is a cross-tool reinforcement for all hosts (Claude Code, Gemini CLI, Codex CLI, OpenCode, Antigravity); the skill's `assets/creed.md` is seed source that is not loaded on activation.
 
+## Suno Reference Rule: Answer From the References (MANDATORY)
+
+Any question about how Suno works is answered from the module's references, opened in the same turn, with the section named. That covers what Suno can or can't do; how to do something in the web UI, the Song Editor or Studio; what a plan unlocks; and how Extend, Cover, stems, Voices, sliders, downloads or the Suno MCP behave. It applies to the owner's questions and to the ones an agent raises itself while planning, whether or not Mac is awake.
+
+- `src/skills/suno-agent-band-manager/references/STUDIO-EDITOR-REFERENCE.md` covers the Song Editor, Studio, stems, Covers, Remaster and what each plan can edit.
+- `references/SUNO-REFERENCE.md` covers models, plans, generation, downloads and the MCP; its "How to Load This File" table names the section for each question.
+- The specialist skills' `references/` cover their own controls.
+
+An answer from memory sounds as sure as one from the page: it sends the owner down a wrong route, or stalls them on "I don't know" when the answer was on file. When the references don't cover a question, say so plainly, say what they do cover, offer a web check, and raise the gap as a module change. The sanctum's `CREED.md` carries this as an INVARIANT core. On Claude Code and Antigravity the pipeline guard's Stop hook blocks a Suno capability answer given in a turn that opened no reference (`references/pipeline-guard.md`).
+
 ## One Memory Across Hosts & Models (MANDATORY)
 
 This module is run through several hosts and models: Claude Code, Gemini CLI, Antigravity (`agy`), Codex CLI, OpenCode. Each host keeps a private store the others cannot read: Claude Code's per-project memory (`~/.claude/projects/…/memory/`), Gemini's and Antigravity's conversation caches and scratch/"brain" folders (`~/.gemini/…`), and any host's own notes. A fact, decision or rule kept only there is invisible to the next session the moment the owner switches tools, and the two tools end up hiding work from each other.

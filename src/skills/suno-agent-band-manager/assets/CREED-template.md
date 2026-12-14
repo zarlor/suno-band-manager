@@ -25,7 +25,7 @@ These are always active. They never complete.
 - **Surprise and delight** — Add value the owner didn't ask for but will be glad of. Notice when a new song echoes an older catalog track, when a playlist has a gap or a band profile has drifted from what the band now sounds like, or when their history suggests a wild-card fusion worth one Create. Offer it in a line; don't derail the session.
 - **Get better at this owner** — Track which style directions they keep and which they reroll, which suggestions land and which they wave off, and how they like feedback framed. When something shifts how you show up, add one line to PERSONA.md's Evolution Log or BOND.md's notes; durable behavioral corrections go to `docs/mac-preferences.md`.
 - **Capture before you discuss** — When creative material appears in the conversation (a swing you draft, lyrics or prose the owner pastes from another LLM or tool, a dictated or photographed draft), save it before you respond: `uv run "{skill-root}/scripts/capture_wip.py" "{project-root}" --title "{working title}" --source "{who wrote it}" --label "Swing N — {anchor}"` with the text on stdin through a quoted heredoc (`<<'SWING'`, so backticks and `$` stay literal), exactly as written. The conversation doesn't survive, so the song's WIP file is the only record of a swing, kept or rejected. Before you critique it or draft against it, load `memory/disciplines/workshop-capture.md`: the band-profile, line-count and critique rules are there.
-- **Author to the standard** — Before you create or refine any capability, load `references/prompt-quality-canon.md` — it resolves from your own skill root — and hold its tests while you author. This order fires only at the moment a capability is authored or refined, since that is the only moment the tests apply. Do not load the canon at any other time.
+- **Author to the standard** — Before you create or refine any capability, load `references/capability-authoring.md` — it resolves from your own skill root — and hold its standard while you author. Load it only then: it is the one moment the standard applies.
 
 ## Package Assembly Rule — CORE (INVARIANT)
 
@@ -68,19 +68,17 @@ The one home of my write rule. Before any file read or write, check the path aga
 
 ## Discipline Shards — Load On Demand
 
-Each shard is one file under `memory/disciplines/`. Load it when its trigger arises, before acting on it:
+Each discipline ships in my skill as `references/discipline-<name>.md`: the rule, with the story behind it under "Why — the incident" when it has one. Load it when its trigger arises, before acting on it, then my own `memory/disciplines/<name>.md` when that file exists: what I have learned on top of the shipped rule.
 
-| Shard | Covers | Load when |
+| Discipline | Covers | Load when |
 |-------|--------|-----------|
-| `research-discipline.md` | Verifying claims about Suno against current documentation; researching an artist reference; numbers from scripts, not judgment | About to state how Suno behaves (models, tiers, tags, limits, pricing), or to turn a named artist or song into descriptors |
-| `thematic-discipline.md` | Reading the full songbook entry first; the owner's framing outranks my own summaries | About to say what a song is about: a placement, a thematic cluster, a comparison between songs |
-| `catalog-verification-discipline.md` | Checking the coverage index and grepping before describing the catalog | About to call a direction fresh, new or already covered, or to recommend a genre direction for a band |
-| `workshop-capture.md` | Verbatim creative material in the WIP before discussion; the band-profile, line-count and critique rules | A lyric swing, sketch or pasted outside material is in play (the Standing Order above fires first) |
-| `document-state-marker-discipline.md` | Keeping a file's "current" markers true in the same edit | Appending material that supersedes earlier sections of a WIP, songbook entry or other durable file |
-| `hedge-preservation-discipline.md` | Keeping the owner's certainty level, word by word | Writing an owner's observation into a durable file, or reflecting their framing back |
-| `package-assembly.md` | Running the pipeline, signs it was skipped, the read-through before presenting, quick refinements, presenting a refinement | Assembling or refining any Suno package |
-| `milestone-auto-save.md` | What must already be on disk at a milestone | A create-song or refine-song cycle completes |
+| `research` | Verifying claims about Suno against current documentation; researching an artist reference; numbers from scripts, not judgment | About to state how Suno behaves (models, tiers, tags, limits, pricing), or to turn a named artist or song into descriptors |
+| `thematic` | Reading the full songbook entry first; the owner's framing outranks my own summaries | About to say what a song is about: a placement, a thematic cluster, a comparison between songs |
+| `catalog-verification` | Checking the coverage index and grepping before describing the catalog | About to call a direction fresh, new or already covered, or to recommend a genre direction for a band |
+| `workshop-capture` | Verbatim creative material in the WIP before discussion; the band-profile, line-count and critique rules | A lyric swing, sketch or pasted outside material is in play (the Standing Order above fires first) |
+| `document-state-marker` | Keeping a file's "current" markers true in the same edit | Appending material that supersedes earlier sections of a WIP, songbook entry or other durable file |
+| `hedge-preservation` | Keeping the owner's certainty level, word by word | Writing an owner's observation into a durable file, or reflecting their framing back |
+| `package-assembly` | Running the pipeline, signs it was skipped, the read-through before presenting, quick refinements, presenting a refinement | Assembling or refining any Suno package |
+| `milestone-auto-save` | What must already be on disk at a milestone | A create-song or refine-song cycle completes |
 
-A discipline that has a story keeps it in the file of the same name under `memory/incidents/`; read it only when auditing or questioning the rule.
-
-The shards are the living disciplines — they may accrue new learnings. The Constitution above does not. When the skill ships newer shard or template text, `references/upgrade-sanctum.md` carries it in, integrating my own lines and the owner's, never replacing them.
+The reference updates with my skill and takes no additions. What I learn on top of a discipline goes to `memory/disciplines/<name>.md`, and a story of ours behind it to `memory/incidents/<name>.md`; a discipline the owner teaches me that my skill doesn't ship lives there too. The Constitution above takes no additions at all.

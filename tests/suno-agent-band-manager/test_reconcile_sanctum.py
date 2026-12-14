@@ -268,21 +268,14 @@ class ReconcileSidecarTests(TempDirMixin, unittest.TestCase):
                 self.assertEqual(payload["validator"]["status"], "error")
                 self.assertIs(payload["needs_reconciliation"], True)
 
-    def test_real_validator_hand_off_surfaces_catalog_drift(self):
-        """No stub: reconcile launches validate_sanctum.py and reads its JSON. A ghost
-        entry in the catalog is an index_drift error, so the report is not clean."""
+    def test_real_validator_hand_off_surfaces_songbook_drift(self):
+        """No stub: reconcile launches validate_sanctum.py and reads its JSON. A song whose
+        frontmatter and body marker disagree is a songbook_drift error, so the report is not clean."""
         current = _scaffold_sidecar(self.tmp_path)
-        sanctum = self.tmp_path.joinpath(*V7_REL)
-        catalog = sanctum / "memory" / "catalog" / "recently-published.md"
-        catalog.parent.mkdir(parents=True)
-        catalog.write_text(
-            "# Recently Published\n\n<!-- derived:recently-published:start -->\n\n"
-            "- **Ghost Song** (2026-01-15, PUBLISHED) — not in songbook.\n\n"
-            "<!-- derived:recently-published:end -->\n", encoding="utf-8")
         song = self.tmp_path / "docs" / "songbook" / "paper-lanterns" / "harbor-lights.md"
         song.parent.mkdir(parents=True)
-        song.write_text('---\ntitle: "Harbor Lights"\nband_profile: paper-lanterns\nstatus: wip\n---\n\nbody\n',
-                        encoding="utf-8")
+        song.write_text('---\ntitle: "Harbor Lights"\nband_profile: paper-lanterns\nstatus: published\n---\n\n'
+                        "**Status: WIP — still drafting.**\n", encoding="utf-8")
         # The store is newer than the doc, so only the validator can raise the flag.
         later = time.time() + 100
         os.utime(current, (later, later))
@@ -291,25 +284,25 @@ class ReconcileSidecarTests(TempDirMixin, unittest.TestCase):
         payload = mod.build_report(self.tmp_path)
         self.assertEqual(payload["newer_files"], [])
         self.assertEqual(payload["validator"]["status"], "fail", payload["validator"])
-        drift = [f for f in payload["validator"]["findings"] if f["category"] == "index_drift"]
-        self.assertEqual(len(drift), 1)
-        self.assertEqual(drift[0]["severity"], "error")
-        self.assertIn("Ghost Song", drift[0]["message"])
+        drift = [f for f in payload["validator"]["findings"] if f["severity"] == "error"]
+        self.assertEqual([f["category"] for f in drift], ["songbook_drift"])
+        self.assertIn("harbor-lights.md", drift[0]["path"])
         self.assertIs(payload["needs_reconciliation"], True)
         self.assertEqual(self._main(str(self.tmp_path), "--format", "json")[0], 1)
 
     def test_real_validator_hand_off_passes_the_sanctum_override(self):
         staging = self.tmp_path / "staging-copy"
         current = _scaffold_sidecar(self.tmp_path, staging)
-        (staging / "memory" / "catalog").mkdir(parents=True)
-        (staging / "memory" / "catalog" / "recently-published.md").write_text(
-            "# Recently Published\n\n- **Ghost Song** (2026-01-15, PUBLISHED) — x.\n", encoding="utf-8")
+        (staging / "memory" / "work").mkdir(parents=True, exist_ok=True)
+        (staging / "memory" / "work" / "parked.md").write_text("# Pending / Parked Work\n\n- nothing\n",
+                                                               encoding="utf-8")
         (self.tmp_path / "docs").mkdir()
+        (self.tmp_path / "docs" / "wip-dock.md").write_text("# Dock\n", encoding="utf-8")
         later = time.time() + 100
         os.utime(current, (later, later))
         self.enterContext(mock.patch.object(mod.shutil, "which", lambda name: None))
         payload = mod.build_report(self.tmp_path, sanctum_dir=str(staging))
-        self.assertEqual([f["category"] for f in payload["validator"]["findings"]], ["index_drift"])
+        self.assertEqual([f["category"] for f in payload["validator"]["findings"]], ["pending_drift"])
 
     # --- docs that arrived with an edit time older than the store ---
 

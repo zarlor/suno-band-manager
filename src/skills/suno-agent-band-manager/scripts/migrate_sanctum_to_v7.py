@@ -24,8 +24,13 @@ boundaries when the old CREED.md has no Dominion section to take them.
              access-boundaries.md as its Dominion section and the new shard
              paths; HOW-I-REMEMBER.md and PULSE.md are written from the
              skill's templates (PULSE keeps the owner's Pulse preferences)
-  memory/    MEMORY.md sections -> standing files by kind; creed shards ->
-             memory/disciplines/; incident log -> memory/incidents/;
+  memory/    MEMORY.md sections -> standing files by kind (the Recently
+             Published and Catalog Status sections, generated from the
+             songbook, are dropped: songbook_catalog.py answers on demand);
+             creed shards -> memory/disciplines/<name>.md, one per
+             discipline, and the incident log -> memory/incidents/<name>.md,
+             where upgrade_sanctum.py lists them to distill down to what Mac
+             learned on top of the skill's references/discipline-<name>.md;
              chronology entries -> memory/chronology/YYYY-MM-DD-<slug>.md
   raw/       session logs, the superseded patterns.md and the Collection
              exports, marked distilled (their content was curated up already)
@@ -114,9 +119,9 @@ SPLIT_FILES = {
 REF_REWRITES = [
     (OLD_PREFIX + "/", NEW_PREFIX + "/"),
     (OLD_PREFIX, NEW_PREFIX),
-    ("creed-package-assembly.md", "memory/disciplines/package-assembly.md"),
-    ("creed-workshop-capture.md", "memory/disciplines/workshop-capture.md"),
-    ("creed-disciplines.md", "memory/disciplines/"),
+    ("creed-package-assembly.md", "references/discipline-package-assembly.md"),
+    ("creed-workshop-capture.md", "references/discipline-workshop-capture.md"),
+    ("creed-disciplines.md", "references/discipline-*.md"),
     ("creed-incident-log.md", "memory/incidents/"),
     ("access-boundaries.md", "CREED.md (Dominion)"),
     ("_bmad/config*.yaml", "_bmad/config*.toml"),
@@ -314,6 +319,10 @@ def build_plan(source: Path, skill_path: Path, today: str, project_root: Path | 
                 plan.dropped.append({"from": "MEMORY.md", "section": heading, "why": "empty"})
                 continue
             dest = _seed.memory_section_file(heading)
+            if dest is None:
+                plan.dropped.append({"from": "MEMORY.md", "section": heading,
+                                     "why": "generated from the songbook; songbook_catalog.py answers on demand"})
+                continue
             plan.add("MEMORY.md", heading, dest, f"# {heading}\n\n{rewrite_refs(body, session_map)}")
 
     # Creed shards.

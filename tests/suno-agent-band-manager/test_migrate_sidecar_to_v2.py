@@ -435,14 +435,12 @@ class MigrateSidecarToV2Tests(TempDirMixin, unittest.TestCase):
         # The full spine exists, so the migrated sanctum classifies as v2.
         self.assertEqual(mod.sidecar_state(out_dir), "v2")
 
-    def test_migration_capabilities_has_builtin_roster(self):
+    def test_migration_writes_the_generated_capabilities_md(self):
         synthetic_project = make_synthetic_project(self.tmp_path)
         tmp_path, sanctum = synthetic_project
         out_dir, _ = run_migrate(tmp_path, sanctum)
         caps = (out_dir / "CAPABILITIES.md").read_text(encoding="utf-8")
-        rows = mod._seed.menu_rows(skill_of(tmp_path) / "assets" / "menu.csv")
-        self.assertEqual(caps, mod._seed.generate_capabilities_md(rows))
-        self.assertNotIn("was not found", caps)
+        self.assertEqual(caps, mod._seed.generate_capabilities_md())
 
     def test_v1_detected_on_case_insensitive_filesystem(self):
         """A lowercase index.md must not read as the v2 INDEX.md on APFS/NTFS."""
@@ -518,7 +516,9 @@ class MigrateSidecarToV2Tests(TempDirMixin, unittest.TestCase):
         self.assertEqual(state["sidecar_format"], "v7")
         parked = (target / "memory" / "work" / "parked.md").read_text()
         self.assertIn("Synthetic parked idea", parked)
-        self.assertIn("Fixture Band", (target / "memory" / "catalog" / "status.md").read_text())
+        # The songbook-derived catalog section is dropped, not copied (songbook_catalog.py answers on demand).
+        self.assertFalse((target / "memory" / "catalog").exists())
+        self.assertIn("Catalog Status", {d["section"] for d in plan.dropped if d["from"] == "MEMORY.md"})
         self.assertTrue((target / "raw" / "2026-06-10-session-log.md").is_file())
         creed = (target / "CREED.md").read_text()
         # The preserved access-boundaries.md became the CREED Dominion.

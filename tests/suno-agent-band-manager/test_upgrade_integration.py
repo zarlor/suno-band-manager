@@ -6,7 +6,7 @@
 updates and merges, integration of the owner's lines, and --keep.
 
 The sanctum is scaffolded from the synthetic skill (helpers.make_skill): the
-section and discipline text the tests change is text they own.
+section text the tests change is text they own.
 """
 
 import json
@@ -20,7 +20,7 @@ from test_upgrade_sanctum import _born, _cli_rc, _replace_in, mod  # noqa: E402
 
 BASE = "memory/.template-base.json"
 MA = "PERSONA.md ## Model Awareness"
-THEMATIC = "memory/disciplines/thematic-discipline.md"
+MA_ID = "PERSONA.md#model-awareness"
 OWNER_LINE = "- A learning the owner taught: read the dossier before every placement."
 # The line of the synthetic PERSONA template's Model Awareness section that the
 # "older template" variants reword.
@@ -83,8 +83,9 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
         _, sanctum, _ = _born(self.tmp_path)
         units = base_units(sanctum)
         self.assertIn(MA, units)
-        self.assertIn(THEMATIC, units)
         self.assertIn("CREED.md ## Principles", units)
+        # Nothing under memory/ is seeded, so nothing there has a base.
+        self.assertFalse(any(key.startswith("memory/") for key in units))
         self.assertTrue(all(u["status"] == "taken" for u in units.values()))
 
     def test_owner_edit_stands_while_the_template_is_unchanged(self):
@@ -133,18 +134,22 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
         self.assertEqual((Path(result["backup_path"]) / "PERSONA.md").read_text(), before)
         self.assertEqual(mod.plan(root, sanctum, skill)["changes"], [])  # merged text stands
 
+    def _owner_line_in_model_awareness(self, sanctum):
+        """No base on record, and an owner's line in Model Awareness: an integration."""
+        (sanctum / BASE).unlink()
+        shipped = section(sanctum, "PERSONA.md", "## Model Awareness")
+        replace_section(sanctum, "PERSONA.md", "## Model Awareness", shipped.rstrip("\n") + "\n" + OWNER_LINE + "\n\n")
+        return shipped
+
     def test_no_base_with_owner_lines_needs_integration(self):
         root, sanctum, skill = _born(self.tmp_path)
-        (sanctum / BASE).unlink()
-        discipline = sanctum / THEMATIC
-        shipped = discipline.read_text()
-        discipline.write_text(shipped + "\n" + OWNER_LINE + "\n")
+        self._owner_line_in_model_awareness(sanctum)
         report = mod.plan(root, sanctum, skill)
-        change = by_key(report, THEMATIC)
-        self.assertEqual(change["kind"], "integrate-file")
+        change = by_key(report, MA)
+        self.assertEqual(change["kind"], "integrate-section")
         self.assertFalse(change["safe"])
         self.assertEqual(change["owner_lines"], [OWNER_LINE])
-        self.assertEqual(change["id"], f"{THEMATIC}#integrate-file")
+        self.assertEqual(change["id"], MA_ID)
 
         before = snapshot(sanctum)
         result = mod.apply_changes(sanctum, report, {"safe", change["id"]})
@@ -153,12 +158,9 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
 
     def test_integration_refuses_a_lost_line_and_writes_nothing(self):
         root, sanctum, skill = _born(self.tmp_path)
-        (sanctum / BASE).unlink()
-        discipline = sanctum / THEMATIC
-        shipped = discipline.read_text()
-        discipline.write_text(shipped + "\n" + OWNER_LINE + "\n")
+        shipped = self._owner_line_in_model_awareness(sanctum)
         report = mod.plan(root, sanctum, skill)
-        change = by_key(report, THEMATIC)
+        change = by_key(report, MA)
         before = snapshot(sanctum)
         result = mod.integrate_change(sanctum, report, change["id"], shipped, [], [])
         self.assertEqual(result["status"], "integration-refused")
@@ -168,28 +170,28 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
     def test_integration_writes_new_format_and_archives(self):
         root, sanctum, skill = _born(self.tmp_path)
         (sanctum / BASE).unlink()
-        discipline = sanctum / THEMATIC
-        shipped = discipline.read_text()
+        shipped = section(sanctum, "PERSONA.md", "## Model Awareness")
         old_wording = "Old shipped wording nobody needs."
-        discipline.write_text(shipped + "\n" + old_wording + "\n" + OWNER_LINE + "\n")
-        before = discipline.read_text()
+        replace_section(sanctum, "PERSONA.md", "## Model Awareness",
+                        shipped.rstrip("\n") + "\n" + old_wording + "\n" + OWNER_LINE + "\n\n")
+        before = (sanctum / "PERSONA.md").read_text()
         report = mod.plan(root, sanctum, skill)
-        change = by_key(report, THEMATIC)
-        story = sanctum / "memory" / "incidents" / "thematic-discipline.md"
-        story.write_text(story.read_text() + "\nThe owner's story: " + OWNER_LINE.lstrip("- ") + "\n")
+        change = by_key(report, MA)
+        learned = sanctum / "memory" / "disciplines" / "placement.md"
+        learned.write_text("# Placement — learned\n\n" + OWNER_LINE + "\n")
         result = mod.integrate_change(
-            sanctum, report, change["id"], shipped, ["memory/incidents/thematic-discipline.md"],
+            sanctum, report, change["id"], shipped, ["memory/disciplines/placement.md"],
             [{"line": old_wording, "why": "earlier shipped wording"}], today="2026-10-15")
         self.assertEqual(result["status"], "integrated")
-        self.assertEqual(discipline.read_text(), shipped)
+        self.assertEqual(section(sanctum, "PERSONA.md", "## Model Awareness"), shipped)
         # Beside the raw/ record, the usual backup holds the file as it stood before the write.
-        self.assertEqual((Path(result["backup_path"]) / THEMATIC).read_text(), before)
+        self.assertEqual((Path(result["backup_path"]) / "PERSONA.md").read_text(), before)
         archive = (sanctum / result["archived_to"]).read_text()
         self.assertTrue(result["archived_to"].startswith("raw/2026-10-15-upgrade-"))
         self.assertIn("status: distilled", archive)
         self.assertIn(OWNER_LINE, archive)
         self.assertIn("earlier shipped wording", archive)
-        self.assertEqual(base_units(sanctum)[THEMATIC]["status"], "integrated")
+        self.assertEqual(base_units(sanctum)[MA]["status"], "integrated")
         self.assertEqual(mod.plan(root, sanctum, skill)["changes"], [])
 
     def test_integration_keeps_owner_lines_in_the_text(self):
@@ -229,45 +231,30 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
         later = by_key(mod.plan(root, sanctum, skill), MA)
         self.assertIn(later["kind"], ("merge-section", "integrate-section"))
 
-    def test_missing_incident_is_written_with_its_integration(self):
-        root, sanctum, skill = _born(self.tmp_path)
-        (sanctum / BASE).unlink()
-        (sanctum / "memory" / "incidents" / "thematic-discipline.md").unlink()
-        discipline = sanctum / THEMATIC
-        discipline.write_text(discipline.read_text() + "\n" + OWNER_LINE + "\n")
-        report = mod.plan(root, sanctum, skill)
-        change = by_key(report, THEMATIC)
-        self.assertEqual(change["incident"], "memory/incidents/thematic-discipline.md")
-        self.assertFalse(any(c["file"] == "memory/incidents/thematic-discipline.md" for c in report["changes"]))
-
     def test_cli_integrate_round_trip(self):
         root, sanctum, skill = _born(self.tmp_path)
-        (sanctum / BASE).unlink()
-        discipline = sanctum / THEMATIC
-        shipped = discipline.read_text()
-        discipline.write_text(shipped + "\n" + OWNER_LINE + "\n")
+        shipped = self._owner_line_in_model_awareness(sanctum)
         rc, out = _cli_rc(self.capsys, "--project-root", str(root), "--skill-path", str(skill),
                           "--apply", "safe", "--format", "json")
         payload = json.loads(out)
-        (cid,) = [c["id"] for c in payload["changes"] if c["kind"] == "integrate-file"]
+        (cid,) = [c["id"] for c in payload["changes"] if c["kind"] == "integrate-section"]
         merged = self.tmp_path / "merged.md"
-        merged.write_text(shipped + "\n## Owner learnings\n\n" + OWNER_LINE + "\n")
+        merged.write_text(shipped.rstrip("\n") + "\n\nOwner learnings:\n\n" + OWNER_LINE + "\n")
         rc, out = _cli_rc(self.capsys, "--project-root", str(root), "--skill-path", str(skill),
                           "--integrate", cid, "--text", str(merged))
         self.assertEqual(rc, 0)
         self.assertIn("Integrated:", out)
-        self.assertIn(OWNER_LINE, discipline.read_text())
+        self.assertIn(OWNER_LINE, (sanctum / "PERSONA.md").read_text())
 
     def test_pending_summary_counts_safe_changes_and_lists_integrations(self):
         """pending_summary() is what the wake reports; the wake's own use of it is tested in test_pre_activate."""
         root, sanctum, skill = _born(self.tmp_path)
-        (sanctum / BASE).unlink()
-        discipline = sanctum / THEMATIC
-        discipline.write_text(discipline.read_text() + "\n" + OWNER_LINE + "\n")
+        self._owner_line_in_model_awareness(sanctum)
         (sanctum / "HOW-I-REMEMBER.md").unlink()
         (sanctum / "raw").rmdir()
         summary = mod.pending_summary(mod.plan(root, sanctum, skill))
-        self.assertEqual(summary, {"safe": 2, "integrate": [f"{THEMATIC}#integrate-file"]})
+        self.assertEqual(summary, {"safe": 2, "integrate": [MA_ID], "to_distill": [],
+                                   "learned_rows_without_frontmatter": []})
 
     def test_integration_with_empty_text_is_refused_not_raised(self):
         """An empty --text file: an integration-refused report with the reason, and nothing written."""
@@ -275,11 +262,9 @@ class TestThreeWayUpgrade(TempDirMixin, unittest.TestCase):
         (sanctum / BASE).unlink()
         live = section(sanctum, "PERSONA.md", "## Model Awareness").rstrip("\n") + "\n\nOwner: always check the tier first.\n"
         replace_section(sanctum, "PERSONA.md", "## Model Awareness", live)
-        discipline = sanctum / THEMATIC
-        discipline.write_text(discipline.read_text() + "\n" + OWNER_LINE + "\n")
         report = mod.plan(root, sanctum, skill)
         before = snapshot(sanctum)
-        for key, text in ((MA, ""), (MA, "\n  \n"), (THEMATIC, "")):
+        for key, text in ((MA, ""), (MA, "\n  \n")):
             with self.subTest(key=key, text=text):
                 change = by_key(report, key)
                 dropped = [{"line": line, "why": "testing the empty text"} for line in change["owner_lines"]]

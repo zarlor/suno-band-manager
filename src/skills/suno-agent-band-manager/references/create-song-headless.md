@@ -84,4 +84,4 @@ The package is assembled from the two scratch files, not retyped. Write the run'
 - Anything else the builder returned (rationales, slider reasoning) stays out of the package; pass a note on in `warnings` if the owner needs it.
 - Figures in the envelope's `summary` (character counts, slider values) are read from `style.json` too.
 - When the transformer's `changes` include an added or split line, put its `changes`, as returned, in the envelope's `lyrics_changes`, so the caller sees every line that isn't the writer's.
-- `artifact_path` stays `null` unless `save_to_songbook` is true. Then write the songbook entry as `references/songbook-entry.md` describes, after the path check in `references/headless.md`; a denied path, or a song with no band profile to file it under, is skipped and reported in `warnings`.
+- `artifact_path` stays `null` unless `save_to_songbook` is true. Then write the songbook entry as `references/post-publish.md` "The songbook entry" describes, after the path check in `references/headless.md`; a denied path, or a song with no band profile to file it under, is skipped and reported in `warnings`.

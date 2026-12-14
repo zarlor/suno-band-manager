@@ -48,8 +48,8 @@ What it does
 4. Seed PERSONA.md / CREED.md (its Dominion rendered from the access-boundaries
    template) / BOND.md / PULSE.md from the skill's assets/ templates with config
    values substituted, the creed shards + incident log from the skill's
-   authored creed (`_sanctum_seed.CREED_SOURCE_REL`), and CAPABILITIES.md from
-   assets/menu.csv. HOW-I-REMEMBER.md is NOT written: it marks a v7 sanctum,
+   authored creed (`_sanctum_seed.CREED_SOURCE_REL`), and CAPABILITIES.md.
+   HOW-I-REMEMBER.md is NOT written: it marks a v7 sanctum,
    and migrate_sanctum_to_v7.py adds it.
 5. Write the v2 INDEX.md (a thin map, built in; the v7 templates have none),
    plus rows for the preserved organic files; mark the PERSONA Evolution Log
@@ -476,10 +476,8 @@ def migrate(project_root: Path, sanctum_path: Path, out_dir: Path, skill_path: P
             (out_dir / shard_name).write_text(shard_text, encoding="utf-8")
             produced.append(shard_name)
 
-    # --- CAPABILITIES.md (built-in roster from assets/menu.csv) ---
-    csv_path = _seed.find_menu_csv(skill_path)
-    roster = _seed.menu_rows(csv_path) if csv_path else []
-    (out_dir / "CAPABILITIES.md").write_text(_seed.generate_capabilities_md(roster), encoding="utf-8")
+    # --- CAPABILITIES.md (the wake reads the roster from capability frontmatter) ---
+    (out_dir / "CAPABILITIES.md").write_text(_seed.generate_capabilities_md(), encoding="utf-8")
     produced.append("CAPABILITIES.md")
 
     # --- Preserve bespoke organic files (copy verbatim) ---

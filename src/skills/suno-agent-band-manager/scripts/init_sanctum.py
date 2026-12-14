@@ -8,11 +8,12 @@
 Creates the BMad v7 memory-agent sanctum at
     {project-root}/_bmad/memory/suno-agent-band-manager/
 with the identity files from the templates (PERSONA, CREED with the Dominion
-folded in, BOND, HOW-I-REMEMBER, PULSE), CAPABILITIES.md from assets/menu.csv
-(the same source as the menu), the standing files seeded from the sections of
-MEMORY-seed.md, the disciplines and incidents sliced from the skill's
-authored creed (`_sanctum_seed.CREED_SOURCE_REL`), and the empty
-memory/<kind>/, raw/ and capabilities/ folders.
+folded in, BOND, HOW-I-REMEMBER, PULSE), CAPABILITIES.md (where the roster
+the wake prints comes from), the standing files seeded from the sections of
+MEMORY-seed.md, and the empty memory/<kind>/, raw/ and capabilities/ folders.
+The disciplines are not copied in: they ship as the skill's
+references/discipline-*.md, and memory/disciplines/ starts empty, for what
+Mac learns on top of them.
 
 It runs BEFORE the conversational awakening and only scaffolds a FRESH
 sanctum. It never writes into an existing one, and it refuses while an old
@@ -34,7 +35,7 @@ Result `status` and exit code:
     incomplete  a sanctum is there but identity files are missing (`missing`);
                 nothing written: upgrade_sanctum.py --apply safe restores them (1)
     refused     an old store is at the legacy path (`legacy_store`); convert it (1)
-    error       the skill lacks a template or the creed source (`missing`), or
+    error       the skill lacks a template (`missing`), or
                 a write failed; nothing usable was scaffolded                (1)
 Bad arguments exit 2.
 
@@ -58,7 +59,6 @@ import argparse
 import json
 import re
 import sys
-import warnings
 from datetime import date
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -87,22 +87,11 @@ TEMPLATE_FILES = [
 MEMORY_TEMPLATE = "MEMORY-seed.md"
 
 
-def builtin_roster(project_root: Path, skill_path: Path) -> list[dict]:
-    """Mac's built-in capabilities, from the assets/menu.csv that drives the menu."""
-    csv_path = _seed.find_menu_csv(skill_path)
-    if csv_path is None:
-        return []
-    return _seed.menu_rows(csv_path)
-
-
 def missing_sources(skill_path: Path) -> list[str]:
     """Skill files the scaffold reads that are not there (skill-relative names)."""
     assets_dir = skill_path / "assets"
     names = [*TEMPLATE_FILES, MEMORY_TEMPLATE, _seed.ACCESS_BOUNDARIES_TEMPLATE]
-    missing = [f"assets/{name}" for name in names if not (assets_dir / name).is_file()]
-    if not _seed.creed_source(skill_path).is_file():
-        missing.append(_seed.CREED_SOURCE_LABEL)
-    return missing
+    return [f"assets/{name}" for name in names if not (assets_dir / name).is_file()]
 
 
 def scaffold(project_root: Path, skill_path: Path, sanctum_dir: str | None = None) -> dict:
@@ -197,24 +186,14 @@ def scaffold(project_root: Path, skill_path: Path, sanctum_dir: str | None = Non
     _, sections = _seed.split_sections(text)
     for heading, body in sections:
         rel = _seed.memory_section_file(heading)
-        if rel == "memory/pending.md" or not body:
+        if rel is None or rel == "memory/pending.md" or not body:
             continue
         (sanctum_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (sanctum_path / rel).write_text(f"# {heading}\n\n{body}\n", encoding="utf-8")
         created.append(rel)
 
-    # Disciplines and incidents, sliced from the skill's authored creed.
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        created.extend(_seed.write_disciplines(sanctum_path, skill_path))
-    seed_warnings = sorted({str(w.message) for w in caught})
-
-    # CAPABILITIES.md — the built-in roster from assets/menu.csv (the menu's
-    # own source), plus an empty Learned table.
-    capabilities = builtin_roster(project_root, skill_path)
-    (sanctum_path / "CAPABILITIES.md").write_text(
-        _seed.generate_capabilities_md(capabilities), encoding="utf-8"
-    )
+    # CAPABILITIES.md: the wake reads the roster itself from frontmatter.
+    (sanctum_path / "CAPABILITIES.md").write_text(_seed.generate_capabilities_md(), encoding="utf-8")
     created.append("CAPABILITIES.md")
 
     # The shipped text this sanctum took, so upgrade_sanctum.py can tell an
@@ -225,11 +204,9 @@ def scaffold(project_root: Path, skill_path: Path, sanctum_dir: str | None = Non
         "status": "created",
         "sanctum_path": str(sanctum_path),
         "message": (
-            f"First Breath scaffolding complete. Sanctum: {sanctum_path}. "
-            f"{len(capabilities)} built-in capabilities discovered."
+            f"First Breath scaffolding complete. Sanctum: {sanctum_path}."
         ),
         "created": created,
-        "warnings": seed_warnings,
     }
 
 

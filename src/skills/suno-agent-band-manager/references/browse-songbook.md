@@ -2,6 +2,7 @@
 name: Browse Songbook
 description: "Browse past songs and successful prompts from your creative history."
 code: SB
+order: 4
 ---
 
 **Language:** Use `{communication_language}` for all output.

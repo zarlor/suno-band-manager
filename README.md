@@ -265,7 +265,7 @@ src/skills/
 │   ├── bmod.toml                   # Skill record (every skill has one): module, source, skills it needs
 │   ├── customize.toml              # Agent customization surface
 │   ├── assets/                     # Sanctum templates seeded at First Breath; creed.md (seed source for the
-│   │                               # creed disciplines, not loaded on waking); menu.csv (Mac's menu)
+│   │                               # creed disciplines, not loaded on waking)
 │   ├── references/
 │   │   ├── activation.md           # Waking — identity files, memory map, greeting, menu
 │   │   ├── headless.md             # Headless capability runs (routes to the *-headless.md contracts)
@@ -280,7 +280,7 @@ src/skills/
 │   │   ├── completed-wip.md        # The COMPLETED marker on a finished WIP
 │   │   ├── songbook-entry.md       # A songbook entry's path, frontmatter and body
 │   │   ├── capability-authoring.md # Authoring a capability the owner teaches Mac
-│   │   ├── prompt-quality-canon.md # Outcome-driven prompt quality
+│   │   ├── manage-bands.md …       # MB, WV, HC, MP, SP, TL, AL, AA, PS, MV — stubs routing to the specialist skills
 │   │   ├── init.md                 # First Breath — first-run setup
 │   │   ├── upgrade-v1.md           # v1 memory store → v2 (then v7 on the next wake)
 │   │   ├── upgrade-v2.md           # v2 sanctum → v7 sanctum

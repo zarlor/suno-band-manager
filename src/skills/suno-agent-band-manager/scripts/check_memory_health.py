@@ -18,10 +18,9 @@ script measures instead:
     never digests or splits them.
   - Standing files under `memory/` longer than a screen (~60 lines or ~4,000
     characters): a section is being appended to instead of replaced. Not
-    standing, so never measured: the dated `chronology/` and `sessions/`, the
-    `incidents/` stories, the generated `catalog/`, and `disciplines/` (rule
-    text sliced from the skill creed, long by design; HOW-I-REMEMBER.md does
-    not count it among the standing kinds).
+    standing, so never measured: the dated `chronology/` and `sessions/`, and
+    the `incidents/` stories. `disciplines/` holds what Mac learned on top of
+    the shipped disciplines, so a long one is measured like any standing file.
   - Undistilled raw files: `raw/` files whose frontmatter still says
     `status: raw`.
   - Tending staleness: session notes in `memory/sessions/` written since the
@@ -65,9 +64,8 @@ COMPANION_TOKEN_BUDGET = 20000   # each companion file that loads every waking
 STANDING_MAX_LINES = 60          # "longer than a screen"
 STANDING_MAX_CHARS = 4000
 TENDING_NOTES_THRESHOLD = 3      # session notes since the last tending
-# memory/ kinds that are not standing files: dated records, stories, the generated
-# catalog, and the disciplines (rule text from the skill creed, long by design).
-NOT_STANDING = ("chronology", "sessions", "incidents", "catalog", "disciplines")
+# memory/ kinds that are not standing files: dated records and stories.
+NOT_STANDING = ("chronology", "sessions", "incidents")
 PREFERENCES_FILE = "docs/mac-preferences.md"
 
 

@@ -213,33 +213,150 @@ class TestUpgradeSanctum(TempDirMixin, unittest.TestCase):
         self.assertTrue((self.sanctum / "capabilities").is_dir())
         self.assertTrue((self.sanctum / "memory" / "chronology").is_dir())
 
-    def test_missing_disciplines_are_reseeded_and_a_file_that_reappeared_is_left_alone(self):
-        package = self.sanctum / "memory" / "disciplines" / "package-assembly.md"
-        story = self.sanctum / "memory" / "incidents" / "workshop-capture.md"
-        shipped_story = story.read_text(encoding="utf-8")
-        package.unlink()
-        story.unlink()
-        report = self.plan()
-        creates = sorted(c["file"] for c in report["changes"] if c["kind"] == "create-file")
-        self.assertEqual(creates, ["memory/disciplines/package-assembly.md", "memory/incidents/workshop-capture.md"])
-        # Between the plan and the apply the owner writes the discipline themselves.
-        package.write_text("# Package Assembly Rule\n\nThe owner's own version.\n", encoding="utf-8")
-        mod.apply_changes(self.sanctum, report, {"safe"})
-        self.assertEqual(package.read_text(encoding="utf-8"), "# Package Assembly Rule\n\nThe owner's own version.\n")
-        self.assertEqual(story.read_text(encoding="utf-8"), shipped_story)
+    # --- memory/disciplines/, memory/incidents/ and memory/catalog/ -----------
 
-    def test_incident_stories_are_create_only(self):
-        story = self.sanctum / "memory" / "incidents" / "workshop-capture.md"
-        story.write_text("# owner incident archive\n", encoding="utf-8")
+    def _learned(self, rel, text):
+        path = self.sanctum / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_fresh_sanctum_holds_no_disciplines_and_plans_none(self):
+        self.assertEqual(list((self.sanctum / "memory" / "disciplines").iterdir()), [])
+        report = self.plan()
+        self.assertEqual((report["changes"], report["to_distill"]), ([], []))
+        self.assertEqual(mod.pending_summary(report),
+                         {"safe": 0, "integrate": [], "to_distill": [], "learned_rows_without_frontmatter": []})
+
+    def test_seeded_text_is_removed_after_a_backup(self):
+        """A file whose text an older skill shipped, unchanged, holds nothing learned."""
+        seeded = "# Research Discipline\n\nLook it up before you claim it.\n"
+        story = "# Workshop Capture — the incident\n\nA swing was lost.\n"
+        research = self._learned("memory/disciplines/research-discipline.md", seeded)
+        incident = self._learned("memory/incidents/workshop-capture.md", story)
+        base_path = self.sanctum / "memory" / ".template-base.json"
+        data = json.loads(base_path.read_text(encoding="utf-8"))
+        data["units"]["memory/incidents/workshop-capture.md"] = {"text": story, "status": "taken", "date": "2026-01-01"}
+        base_path.write_text(json.dumps(data), encoding="utf-8")
+        with patch.object(mod, "SEEDED_TEXTS", frozenset({mod.text_id(seeded)})):
+            report = self.plan()
+        removes = [(c["id"], c["safe"]) for c in report["changes"]]
+        self.assertEqual(removes, [("memory/disciplines/research-discipline.md#remove-file", True),
+                                   ("memory/incidents/workshop-capture.md#remove-file", True)])
+        self.assertEqual(report["to_distill"], [])
+        result = mod.apply_changes(self.sanctum, report, {"safe"})
+        self.assertFalse(research.exists() or incident.exists())
+        backup = Path(result["backup_path"])
+        self.assertEqual((backup / "memory/disciplines/research-discipline.md").read_text(encoding="utf-8"), seeded)
+        self.assertEqual((backup / "memory/incidents/workshop-capture.md").read_text(encoding="utf-8"), story)
+        units = json.loads(base_path.read_text(encoding="utf-8"))["units"]
+        self.assertNotIn("memory/incidents/workshop-capture.md", units)
+
+    def test_seeded_texts_are_hash_prefixes(self):
+        self.assertTrue(mod.SEEDED_TEXTS)
+        self.assertTrue(all(len(h) == 16 and int(h, 16) >= 0 for h in mod.SEEDED_TEXTS))
+
+    def test_learned_files_with_shipped_lines_or_an_old_name_are_listed_never_removed(self):
+        shipped = (self.skill / "references" / "discipline-thematic.md").read_text(encoding="utf-8")
+        carried = self._learned("memory/disciplines/thematic-discipline.md", shipped + "\n- " + "Owner: check the dossier date.\n")
+        renamed = self._learned("memory/disciplines/research-discipline.md", "# Research\n\n- Owner: cite the page.\n")
+        own = self._learned("memory/disciplines/gear-care.md", "# Gear care\n\n- Owner: wipe the strings.\n")
+        before = {p: p.read_text(encoding="utf-8") for p in (carried, renamed, own)}
+        report = self.plan()
+        self.assertEqual(report["changes"], [])
+        self.assertEqual(report["to_distill"], [
+            {"file": "memory/disciplines/research-discipline.md", "distill_to": "memory/disciplines/research.md",
+             "reference": "references/discipline-research.md", "shipped_lines": 0, "carried_from": []},
+            {"file": "memory/disciplines/thematic-discipline.md", "distill_to": "memory/disciplines/thematic.md",
+             "reference": "references/discipline-thematic.md", "shipped_lines": 3,
+             "carried_from": ["references/discipline-thematic.md"]},
+        ])
+        self.assertEqual(mod.pending_summary(report)["to_distill"],
+                         ["memory/disciplines/research-discipline.md", "memory/disciplines/thematic-discipline.md"])
+        self.assertIn("To distill with the owner", mod.render_text(report))
+        mod.apply_changes(self.sanctum, report, {"safe"})
+        self.assertEqual({p: p.read_text(encoding="utf-8") for p in before}, before)
+
+    def test_catalog_folder_is_removed_after_a_backup(self):
+        self._learned("memory/catalog/status.md", "# Catalog Status\n\n- 5 published\n")
+        report = self.plan()
+        (change,) = report["changes"]
+        self.assertEqual((change["id"], change["kind"], change["safe"]),
+                         ("memory/catalog/#remove-folder", "remove-folder", True))
+        result = mod.apply_changes(self.sanctum, report, {"safe"})
+        self.assertFalse((self.sanctum / "memory" / "catalog").exists())
+        self.assertEqual((Path(result["backup_path"]) / "memory/catalog/status.md").read_text(encoding="utf-8"),
+                         "# Catalog Status\n\n- 5 published\n")
         self.assertEqual(self.plan()["changes"], [])
 
+    def test_distill_writes_the_learned_part_and_archives_the_old_file(self):
+        shipped = (self.skill / "references" / "discipline-thematic.md").read_text(encoding="utf-8")
+        old = self._learned("memory/disciplines/thematic-discipline.md", shipped + "\n- Owner: check the dossier date.\n")
+        before = old.read_text(encoding="utf-8")
+        learned = "# Thematic — learned\n\n- Owner: check the dossier date.\n"
+        result = mod.distill_file(self.sanctum, self.plan(), "memory/disciplines/thematic-discipline.md", learned,
+                                  today="2026-10-15")
+        self.assertEqual(result["status"], "distilled")
+        self.assertFalse(old.exists())
+        self.assertEqual((self.sanctum / "memory/disciplines/thematic.md").read_text(encoding="utf-8"), learned)
+        self.assertEqual((Path(result["backup_path"]) / "memory/disciplines/thematic-discipline.md")
+                         .read_text(encoding="utf-8"), before)
+        archive = (self.sanctum / result["archived_to"]).read_text(encoding="utf-8")
+        self.assertTrue(archive.startswith("---\nstatus: distilled"))
+        self.assertIn("Owner: check the dossier date.", archive)
+        self.assertEqual(self.plan()["to_distill"], [])
+
+    def test_distill_without_text_removes_a_file_with_nothing_learned(self):
+        shipped = (self.skill / "references" / "discipline-thematic.md").read_text(encoding="utf-8")
+        old = self._learned("memory/disciplines/thematic.md", shipped + "\nA shipped-looking aside.\n")
+        report = self.plan()
+        self.assertEqual([d["file"] for d in report["to_distill"]], ["memory/disciplines/thematic.md"])
+        result = mod.distill_file(self.sanctum, report, "memory/disciplines/thematic.md", None)
+        self.assertEqual((result["status"], result["written"]), ("distilled", None))
+        self.assertFalse(old.exists())
+        self.assertTrue((self.sanctum / result["archived_to"]).is_file())
+
+    def test_distill_refuses_to_lose_an_existing_target_and_writes_nothing(self):
+        shipped = (self.skill / "references" / "discipline-thematic.md").read_text(encoding="utf-8")
+        self._learned("memory/disciplines/thematic-discipline.md", shipped)
+        self._learned("memory/disciplines/thematic.md", "# Thematic\n\n- Owner: the newer lesson.\n")
+        report = self.plan()
+        before = snapshot(self.sanctum)
+        result = mod.distill_file(self.sanctum, report, "memory/disciplines/thematic-discipline.md", "# Thematic\n")
+        self.assertEqual(result["status"], "distill-refused")
+        self.assertEqual(result["unaccounted"], ["- Owner: the newer lesson."])
+        none = mod.distill_file(self.sanctum, report, "memory/disciplines/thematic-discipline.md", None)
+        self.assertEqual(none["status"], "distill-refused")
+        self.assertIn("already exists", none["problems"][0])
+        self.assertEqual(snapshot(self.sanctum), before)
+        self.assertEqual(mod.distill_file(self.sanctum, report, "memory/disciplines/nope.md", None)["status"],
+                         "nothing-distilled")
+
+    def test_cli_distill(self):
+        shipped = (self.skill / "references" / "discipline-thematic.md").read_text(encoding="utf-8")
+        self._learned("memory/disciplines/thematic-discipline.md", shipped + "\n- Owner: check the dossier date.\n")
+        text = self.tmp_path / "learned.md"
+        text.write_text("# Thematic — learned\n\n- Owner: check the dossier date.\n", encoding="utf-8")
+        code, err = self.cli_error("--distill", "memory/disciplines/thematic-discipline.md", "--apply", "safe")
+        self.assertEqual(code, 2)
+        self.assertIn("--distill runs on its own", err)
+        rc, out = self.cli("--distill", "memory/disciplines/thematic-discipline.md", "--text", str(text),
+                           "--format", "json")
+        self.assertEqual((rc, json.loads(out)["status"]), (0, "distilled"))
+        self.assertTrue((self.sanctum / "memory/disciplines/thematic.md").is_file())
+        rc, out = self.cli("--distill", "memory/disciplines/thematic-discipline.md", "--format", "json")
+        self.assertEqual((rc, json.loads(out)["status"]), (1, "nothing-distilled"))
+
     def test_capabilities_builtin_regenerated_learned_kept(self):
+        """An older `## Learned` table is no longer in the template: it is kept, never deleted."""
         caps = self.sanctum / "CAPABILITIES.md"
         shipped = caps.read_text(encoding="utf-8")
+        self.assertEqual(shipped, mod._seed.generate_capabilities_md())
         builtin = dict(mod.split(shipped))["## Built-in"]
-        _replace_in(caps, builtin, "## Built-in\n\nAn older roster line.\n\n")
-        _replace_in(caps, "|------|------|-------------|--------|-------|\n",
-                    "|------|------|-------------|--------|-------|\n| [LX] | Liner Notes | x | owner | 2026-10-01 |\n")
+        learned = ("## Learned\n\n| Code | Name | Description | Source | Added |\n"
+                   "|------|------|-------------|--------|-------|\n"
+                   "| [LX] | Liner Notes | x | `capabilities/liner-notes.md` | 2026-10-01 |\n\n")
+        _replace_in(caps, builtin, "## Built-in\n\nAn older roster line.\n\n" + learned)
         before = caps.read_text(encoding="utf-8")
         report = self.plan()
         (change,) = report["changes"]
@@ -249,9 +366,39 @@ class TestUpgradeSanctum(TempDirMixin, unittest.TestCase):
         result = mod.apply_changes(self.sanctum, report, {"safe"})
         new = caps.read_text(encoding="utf-8")
         self.assertEqual(dict(mod.split(new))["## Built-in"], builtin)
-        self.assertIn("| [LX] | Liner Notes | x | owner | 2026-10-01 |", new)
+        self.assertIn("| [LX] | Liner Notes | x | `capabilities/liner-notes.md` | 2026-10-01 |", new)
         # The rewrite was backed up first.
         self.assertEqual((Path(result["backup_path"]) / "CAPABILITIES.md").read_text(encoding="utf-8"), before)
+
+    def test_learned_rows_without_frontmatter_are_listed_not_written(self):
+        caps = self.sanctum / "CAPABILITIES.md"
+        caps.write_text(caps.read_text(encoding="utf-8") + (
+            "\n## Learned\n\n| Code | Name | Description | Source | Added |\n"
+            "|------|------|-------------|--------|-------|\n"
+            "| [LX] | Liner Notes | x | `capabilities/liner-notes.md` | 2026-10-01 |\n"
+            "| [TR] | Tour Rider | y | `capabilities/tour-rider.md` | 2026-10-02 |\n"
+            "| [GH] | Ghost | z | `capabilities/ghost.md` | 2026-10-03 |\n"), encoding="utf-8")
+        folder = self.sanctum / "capabilities"
+        folder.mkdir(exist_ok=True)
+        (folder / "liner-notes.md").write_text("# Liner Notes\n\nWrite them.\n", encoding="utf-8")
+        (folder / "tour-rider.md").write_text(
+            "---\nname: tour-rider\ndescription: Drafts a rider.\ncode: TR\n---\n\nDo it.\n", encoding="utf-8")
+        before = (folder / "liner-notes.md").read_text(encoding="utf-8")
+        report = self.plan()
+        self.assertEqual(report["learned_rows_without_frontmatter"], [
+            {"code": "LX", "name": "Liner Notes", "file": "capabilities/liner-notes.md", "missing": "frontmatter",
+             "keys": ["name", "description", "code"]},
+            {"code": "GH", "name": "Ghost", "file": "capabilities/ghost.md", "missing": "file",
+             "keys": ["name", "description", "code"]},
+        ])
+        self.assertEqual(mod.pending_summary(report)["learned_rows_without_frontmatter"],
+                         ["capabilities/liner-notes.md", "capabilities/ghost.md"])
+        self.assertIn("Liner Notes", mod.render_text(report))
+        mod.apply_changes(self.sanctum, report, {"safe"})
+        self.assertEqual((folder / "liner-notes.md").read_text(encoding="utf-8"), before)
+        # No Learned table: nothing listed.
+        caps.write_text(mod._seed.generate_capabilities_md(), encoding="utf-8")
+        self.assertEqual(self.plan()["learned_rows_without_frontmatter"], [])
 
     def test_old_store_is_refused(self):
         for fmt in ("v1", "v2"):

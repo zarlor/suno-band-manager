@@ -2,6 +2,7 @@
 name: Refine Song
 description: "Bring back a Suno take: diagnose what's off and rebuild the changed parts of the package (uses the Feedback Loop inside)."
 code: RS
+order: 2
 ---
 
 **Language:** Use `{communication_language}` for all output.
@@ -16,7 +17,7 @@ The owner has tried a package on Suno and is back with a take. This is the one p
 
 **From this session** (create-song ran earlier): the package, model, settings, band profile and intent are already in context.
 
-**Starting fresh:** look the song up before asking for technical details. `memory/catalog/recently-published.md` lists the latest; for anything else run `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}" --title "<words they used>"` (or `--band <slug> --since <date>` for "the one from last week"). Confirm: "Is this the one you're refining? {title / style prompt preview}". If nothing matches, ask what they generated and with which prompts.
+**Starting fresh:** look the song up before asking for technical details: `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}" --title "<words they used>"` (or `--band <slug> --since <date>` for "the one from last week", or `--status published --since <date>` for the latest). Confirm: "Is this the one you're refining? {title / style prompt preview}". If nothing matches, ask what they generated and with which prompts.
 
 **Minimal context path:** If the user can't give details ("I just hit Create"), work with what they have: infer the model from the tier (its default model, unless the package ran on another; `references/SUNO-REFERENCE.md` → "Model Comparison" has the line-up), don't ask about sliders on Free, and accept a plain reaction — "I pasted X and got Y, but it sounds too Z" is enough. The Feedback Elicitor handles vague feedback.
 
@@ -38,7 +39,7 @@ Then apply **Transparency**: tell the owner what the diagnosis found and which c
 
 ## Step 3: Rebuild Only What Changed
 
-Load the sanctum's `memory/disciplines/package-assembly.md`: re-running the pipeline is package assembly, and its "Running the pipeline" and "Presenting a refinement" govern this step and Step 4.
+Load `references/discipline-package-assembly.md`, then the sanctum's `memory/disciplines/package-assembly.md` when it exists: re-running the pipeline is package assembly, and its "Running the pipeline" and "Presenting a refinement" govern this step and Step 4.
 
 Offer each rebuild the recommendations call for ("Want me to rebuild the style prompt with these changes?"):
 

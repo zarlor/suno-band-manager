@@ -6,27 +6,23 @@
 """Validate Mac's sanctum against songbook + band-profile ground truth.
 
 Reads every songbook entry and band profile, derives the ground-truth catalog
-state, and compares it against what the BMad v7 sanctum
-(`{project-root}/_bmad/memory/suno-agent-band-manager/`) claims:
-
-    memory/catalog/recently-published.md   the derived Recently Published list
-    memory/catalog/status.md               the derived Catalog Status counts
-    memory/work/parked.md                  Pending / Parked Work (open WIPs)
+state, and compares it against the files that restate it: the playlist YAMLs,
+the voice files, and the BMad v7 sanctum's
+(`{project-root}/_bmad/memory/suno-agent-band-manager/`)
+`memory/work/parked.md` (Pending / Parked Work, the open WIPs).
 
 Reports drift as structured findings. Exits 0 on clean, 1 on drift
 (CI-friendly), 2 on bad input (no project root, a --since that is not an ISO
-date, a module config that cannot be read). The catalog files are regenerated
-by regenerate_index_sections.py; drift there means a regeneration is due or the
-songbook itself disagrees with itself.
+date, a module config that cannot be read).
 
 The songbook and band-profiles folders are the module's `songbook_folder` and
 `band_profiles_folder` answers (`modules.suno.*`, read through BMad's
 resolver), `docs/songbook` and `docs/band-profiles` by default. A band's
 playlist YAML sits in the folder that holds the band-profiles folder.
 
-A sanctum file that is absent cannot be checked: checks 3, 4 and 8 are then
-skipped and named in `stats.sanctum_checks_skipped` (and in the text report),
-so a pass with skipped checks is not read as a full pass.
+A sanctum file that is absent cannot be checked: check 6 is then skipped and
+named in `stats.sanctum_checks_skipped` (and in the text report), so a pass
+with a skipped check is not read as a full pass.
 
 Cross-platform: pure Python stdlib + PyYAML (already a module dependency).
 
@@ -48,27 +44,25 @@ Checks performed:
        an entry that cannot be read or parsed (not UTF-8, a YAML error, frontmatter
        that is not a mapping) is a blocking songbook_drift error
     2. Audio file existence for published songs
-    3. memory/catalog/recently-published.md matches songbook ground truth
-    4. memory/catalog/status.md counts match actual songbook counts
-    5. Playlist YAML track set matches the band's songbook titles (both sides
+    3. Playlist YAML track set matches the band's songbook titles (both sides
        listed: tracks with no songbook entry, published songs not in the playlist)
-    6. Markdown cross-references in docs/ resolve to existing files
-    7. Voice-file catalog counts ("N published tracks" in a band's section or
+    4. Markdown cross-references in docs/ resolve to existing files
+    5. Voice-file catalog counts ("N published tracks" in a band's section or
        songbook row) match the songbook's published count for that band
-    8. memory/work/parked.md (Pending / Parked Work) lists no COMPLETED WIP as
+    6. memory/work/parked.md (Pending / Parked Work) lists no COMPLETED WIP as
        active, and every active docs/wip-*.md is listed there
-    9. Voice-file Companion Files table entries exist on disk; with --since,
+    7. Voice-file Companion Files table entries exist on disk; with --since,
        docs/ files changed since that date that the table doesn't list
-   10. Voice-file track numbers (a numbered list, a `| N | Title |` table row
+    8. Voice-file track numbers (a numbered list, a `| N | Title |` table row
        or a `Track N: Title` line in a band's `## ` section) match the song's
        position in docs/{band-slug}-playlist.yaml (warning: voice_catalog_order)
-   11. Keepers in docs/audio/<band>/ changed in the last 14 days have a record:
+    9. Keepers in docs/audio/<band>/ changed in the last 14 days have a record:
        a songbook entry, a decision-log entry or a memory/work/current.md
        bullet (warning: keeper_unrecorded; _keeper_records.py)
 
 Called by:
     - pack-portable.{sh,ps1} before packing (gates sync)
-    - the save-memory workflow and Pulse, after memory is written (validates derivation)
+    - the save-memory workflow and Pulse, after memory is written
     - Standalone by user any time for a consistency check
 """
 
@@ -184,7 +178,7 @@ class Song:
 
 @dataclass
 class Finding:
-    category: str  # songbook_drift | audio_missing | index_drift | playlist_drift | cross_reference_missing | voice_catalog_drift | voice_catalog_order | pending_drift | companion_missing | companion_untracked | keeper_unrecorded
+    category: str  # songbook_drift | audio_missing | playlist_drift | cross_reference_missing | voice_catalog_drift | voice_catalog_order | pending_drift | companion_missing | companion_untracked | keeper_unrecorded
     severity: str  # "error" | "warning"
     path: str
     message: str
@@ -225,8 +219,6 @@ def _load_sanctum_seed():
 _seed = _load_sanctum_seed()
 
 # The sanctum files the checks read (sanctum-relative; one home for the names).
-RECENTLY_PUBLISHED_FILE = _seed.MEMORY_SECTION_FILES["recently published"]
-CATALOG_STATUS_FILE = _seed.MEMORY_SECTION_FILES["catalog status"]
 PARKED_FILE = _seed.MEMORY_SECTION_FILES["pending / parked work"]
 
 
@@ -362,7 +354,7 @@ def load_all_songs(project_root: Path) -> tuple[list[Song], list[Finding]]:
                     category="songbook_drift",
                     severity="error",
                     path=str(shown(path, project_root)),
-                    message=f"{error} — song will be skipped by derived-section generators.",
+                    message=f"{error} — the catalog leaves this song out.",
                 )
             )
     return songs, parse_findings
@@ -450,174 +442,6 @@ def check_audio_exists(song: Song, project_root: Path) -> list[Finding]:
                     message=f"referenced audio file not found: {rel}",
                 )
             )
-    return findings
-
-
-def check_index_recently_published(
-    file_text: str, songs: list[Song], file_display: str
-) -> list[Finding]:
-    """Every song listed in Recently Published must match songbook ground truth."""
-    findings: list[Finding] = []
-    index_path = file_display
-
-    # The Recently Published block (the file body under its heading)
-    block = section_block(file_text, r"Recently Published")
-    if block is None:
-        return []
-
-    # Each entry looks like: - **Title** (YYYY-MM-DD, STATUS) — ...
-    entry_re = re.compile(
-        r"-\s+\*\*(?P<title>[^*]+?)\*\*\s*"
-        r"\((?P<date>\d{4}-\d{2}-\d{2}),\s*(?P<status>[A-Za-z]+)",
-    )
-
-    for match in entry_re.finditer(block):
-        title = match.group("title").strip()
-        claimed_date = match.group("date")
-        claimed_status = match.group("status").upper()
-
-        # Match title allowing for minor suffix (e.g., "Harbor Lights v2" matches "Harbor Lights").
-        # Multiple songs can share a title across bands (same poem, different interpretations),
-        # so disambiguate by date: prefer the song whose body or frontmatter date matches
-        # what the index claims.
-        candidates = [
-            s for s in songs if s.title == title or title.startswith(s.title)
-        ]
-        matched = None
-        for c in candidates:
-            if claimed_date in (c.body_date, c.frontmatter_published, c.frontmatter_date):
-                matched = c
-                break
-        if matched is None and candidates:
-            matched = candidates[0]
-        if matched is None:
-            findings.append(
-                Finding(
-                    category="index_drift",
-                    severity="error",
-                    path=index_path,
-                    message=(
-                        f"Recently Published lists {title!r} but no songbook entry "
-                        f"has that title"
-                    ),
-                )
-            )
-            continue
-
-        # Status must agree — index claims vs. songbook ground truth
-        song_published = matched.is_published
-        index_claims_published = claimed_status in ("PUBLISHED", "LOCKED")
-        if song_published != index_claims_published:
-            findings.append(
-                Finding(
-                    category="index_drift",
-                    severity="error",
-                    path=index_path,
-                    message=(
-                        f"{title!r} listed as {claimed_status} but songbook shows "
-                        f"frontmatter={matched.frontmatter_status!r} "
-                        f"body_marker={matched.body_status!r}"
-                    ),
-                )
-            )
-
-        # Date must agree with body_date (authoritative) if published
-        if song_published and matched.body_date and claimed_date != matched.body_date:
-            findings.append(
-                Finding(
-                    category="index_drift",
-                    severity="error",
-                    path=index_path,
-                    message=(
-                        f"{title!r} listed with date {claimed_date} but "
-                        f"songbook Status marker says Published {matched.body_date}"
-                    ),
-                )
-            )
-
-    return findings
-
-
-def check_index_catalog_counts(
-    file_text: str, songs: list[Song], project_root: Path, file_display: str
-) -> list[Finding]:
-    """Catalog Status counts must match actual songbook + playlist ground truth."""
-    findings: list[Finding] = []
-    index_path = file_display
-
-    # The Catalog Status block (the file body under its heading)
-    block = section_block(file_text, r"Catalog Status")
-    if block is None:
-        return findings
-
-    # Check claims of the form: "**Band Name:** **N published tracks**" or "**Band:** N-track playlist"
-    per_band_claims = re.finditer(
-        r"\*\*(?P<band>[^:*]+):\*\*\s*"
-        r"(?:\*\*)?(?P<count>\d+)[-\s](?:published\s+tracks|track\s+playlist)",
-        block,
-        re.IGNORECASE,
-    )
-
-    # Build ground-truth counts per band (from songbook status + playlist files)
-    published_per_band: dict[str, int] = {}
-    all_per_band: dict[str, int] = {}
-    for song in songs:
-        all_per_band[song.band] = all_per_band.get(song.band, 0) + 1
-        if song.is_published:
-            published_per_band[song.band] = published_per_band.get(song.band, 0) + 1
-
-    # Band name in index → band slug mapping. Derived dynamically from
-    # band profile YAMLs at runtime so this works for any project's bands,
-    # not just one specific project's hardcoded list.
-    band_slugs = {name: slug for slug, name in _band_display_names(project_root).items()}
-
-    for match in per_band_claims:
-        band_display = match.group("band").strip()
-        claimed = int(match.group("count"))
-        slug = band_slugs.get(band_display)
-        if slug is None:
-            continue
-
-        # Figure out whether this is a "published tracks" claim or "playlist" claim
-        is_playlist_claim = "playlist" in match.group(0).lower()
-
-        if is_playlist_claim:
-            # Cross-check against the playlist YAML if it exists
-            playlist_path = playlists_dir(project_root) / f"{slug}-playlist.yaml"
-            if playlist_path.exists():
-                try:
-                    playlist = yaml.safe_load(playlist_path.read_text(encoding="utf-8-sig"))
-                except (yaml.YAMLError, OSError, UnicodeDecodeError):
-                    continue
-                # An empty file, or one that is not a mapping with a track list, has no tracks.
-                actual_tracks = len(_playlist_tracks(playlist))
-                if actual_tracks != claimed:
-                    findings.append(
-                        Finding(
-                            category="index_drift",
-                            severity="warning",
-                            path=index_path,
-                            message=(
-                                f"{band_display!r} claimed {claimed}-track playlist "
-                                f"but {playlist_path.name} has {actual_tracks} tracks"
-                            ),
-                        )
-                    )
-        else:
-            actual_published = published_per_band.get(slug, 0)
-            if actual_published != claimed:
-                findings.append(
-                    Finding(
-                        category="index_drift",
-                        severity="error",
-                        path=index_path,
-                        message=(
-                            f"{band_display!r} claimed {claimed} published tracks "
-                            f"but songbook has {actual_published} with status=published + body marker"
-                        ),
-                    )
-                )
-
     return findings
 
 
@@ -983,7 +807,7 @@ def check_companion_files(project_root: Path, since: str | None = None) -> list[
 # ---------------------------------------------------------------------------
 
 
-# The canonical marker from references/completed-wip.md.
+# The canonical marker from references/post-publish.md ("The COMPLETED WIP marker").
 # scan_wip_status.py imports this so there is one marker definition.
 COMPLETED_RE = re.compile(r"^##\s*STATUS:\s*COMPLETED\b.*$", re.IGNORECASE | re.MULTILINE)
 _WIP_REF_RE = re.compile(r"docs/wip-[\w.-]+\.md")
@@ -1309,18 +1133,8 @@ def run_checks(
         return path.read_text(encoding="utf-8"), shown
 
     # A sanctum file that is not there has nothing to check; the report says so
-    # (stats.sanctum_checks_skipped), so a pass is never read as "all eleven ran".
+    # (stats.sanctum_checks_skipped), so a pass is never read as "all nine ran".
     skipped: list[str] = []
-    recent = sanctum_file(RECENTLY_PUBLISHED_FILE)
-    if recent:
-        findings.extend(check_index_recently_published(recent[0], songs, recent[1]))
-    else:
-        skipped.append(RECENTLY_PUBLISHED_FILE)
-    status = sanctum_file(CATALOG_STATUS_FILE)
-    if status:
-        findings.extend(check_index_catalog_counts(status[0], songs, project_root, status[1]))
-    else:
-        skipped.append(CATALOG_STATUS_FILE)
     parked = sanctum_file(PARKED_FILE)
     if parked:
         findings.extend(check_pending_vs_wip(parked[0], project_root, parked[1]))
@@ -1340,7 +1154,7 @@ def run_checks(
         "findings_total": len(findings),
         "findings_error": sum(1 for f in findings if f.severity == "error"),
         "findings_warning": sum(1 for f in findings if f.severity == "warning"),
-        # Sanctum-relative files that were absent, so checks 3, 4 or 8 did not run.
+        # Sanctum-relative files that were absent, so check 6 did not run.
         "sanctum_checks_skipped": skipped,
     }
     return findings, stats
@@ -1421,8 +1235,8 @@ def iso_date(value: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Validate Mac's sanctum (memory/catalog/, memory/work/parked.md) and the "
-            "catalog docs against songbook ground truth."
+            "Validate the catalog docs (playlists, voice files) and Mac's "
+            "memory/work/parked.md against songbook ground truth."
         )
     )
     parser.add_argument(

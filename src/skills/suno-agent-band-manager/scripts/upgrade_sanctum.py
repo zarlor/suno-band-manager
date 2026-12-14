@@ -7,13 +7,12 @@
 the owner's own text into the new format.
 
 The sanctum is `{project-root}/_bmad/memory/suno-agent-band-manager/`. Template
-and creed fixes never reach an existing sanctum on their own: First Breath
+fixes never reach an existing sanctum on their own: First Breath
 (init_sanctum.py) scaffolds only a fresh one. This script compares the live
 sanctum with what the current skill would produce and plans the upgrade. It
 never drops a line of the owner's on its own.
 
-Three texts, not two. For each templated unit (an identity-file section, or a
-whole discipline file) it compares the live text, the text the skill ships now
+Three texts, not two. For each templated unit (an identity-file section) it compares the live text, the text the skill ships now
 and the base: the shipped text the sanctum last took, recorded in
 `memory/.template-base.json` (First Breath, the v2 converter and every upgrade
 write it). From those:
@@ -40,16 +39,31 @@ What it checks:
     Dominion rendered from the access-boundaries template, as First Breath
     does); existing ones are compared section by section
   - the folders: memory/<kind>/, raw/, capabilities/
-  - the disciplines (memory/disciplines/) and incident stories
-    (memory/incidents/) sliced from the skill's authored creed
-    (`_sanctum_seed.CREED_SOURCE_REL`)
-  - CAPABILITIES.md's Built-in section, regenerated from assets/menu.csv
+  - CAPABILITIES.md's Built-in section, regenerated from the skill. The menu
+    is read from capability frontmatter, so an older `## Learned` table is no
+    longer in the template: it is kept as it is, and each row whose
+    capabilities/ file lacks `name`/`description`/`code` frontmatter is listed
+    in `learned_rows_without_frontmatter` (the wake leaves it off the menu
+    until the frontmatter is added; this script never writes it)
+  - memory/disciplines/ and memory/incidents/, which hold only what Mac
+    learned: the disciplines ship as the skill's references/discipline-*.md.
+    A file there whose text is exactly a discipline or story an older skill
+    seeded (its base on record, or a text the skill once shipped) is removed.
+    A file that differs and still carries shipped lines, or whose name is the
+    older one (`research-discipline.md` for `research.md`), is listed in
+    `to_distill`, never removed: Mac cuts it down to the learned part with
+    the owner (--distill). A file of the owner's own that ships nowhere is
+    left as it is.
+  - memory/catalog/, a copy of the songbook an older layout kept: removed
+    (songbook_catalog.py answers catalog questions on demand)
 
 Change kinds:
   create-folder       a memory/<kind>/, raw/ or capabilities/ folder is missing (safe)
-  create-file         an identity file, discipline or incident file is missing (safe)
+  create-file         an identity file is missing                               (safe)
+  remove-file         a discipline or story file holds only shipped text        (safe)
+  remove-folder       memory/catalog/                                           (safe)
   add-section         a template `## ` section the file lacks                   (safe)
-  regenerate-section  CAPABILITIES.md Built-in differs from assets/menu.csv     (safe)
+  regenerate-section  CAPABILITIES.md Built-in differs from the skill's        (safe)
   update-section      untouched older template text, or nothing of the owner's (safe)
   update-file           in it; the new template replaces it
   merge-section       the owner's edits and the new template merged line by     (safe)
@@ -59,12 +73,9 @@ Change kinds:
                         format and applies it with --integrate
 
 Sections the owner grows are never proposed: CREED Mission, PERSONA Evolution
-Log, BOND Owner Summary / Boundaries / Notes, PULSE Owner Preferences,
-CAPABILITIES Learned, and any section the template does not have. Incident
-stories are only ever created, never replaced; when a discipline is to be
-integrated and its incident file is missing, the incident is written as part
-of that integration (the owner's stories go there), not seeded on its own.
-Standing memory files and raw/ are the owner's and Mac's own; never proposed.
+Log, BOND Owner Summary / Boundaries / Notes, PULSE Owner Preferences, an
+older CAPABILITIES Learned table, and any section the template does not have. Standing
+memory files and raw/ are the owner's and Mac's own; never proposed.
 
 An identity file that carries one of the template's `## ` headings twice is
 not compared at all (a note says which): which of the two a change would land
@@ -73,7 +84,7 @@ in is not decidable, so the owner merges them first.
 Every change has an id that stays the same from one plan to the next:
 `<file>#<section-heading-slug>` for a section (`CREED.md#standing-orders`),
 `<file>#<kind>` for a whole file or folder (`HOW-I-REMEMBER.md#create-file`,
-`raw/#create-folder`). An id taken from an earlier plan therefore still names
+`raw/#create-folder`, `memory/catalog/#remove-folder`). An id taken from an earlier plan therefore still names
 the same unit after other changes were applied, or is reported unknown.
 
 Default is a dry run that prints every proposed change with a diff. Then:
@@ -83,11 +94,10 @@ Default is a dry run that prints every proposed change with a diff. Then:
                         owner's lines.
   --integrate ID --text FILE [--also PATH ...] [--dropped FILE]
                         write Mac's integrated text (FILE: the whole section,
-                        heading included, or the whole discipline file) after
+                        heading included) after
                         checking that each of the owner's lines (the change's
                         `owner_lines`) appears in FILE or in an --also file
-                        (sanctum-relative, already written, e.g. the incident
-                        story) or is listed in --dropped, a JSON list of
+                        (sanctum-relative, already written) or is listed in --dropped, a JSON list of
                         {"line": ..., "why": ...} for lines that were earlier
                         shipped wording, not the owner's. Any line unaccounted
                         for refuses the write and is listed. The previous text
@@ -95,10 +105,19 @@ Default is a dry run that prints every proposed change with a diff. Then:
   --keep ID,...         the owner's text stays exactly as it is, on purpose.
                         Records the new template as its base, so the change
                         is not proposed again until the template changes.
+  --distill FILE [--text FILE]
+                        a `to_distill` file, cut down: --text holds what Mac
+                        learned on top of the shipped discipline (the whole
+                        file), written to the entry's `distill_to`; without
+                        --text nothing was learned. Refused when `distill_to`
+                        is another file already there whose lines the text
+                        doesn't carry. The old file goes to raw/ as a
+                        distilled record, then is removed (unless it is
+                        `distill_to` itself, which the text replaces).
 
 Every file touched is backed up first to a sibling
-`.suno-agent-band-manager-upgrade-backup-<stamp>/`, and every write records the
-base, as does any unit found in sync.
+`.suno-agent-band-manager-upgrade-backup-<stamp>/` (a removed folder whole),
+and every write records the base, as does any unit found in sync.
 
 A v1 or v2 store (the legacy `_bmad/_memory/band-manager-sidecar/`) is not
 upgraded here: it converts with migrate_sanctum_to_v7.py.
@@ -107,7 +126,8 @@ Exit codes: 0 for a dry run, or when every named action was done; 1 when an
 action did nothing (a v1/v2 store or no sanctum), named an unknown id, named an
 integrate change for --apply, or an --integrate check failed (the JSON says
 which, in `status`, `unknown_ids`, `needs_integration`, `problems` and
-`unaccounted`); 2 for bad input (a --text or --dropped file that is missing,
+`unaccounted`), or a --distill was refused; 2 for bad input (a --text or
+--dropped file that is missing,
 unreadable or not the JSON list it should be), with the reason on stderr and
 nothing written. `--apply safe` with no safe change pending is
 `nothing-to-apply`, exit 0.
@@ -116,18 +136,18 @@ Usage:
     uv run {skill-root}/scripts/upgrade_sanctum.py --project-root PATH [--sanctum-dir DIR]
         [--apply safe|ID[,ID...]] [--keep ID[,ID...]]
         [--integrate ID --text FILE [--also PATH ...] [--dropped FILE]]
-        [--format text|json]
+        [--distill FILE [--text FILE]] [--format text|json]
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import re
 import shutil
 import sys
-import warnings
 from datetime import date, datetime
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -142,6 +162,15 @@ def _load_sanctum_seed():
 
 
 _seed = _load_sanctum_seed()
+
+def _load_frontmatter():
+    spec = spec_from_file_location("frontmatter", Path(__file__).resolve().parent / "frontmatter.py")
+    mod = module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_frontmatter = _load_frontmatter()
 
 BORN_RE = re.compile(r"\*\*Born:\*\*\s*(\d{4}-\d{2}-\d{2})")
 PREAMBLE = _seed.PREAMBLE
@@ -165,8 +194,28 @@ PROTECTED = {
 # Sections generated from the skill, never owner content: refreshing them is safe.
 GENERATED = {"CAPABILITIES.md": {"## Built-in"}}
 FOLDERS = ["raw", "capabilities", *(f"memory/{kind}" for kind in _seed.MEMORY_KINDS)]
-DISCIPLINES_DIR = "memory/disciplines/"
-INCIDENTS_DIR = "memory/incidents/"  # stories: only ever created
+LEARNED_DIRS = ("memory/disciplines", "memory/incidents")
+CATALOG_DIR = "memory/catalog"
+# A shipped line long enough that a learned file only holds it by carrying the
+# shipped text over.
+SHIPPED_LINE_MIN = 40
+# The first 16 hex digits of sha256(norm(text)) of every discipline and story
+# file a released skill seeded into memory/disciplines/ and memory/incidents/.
+# A file with one of these texts is shipped text nobody changed.
+SEEDED_TEXTS = frozenset({
+    "03a8c54e973a509b", "069d781bd02c2377", "0b6e3118c80d4b27", "0beb20e61f7a3d3d",
+    "0c039fc515829f73", "20773fe1b1cc6255", "21153eaa33ff2138", "2c402a6a1bad58d6",
+    "2e173a5077078586", "31dd0d2f459493b8", "3bc07094a13af4e1", "41835f63d852f3c5",
+    "43acb895643cb30e", "4bc00c4821b6fbaa", "512736d9ee04a98a", "53b9fbb2ce5d5b9b",
+    "5427c84707e9eba6", "59db90bda169a939", "5a6b04b3d23d5dd2", "5e06bc0e338632c1",
+    "653e2c07951cb085", "6d5ac76267fa6a6b", "7655bfd90fcf7cbf", "77f3ffbea08e16c4",
+    "834dc2b3b60b6b60", "84f58ea08e980bab", "862602c6b2910f87", "922f157ed63c0ac3",
+    "9f1e21b7546db0c7", "a7203e50e7cdbbc2", "af7867a0c486a5b9", "b770b7e51128642a",
+    "bb2186232d531228", "c41c58a02eeef233", "cac1c1e0ba513264", "cacaf68ba3763023",
+    "dabeb3c1914bf161", "e3a0c6a70fb41fa2", "e61971fdd5c22fdc", "e75f39ca52af9acb",
+    "e7f80a97d052ed5c", "ebc3465ec52e8e3a", "ef613a14062fd047", "f5e00acb2053d750",
+    "ff6bfe5913cd9499",
+})
 OLD_STORE_MARKERS = ("INDEX.md", "MEMORY.md", "access-boundaries.md")
 UNIT_KINDS = ("update", "merge", "integrate")
 MARKDOWN_LEAD_RE = re.compile(r"^(?:[#>*+\-|]+\s*|\d+[.)]\s+|_+(?=\S))+")
@@ -329,23 +378,53 @@ def expected_identity(project_root: Path, sanctum: Path, skill_path: Path) -> tu
             expected[out_name] = _seed.substitute_vars(path.read_text(encoding="utf-8"), variables)
         else:
             notes.append(f"assets/{template} not found; {out_name} not checked.")
-    csv_path = _seed.find_menu_csv(skill_path)
-    if csv_path:
-        expected["CAPABILITIES.md"] = _seed.generate_capabilities_md(_seed.menu_rows(csv_path))
-    else:
-        notes.append("assets/menu.csv not found; CAPABILITIES.md left as is.")
+    expected["CAPABILITIES.md"] = _seed.generate_capabilities_md()
     return expected, notes
 
 
-def expected_disciplines(skill_path: Path) -> tuple[dict, list[str]]:
-    """{sanctum-relative path: text} for memory/disciplines/ and memory/incidents/."""
-    creed = _seed.creed_source(skill_path)
-    if not creed.is_file():
-        return {}, [f"{_seed.CREED_SOURCE_LABEL} not found; disciplines not checked."]
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        files = _seed.discipline_files(creed.read_text(encoding="utf-8"))
-    return files, sorted({str(w.message) for w in caught})
+def text_id(text: str) -> str:
+    return hashlib.sha256(norm(text).encode("utf-8")).hexdigest()[:16]
+
+
+def shipped_lines(skill_path: Path) -> dict[str, set[str]]:
+    """{references/discipline-<name>.md: its line keys long enough to tell carried-over text}."""
+    out: dict[str, set[str]] = {}
+    for path in sorted((skill_path / "references").glob("discipline-*.md")):
+        keys = {line_key(l) for l in path.read_text(encoding="utf-8").splitlines()}
+        out[f"references/{path.name}"] = {k for k in keys if len(k) >= SHIPPED_LINE_MIN}
+    return out
+
+
+def plan_learned(sanctum: Path, skill_path: Path, base: dict, notes: list[str]) -> tuple[list[dict], list[dict]]:
+    """(remove-file changes, to_distill entries) for memory/disciplines/ and memory/incidents/."""
+    changes: list[dict] = []
+    to_distill: list[dict] = []
+    shipped = shipped_lines(skill_path)
+    for folder in LEARNED_DIRS:
+        for path in sorted((sanctum / folder).glob("*.md")) if (sanctum / folder).is_dir() else []:
+            rel = f"{folder}/{path.name}"
+            live = _read_live(path, rel, notes)
+            if live is None:
+                continue
+            seeded = base.get(rel)
+            if text_id(live) in SEEDED_TEXTS or (seeded and norm(seeded["text"]) == norm(live)):
+                changes.append({"file": rel, "kind": "remove-file", "heading": None, "safe": True,
+                                "live": live, "diff": diff_text(live, "", rel, "live", "removed")})
+                continue
+            name = _seed.discipline_name(path.stem)
+            reference = f"references/discipline-{name}.md"
+            keys = {line_key(l) for l in live.splitlines()}
+            carried = {ref: len(keys & lines) for ref, lines in shipped.items() if keys & lines}
+            distill_to = f"{folder}/{name}.md"
+            if carried or (reference in shipped and rel != distill_to):
+                to_distill.append({
+                    "file": rel,
+                    "distill_to": distill_to,
+                    "reference": reference if reference in shipped else None,
+                    "shipped_lines": sum(carried.values()),
+                    "carried_from": sorted(carried),
+                })
+    return changes, to_distill
 
 
 # ---------------------------------------------------------------------------
@@ -560,43 +639,11 @@ def plan(project_root: Path, sanctum: Path, skill_path: Path) -> dict:
         kept.extend(file_kept)
         synced.update(file_synced)
 
-    disciplines, discipline_notes = expected_disciplines(skill_path)
-    notes.extend(discipline_notes)
-    integrating: dict[str, dict] = {}
-    for rel, new_text in disciplines.items():
-        if rel.startswith(INCIDENTS_DIR):
-            continue
-        path = sanctum / rel
-        if not path.is_file():
-            changes.append({"file": rel, "kind": "create-file", "heading": None, "safe": True,
-                            "new": new_text, "diff": diff_text("", new_text, rel)})
-            continue
-        live = _read_live(path, rel, notes)
-        if live is None:
-            continue
-        if norm(live) == norm(new_text):
-            synced[rel] = new_text
-            continue
-        change = _unit_change(rel, None, live, new_text, base.get(rel))
-        if change is None:
-            continue
-        if change["kind"] == "kept":
-            kept.append(f"{rel} (kept on purpose)")
-            continue
-        changes.append(change)
-        if change["kind"] == "integrate-file":
-            integrating[rel.rsplit("/", 1)[1]] = change
-    for rel, new_text in disciplines.items():
-        if not rel.startswith(INCIDENTS_DIR) or (sanctum / rel).is_file():
-            continue
-        owner = integrating.get(rel.rsplit("/", 1)[1])
-        if owner is not None:
-            # The owner's stories for this discipline go here as part of its integration.
-            owner["incident"] = rel
-            owner["incident_template"] = new_text
-            continue
-        changes.append({"file": rel, "kind": "create-file", "heading": None, "safe": True,
-                        "new": new_text, "diff": diff_text("", new_text, rel)})
+    learned_changes, to_distill = plan_learned(sanctum, skill_path, base, notes)
+    changes.extend(learned_changes)
+    if (sanctum / CATALOG_DIR).is_dir():
+        changes.append({"file": CATALOG_DIR + "/", "kind": "remove-folder", "heading": None, "safe": True,
+                        "diff": f"-{CATALOG_DIR}/ (generated from the songbook; songbook_catalog.py answers on demand)\n"})
 
     used: set[str] = set()
     for change in changes:
@@ -610,17 +657,59 @@ def plan(project_root: Path, sanctum: Path, skill_path: Path) -> dict:
         "has_base_record": bool(base),
         "changes": changes,
         "owner_sections_kept": kept,
+        "to_distill": to_distill,
+        "learned_rows_without_frontmatter": learned_rows_without_frontmatter(sanctum),
         "synced": synced,
         "notes": notes,
     }
 
 
+# A learned capability's file needs these keys for the wake to put it on the menu.
+CAPABILITY_KEYS = ("name", "description", "code")
+LEARNED_ROW_RE = re.compile(r"^\|\s*\[?([A-Za-z0-9]+)\]?\s*\|\s*([^|]*?)\s*\|.*?`?(capabilities/[^`|\s]+\.md)`?")
+
+
+def learned_rows_without_frontmatter(sanctum: Path) -> list[dict]:
+    """Rows of an older CAPABILITIES.md `## Learned` table whose file the menu cannot read.
+
+    The menu comes from capability frontmatter now, so a row registered only in
+    the table is off the menu until its file carries `name`, `description` and
+    `code`. Listed for Mac or the owner to add; nothing is written here.
+    """
+    path = sanctum / "CAPABILITIES.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    body = dict(split(text)).get("## Learned", "")
+    rows: list[dict] = []
+    for line in body.splitlines():
+        match = LEARNED_ROW_RE.match(line.strip())
+        if not match:
+            continue
+        code, name, rel = match.groups()
+        target = sanctum / rel
+        if not target.is_file():
+            rows.append({"code": code, "name": name, "file": rel, "missing": "file", "keys": list(CAPABILITY_KEYS)})
+            continue
+        try:
+            fields = _frontmatter.load(_frontmatter.split(target.read_text(encoding="utf-8"))[0])
+        except (ValueError, OSError, UnicodeDecodeError):
+            fields = {}
+        absent = [key for key in CAPABILITY_KEYS if not str(fields.get(key) or "").strip()]
+        if absent:
+            rows.append({"code": code, "name": name, "file": rel, "missing": "frontmatter", "keys": absent})
+    return rows
+
+
 def pending_summary(report: dict) -> dict:
-    """Counts for the wake: safe changes pending and integrations waiting on Mac."""
+    """For the wake: safe changes pending, integrations and files to distill waiting on Mac."""
     changes = report.get("changes", [])
     return {
         "safe": sum(1 for c in changes if c.get("safe")),
         "integrate": [c["id"] for c in changes if c["kind"].startswith("integrate")],
+        "to_distill": [d["file"] for d in report.get("to_distill", [])],
+        "learned_rows_without_frontmatter": [r["file"] for r in report.get("learned_rows_without_frontmatter", [])],
     }
 
 
@@ -655,6 +744,24 @@ class Writer:
         shutil.copy2(path, self.backup / rel)
         self.backed.add(rel)
 
+    def back_up_tree(self, rel: str) -> None:
+        path = self.sanctum / rel
+        if rel in self.backed or not path.is_dir():
+            return
+        shutil.copytree(path, self.backup / rel, dirs_exist_ok=True)
+        self.backed.add(rel)
+
+    def remove(self, rel: str) -> None:
+        """Back the file or folder up, then remove it and its base record."""
+        path = self.sanctum / rel
+        if path.is_dir():
+            self.back_up_tree(rel)
+            shutil.rmtree(path)
+        elif path.exists():
+            self.back_up(rel)
+            path.unlink()
+        self.base.pop(rel, None)
+
     def record(self, key: str, text: str, status: str = "taken") -> None:
         self.base[key] = {"text": text, "status": status, "date": self.today}
 
@@ -677,7 +784,7 @@ class Writer:
         sections[i] = (change["heading"], text)
         path.write_text(join(sections), encoding="utf-8")
 
-    def archive(self, change: dict, distilled_to: list[str], dropped: list[dict]) -> str:
+    def archive(self, change: dict, distilled_to: list[str], dropped: list[dict], what: str = "template upgrade") -> str:
         """The unit's previous text into raw/, marked distilled into where it went."""
         slug = _seed._slug(change["key"].replace("/", " ").replace("#", " "))
         rel = f"raw/{self.today}-upgrade-{slug}.md"
@@ -687,8 +794,8 @@ class Writer:
             n += 1
         lines = [
             "---", "status: distilled", f"distilled_to: {json.dumps(distilled_to)}",
-            f"note: \"{change['key']} before the {self.today} template upgrade; its lines were carried "
-            "into the new format (checked by upgrade_sanctum.py --integrate).\"",
+            f"note: \"{change['key']} before the {self.today} {what}; its lines were carried "
+            f"into the new format (checked by upgrade_sanctum.py).\"",
             "---", "", f"# {change['key']} — before the {self.today} upgrade", "", change["live"].rstrip(), "",
         ]
         if dropped:
@@ -740,8 +847,10 @@ def apply_changes(sanctum: Path, report: dict, selection: set[str], today: str |
                 continue  # appeared since planning; never overwrite
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(change["new"], encoding="utf-8")
-            if not change["file"].startswith(INCIDENTS_DIR) and change["file"] != "CAPABILITIES.md":
+            if change["file"] != "CAPABILITIES.md":
                 writer.record_file(change["file"], change["new"])
+        elif kind in ("remove-file", "remove-folder"):
+            writer.remove(change["file"].rstrip("/"))
         elif kind == "add-section":
             writer.back_up(change["file"])
             sections = split(path.read_text(encoding="utf-8"))
@@ -826,6 +935,38 @@ def integrate_change(sanctum: Path, report: dict, change_id: str, text: str,
             "archived_to": raw, "backup_path": writer.backup_path}
 
 
+def distill_file(sanctum: Path, report: dict, rel: str, text: str | None, today: str | None = None) -> dict:
+    """Replace a to_distill file by what Mac learned on top of the shipped discipline."""
+    entry = next((d for d in report.get("to_distill", []) if d["file"] == rel), None)
+    if entry is None:
+        return {**report, "status": "nothing-distilled", "unknown_ids": [rel]}
+    target = entry["distill_to"]
+    problems: list[str] = []
+    unaccounted: list[str] = []
+    learned = (text or "").strip()
+    existing = sanctum / target
+    if target != rel and existing.is_file():
+        if not learned:
+            problems.append(f"{target} already exists: give --text with its lines and anything else learned")
+        else:
+            have = flat(learned)
+            unaccounted = [line.strip() for line in existing.read_text(encoding="utf-8").splitlines()
+                           if line_key(line) and line_key(line) not in have]
+    if problems or unaccounted:
+        return {**report, "status": "distill-refused", "distilled": [], "unknown_ids": [],
+                "problems": problems, "unaccounted": unaccounted}
+    writer = Writer(sanctum, report, today)
+    live = (sanctum / rel).read_text(encoding="utf-8")
+    raw = writer.archive({"key": rel, "live": live}, [target] if learned else [], [], "distillation")
+    if learned:
+        writer.write_unit({"file": target, "heading": None}, learned + "\n")
+    if target != rel or not learned:
+        writer.remove(rel)
+    writer.save()
+    return {**report, "status": "distilled", "distilled": [rel], "written": target if learned else None,
+            "unknown_ids": [], "archived_to": raw, "backup_path": writer.backup_path}
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -850,6 +991,16 @@ def render_text(report: dict) -> str:
     if report.get("owner_sections_kept"):
         out.append("Owner sections kept as they are:")
         out += [f"  = {k}" for k in report["owner_sections_kept"]]
+    if report.get("to_distill"):
+        out.append("To distill with the owner (cut down to what was learned on top of the shipped discipline):")
+        for d in report["to_distill"]:
+            ref = d["reference"] or "no shipped discipline of that name"
+            out.append(f"  ~ {d['file']} -> {d['distill_to']} ({d['shipped_lines']} shipped line(s); {ref})")
+    if report.get("learned_rows_without_frontmatter"):
+        out.append("Learned capabilities the menu cannot read (add the frontmatter to the file):")
+        for row in report["learned_rows_without_frontmatter"]:
+            what = "file missing" if row["missing"] == "file" else "no " + "/".join(row["keys"])
+            out.append(f"  ? [{row['code']}] {row['name']} — {row['file']} ({what})")
     for note in report.get("notes", []):
         out.append(f"  ! {note}")
     if report["status"] == "applied":
@@ -860,13 +1011,22 @@ def render_text(report: dict) -> str:
     if report["status"] == "integrated":
         out.append(f"Integrated: {', '.join(report['integrated'])}; previous text in {report['archived_to']}")
         out.append(f"Backup: {report.get('backup_path')}")
+    if report["status"] == "distilled":
+        out.append(f"Distilled: {', '.join(report['distilled'])}; previous text in {report['archived_to']}")
+        out.append(f"Backup: {report.get('backup_path')}")
+    if report["status"] == "distill-refused":
+        out.append("Distillation refused; nothing was written.")
+        out += [f"  ! {p}" for p in report.get("problems", [])]
+        if report.get("unaccounted"):
+            out.append("  Lines of the existing file not found in the text:")
+            out += [f"    - {line}" for line in report["unaccounted"]]
     if report["status"] == "integration-refused":
         out.append("Integration refused; nothing was written.")
         out += [f"  ! {p}" for p in report.get("problems", [])]
         if report.get("unaccounted"):
             out.append("  Owner lines not found in the text, an --also file or --dropped:")
             out += [f"    - {line}" for line in report["unaccounted"]]
-    if report["status"] in ("nothing-applied", "nothing-kept", "nothing-integrated"):
+    if report["status"] in ("nothing-applied", "nothing-kept", "nothing-integrated", "nothing-distilled"):
         out.append("Nothing was done: no change this plan proposes was named for that action.")
     if report["status"] == "nothing-to-apply":
         out.append("Nothing to apply: no safe change is pending.")
@@ -883,14 +1043,12 @@ def render_text(report: dict) -> str:
                     out += ["What the template changed since this sanctum took it:", c["template_diff"].rstrip(), ""]
                 out += ["The owner's lines to carry into the new format:"]
                 out += [f"  | {line}" for line in c.get("owner_lines", [])]
-                if c.get("incident"):
-                    out.append(f"Stories go to {c['incident']} (missing; write it as part of this integration).")
                 out += ["", "Live vs the new template:"]
             out.append(c["diff"].rstrip())
         out += [
             "",
             "Nothing was written. --apply safe writes the safe changes (folders, missing files, additions, "
-            "the generated roster, updates and clean merges); each integrate change goes through "
+            "the generated roster, removals of shipped text, updates and clean merges); each integrate change goes through "
             "--integrate ID --text FILE once its lines are carried into the new format, or --keep ID when "
             "the owner's text stays as it is.",
         ]
@@ -916,17 +1074,27 @@ def main() -> int:
     parser.add_argument("--apply", default=None, help="'safe' and/or comma-separated change ids. Omit for a dry run.")
     parser.add_argument("--keep", default=None, help="Comma-separated change ids whose live text stays, on purpose.")
     parser.add_argument("--integrate", default=None, help="One change id to write from --text.")
-    parser.add_argument("--text", default=None, help="File holding the integrated section or discipline file.")
+    parser.add_argument("--text", default=None,
+                        help="With --integrate: the integrated section. With --distill: the learned file.")
     parser.add_argument("--also", action="append", default=[],
                         help="Sanctum-relative file that also received the owner's lines (repeatable).")
     parser.add_argument("--dropped", default=None,
                         help='JSON file: [{"line": ..., "why": ...}] for lines that were earlier shipped wording.')
+    parser.add_argument("--distill", default=None, metavar="FILE",
+                        help="A to_distill file (sanctum-relative) to replace by what was learned (--text).")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format.")
     args = parser.parse_args()
+    if args.distill and (args.integrate or args.apply is not None or args.keep is not None):
+        parser.error("--distill runs on its own")
 
     # Inputs are read before anything is planned or written, so a bad path
     # stops the run with a reason instead of a traceback after a --keep landed.
     text, dropped = None, []
+    if args.distill and args.text:
+        try:
+            text = Path(args.text).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            parser.error(f"--text {args.text} could not be read: {exc}")
     if args.integrate:
         if not args.text:
             parser.error("--integrate needs --text FILE")
@@ -948,7 +1116,9 @@ def main() -> int:
     skill_path = Path(args.skill_path).resolve() if args.skill_path else Path(__file__).resolve().parent.parent
 
     report = unconverted_store_refusal(sanctum, located) or plan(project_root, sanctum, skill_path)
-    acting = any(v is not None for v in (args.apply, args.keep, args.integrate))
+    acting = any(v is not None for v in (args.apply, args.keep, args.integrate, args.distill))
+    if report["status"] == "dry-run" and args.distill:
+        report = distill_file(sanctum, report, args.distill.strip(), text)
     if report["status"] == "dry-run":
         if args.keep is not None:
             report = keep_changes(sanctum, report, _ids(args.keep))
@@ -984,7 +1154,7 @@ def exit_code(report: dict, acting: bool) -> int:
         return 0
     if report.get("unknown_ids") or report.get("needs_integration"):
         return 1
-    return 0 if report["status"] in ("applied", "nothing-to-apply", "kept", "integrated") else 1
+    return 0 if report["status"] in ("applied", "nothing-to-apply", "kept", "integrated", "distilled") else 1
 
 
 if __name__ == "__main__":

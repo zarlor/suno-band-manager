@@ -58,7 +58,7 @@ def make_v7_project(root):
         (sanctum / name).write_text(f"# {name}\n", encoding="utf-8")
     (sanctum / "CREED.md").write_text(V7_CREED, encoding="utf-8")
     (sanctum / "BOND.md").write_text("# Bond\n\n## Owner Summary\n\n- **Name:** Sam\n", encoding="utf-8")
-    for kind in ("work", "owner", "bands", "catalog", "module", "disciplines", "incidents", "chronology", "sessions"):
+    for kind in ("work", "owner", "bands", "module", "disciplines", "incidents", "chronology", "sessions"):
         (sanctum / "memory" / kind).mkdir(parents=True, exist_ok=True)
     (sanctum / "raw").mkdir()
     (sanctum / "capabilities").mkdir()
@@ -107,7 +107,7 @@ class TempDirMixin:
 
 
 # ---------------------------------------------------------------------------
-# A synthetic skill folder: small templates, a menu and a creed source, so the
+# A synthetic skill folder: small templates and a creed source, so the
 # sanctum scripts are tested on inputs the tests own, never on the wording of
 # the shipped prompt files.
 # ---------------------------------------------------------------------------
@@ -124,14 +124,6 @@ def load_script(module_name, filename):
     spec.loader.exec_module(module)
     return module
 
-
-SKILL_MENU_CSV = (
-    "code,name,description,action,skill,prompt\n"
-    'CS,Create Song,"Create a song package.",create-song,,references/create-song.md\n'
-    'RS,Refine Song,"Refine a song.",refine-song,,references/refine-song.md\n'
-    'MB,Manage Bands,"Manage band profiles.",manage-profiles,suno-band-profile-manager,\n'
-    'AA,Analyze Audio,"Measure a render.",analyze-audio,suno-feedback-elicitor,\n'
-)
 
 SKILL_ASSETS = {
     "PERSONA-template.md": """# Mac — Persona
@@ -305,7 +297,6 @@ _(empty — a Pulse wake stages its report here)_
 
 - Check a path with `{skill-root}/scripts/validate_path.py`.
 """,
-    "menu.csv": SKILL_MENU_CSV,
 }
 
 SKILL_CREED = """# Creed source (synthetic)
@@ -355,12 +346,28 @@ def creed_source(skill):
     return load_script("_sanctum_seed", "_sanctum_seed.py").creed_source(skill)
 
 
+# The synthetic skill's shipped disciplines (references/discipline-<name>.md).
+# Lines of 40 characters or more count as shipped text a learned file carried over.
+SKILL_DISCIPLINES = {
+    "thematic": (
+        "# Thematic Discipline — Read the Songbook Before Making Thematic Claims\n\n"
+        "Read the dossier first, every time, before any thematic claim.\n\n"
+        "## Steps\n\n"
+        "1. Open the songbook and read the band's entries in full.\n"
+    ),
+    "research": "# Research Discipline\n\nLook it up before you claim it, and name the source you used.\n",
+}
+
+
 def make_skill(root, name="skill"):
     """Build the synthetic skill under `root/<name>`; returns its path."""
     skill = Path(root) / name
     (skill / "assets").mkdir(parents=True)
     for filename, text in SKILL_ASSETS.items():
         (skill / "assets" / filename).write_text(text, encoding="utf-8")
+    (skill / "references").mkdir()
+    for discipline, text in SKILL_DISCIPLINES.items():
+        (skill / "references" / f"discipline-{discipline}.md").write_text(text, encoding="utf-8")
     creed = creed_source(skill)
     creed.parent.mkdir(parents=True, exist_ok=True)
     creed.write_text(SKILL_CREED, encoding="utf-8")

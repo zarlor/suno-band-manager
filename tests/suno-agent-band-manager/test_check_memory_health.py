@@ -102,16 +102,14 @@ class CheckMemoryHealthTests(TempDirMixin, unittest.TestCase):
         self.assertIn("appended to", result["recommendation"])
 
     def test_non_standing_folders_are_not_measured(self):
-        """chronology/, sessions/, incidents/, the generated catalog/ and the disciplines
-        are never flagged for length; a new kind of folder is."""
+        """chronology/, sessions/ and incidents/ are never flagged for length; a new
+        kind of folder is, and so is a learned discipline that keeps growing."""
         v7_project = self.make_v7_project()
         root, sanctum = v7_project
         for rel in (
             "memory/chronology/2026-04-01-long-milestone.md",
             "memory/sessions/2026-10-02-long-session.md",
             "memory/incidents/workshop-capture.md",
-            "memory/catalog/status.md",
-            "memory/disciplines/thematic-discipline.md",
         ):
             _w(sanctum / rel, "line\n" * 200)
         _w(sanctum / "raw" / "2026-05-27-session-log.md", "---\nstatus: distilled\n---\n" + "x" * 50000)
@@ -119,8 +117,9 @@ class CheckMemoryHealthTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(result["standing_too_long"], [])
         _w(sanctum / "memory" / "gear" / "studio.md", "line\n" * 61)
         _w(sanctum / "memory" / "pending.md", "p" * 4001)
+        _w(sanctum / "memory" / "disciplines" / "thematic.md", "line\n" * 61)
         flagged = [f["file"] for f in mod.check_health(sanctum, root)["standing_too_long"]]
-        self.assertEqual(flagged, ["memory/gear/studio.md", "memory/pending.md"])
+        self.assertEqual(flagged, ["memory/disciplines/thematic.md", "memory/gear/studio.md", "memory/pending.md"])
 
     def test_undistilled_raw(self):
         v7_project = self.make_v7_project()

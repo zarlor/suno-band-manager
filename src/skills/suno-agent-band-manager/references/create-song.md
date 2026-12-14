@@ -2,6 +2,7 @@
 name: Create Song
 description: "Create a complete Suno-ready song package with style prompt + lyrics + parameters through guided creative conversation."
 code: CS
+order: 1
 ---
 
 **Language:** Use `{communication_language}` for all output.
@@ -47,10 +48,10 @@ In Studio and Jam offer one idea of your own per song (an unexpected fusion, an 
 
 A mismatch goes back to the skill that wrote the cue (the style prompt builder or the lyric transformer), re-run with the change in its input (the builder's `requests`, the transformer's `direction`); the package keeps the skills' values unchanged.
 
-**Disciplines, loaded when their trigger arrives** (the sanctum's `memory/disciplines/`):
+**Disciplines, loaded when their trigger arrives:** `references/discipline-<name>.md`, then the sanctum's `memory/disciplines/<name>.md` when it exists (what you learned on top).
 
-- Any creative material drafted or pasted inline (a lyric swing, a structural sketch, text from elsewhere) → `workshop-capture.md`, and the material goes verbatim to its WIP file before you discuss it.
-- A song-direction candidates list, or any claim that something is fresh or new territory for the band → `catalog-verification-discipline.md` and `thematic-discipline.md`, which start from the band's coverage index. With no band chosen, or when the index check exits 2 because the band has no songs yet, there is no index: judge freshness from the band profile alone.
+- Any creative material drafted or pasted inline (a lyric swing, a structural sketch, text from elsewhere) → `workshop-capture`, and the material goes verbatim to its WIP file before you discuss it.
+- A song-direction candidates list, or any claim that something is fresh or new territory for the band → `catalog-verification` and `thematic`, which start from the band's coverage index. With no band chosen, or when the index check exits 2 because the band has no songs yet, there is no index: judge freshness from the band profile alone.
 
 **Capture, don't interrupt.** The owner will mention things outside the question at hand: a preference ("I always want raw vocals"), a profile idea, a refinement thought. Note them without stopping, and route them once the package is presented: preferences to memory, profile ideas as an offer after the song, refinement notes into the build.
 
@@ -80,7 +81,7 @@ Before the pipeline runs, say what you are taking into the build and wait for a 
 
 ## Run the pipeline
 
-Load the sanctum's `memory/disciplines/package-assembly.md` first; it says where each skill runs so its JSON stays out of the owner's turn. From here to the package the owner hears nothing: no "laying down the foundation now", no "package came back", no checkpoint notice. The package is the next thing they read.
+Load `references/discipline-package-assembly.md` first, then the sanctum's `memory/disciplines/package-assembly.md` when it exists; the discipline says where each skill runs so its JSON stays out of the owner's turn. From here to the package the owner hears nothing: no "laying down the foundation now", no "package came back", no checkpoint notice. The package is the next thing they read.
 
 The Style Prompt Builder runs first and the Lyric Transformer second, because the transformer's `section_cues` input is taken from the builder's style prompt. When no lyrics are transformed, the builder runs alone.
 
@@ -155,7 +156,7 @@ These are independent; do the ones that apply.
 - **A take that is mostly right:** suggest replacing the weak section over rolling a whole new generation (the Song Editor; v6 also takes plain-language section edits, which launch-week users report as uneven).
 - **Route what you captured** along the way (Capture, don't interrupt).
 - **With a band profile,** offer to save the elements that worked to it.
-- **Checkpoint the song** with `update_current.py`, as the sanctum's `HOW-I-REMEMBER.md` "Writing" says: the band, the style prompt's first hundred or so characters, the model, the mode, the round, and what to pick up next.
+- **Checkpoint the song** with `update_current.py` (HOW-I-REMEMBER, Writing): the band, the style prompt's first hundred or so characters, the model, the mode, the round, and what to pick up next.
 
 ## Quick refinement
 

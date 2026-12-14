@@ -4,16 +4,14 @@
 # ///
 """Tests for _sanctum_seed.py — the shared seeding logic.
 
-This is the single source of the creed-sharding, Dominion rendering, sanctum
-classification, config and roster logic that the waking, birth, migration and
-upgrade scripts depend on, so it is tested directly here. The inputs are
-synthetic (helpers.make_skill and inline text); one smoke test runs the
-slicing on the shipped creed and checks shape only.
+This is the single source of the v2 creed sharding, Dominion rendering, sanctum
+classification, config, memory-file and discipline naming logic that the
+waking, birth, migration and upgrade scripts depend on, so it is tested
+directly here. The inputs are synthetic (helpers.make_skill and inline text).
 """
 
 from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "src" / "skills" / "suno-agent-band-manager" / "scripts"  # the scripts under test
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -21,7 +19,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_resolver import install_resolver  # noqa: E402
-from helpers import SKILL_CREED, TempDirMixin, creed_source, load_script, make_skill  # noqa: E402
+from helpers import SKILL_CREED, TempDirMixin, load_script, make_skill  # noqa: E402
 
 SCRIPTS_DIR = SCRIPTS_DIR
 SKILL_DIR = SCRIPTS_DIR.parent
@@ -40,25 +38,22 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         self.out = self.tmp_path / "out"
         self.out.mkdir()
 
-    def run_cli(self, *argv):
-        with patch.object(sys, "argv", ["_sanctum_seed.py", *argv]), self.capsys():
-            code = mod.main()
-        return code, self.capsys.readouterr()
-
     # --- the creed source ---------------------------------------------------
 
     def test_creed_source_is_defined_once_and_followed(self):
-        """Every seeding entry point reads the creed at CREED_SOURCE_REL under the skill."""
+        """The v1 -> v2 converter reads a creed at CREED_SOURCE_REL under the skill."""
         self.assertEqual(mod.creed_source(self.skill), self.skill.joinpath(*mod.CREED_SOURCE_REL))
         self.assertEqual(mod.CREED_SOURCE_LABEL, "/".join(mod.CREED_SOURCE_REL))
         moved = self.tmp_path / "moved-skill"
         with patch.object(mod, "CREED_SOURCE_REL", ("assets", "creed-source.md")):
-            target = mod.creed_source(moved)
-            self.assertEqual(target, moved / "assets" / "creed-source.md")
-            target.parent.mkdir(parents=True)
-            target.write_text(SKILL_CREED, encoding="utf-8")
-            written = mod.write_disciplines(self.out, moved)
-        self.assertIn("memory/disciplines/research-discipline.md", written)
+            self.assertEqual(mod.creed_source(moved), moved / "assets" / "creed-source.md")
+
+    def test_the_shipped_skill_has_no_creed_source(self):
+        """The disciplines ship as references: nothing seeds them into a v7 sanctum."""
+        self.assertFalse(mod.creed_source(SKILL_DIR).exists())
+        self.assertTrue(sorted((SKILL_DIR / "references").glob("discipline-*.md")))
+        for name in ("write_disciplines", "discipline_files", "write_creed_shards", "main"):
+            self.assertFalse(hasattr(mod, name), name)
 
     # --- v2 shards ----------------------------------------------------------
 
@@ -79,20 +74,6 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
     def test_shard_creed_without_stories_writes_a_placeholder_log(self):
         shards = mod.shard_creed("## Research Discipline\n\nLook it up.\n")
         self.assertIn("_No verbose incident narratives extracted._", shards["creed-incident-log.md"])
-
-    def test_write_creed_shards_writes_all_and_respects_only_missing(self):
-        written = mod.write_creed_shards(self.out, self.skill)
-        self.assertEqual(sorted(written), sorted(mod.shard_creed(SKILL_CREED)))
-        for name in written:
-            self.assertTrue((self.out / name).read_text(encoding="utf-8").strip())
-        (self.out / "creed-disciplines.md").write_text("grown\n", encoding="utf-8")
-        (self.out / "creed-workshop-capture.md").unlink()
-        self.assertEqual(mod.write_creed_shards(self.out, self.skill, only_missing=True), ["creed-workshop-capture.md"])
-        self.assertEqual((self.out / "creed-disciplines.md").read_text(encoding="utf-8"), "grown\n")
-
-    def test_write_creed_shards_missing_creed_returns_empty(self):
-        self.assertEqual(mod.write_creed_shards(self.out, self.tmp_path / "no-skill"), [])
-        self.assertEqual(mod.write_disciplines(self.out, self.tmp_path / "no-skill"), [])
 
     # --- access boundaries and the Dominion ---------------------------------
 
@@ -164,118 +145,51 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         self.assertNotIn("# Synthetic Boundaries", body)  # the template's own title stays out
         self.assertIn("reinstall", mod.render_dominion(self.out, VARS))  # no template: says so
 
-    # --- v7 disciplines and incidents ---------------------------------------
+    # --- v7 memory files and discipline names -----------------------------
 
-    def test_discipline_files_one_per_routed_section(self):
-        files = mod.discipline_files(SKILL_CREED)
-        self.assertEqual(sorted(files), [
-            "memory/disciplines/package-assembly.md",
-            "memory/disciplines/research-discipline.md",
-            "memory/disciplines/thematic-discipline.md",
-            "memory/disciplines/workshop-capture.md",
-            "memory/incidents/thematic-discipline.md",
-            "memory/incidents/workshop-capture.md",
-        ])
-        self.assertEqual(files["memory/disciplines/research-discipline.md"],
-                         "# Research Discipline\n\nLook it up before you claim it.\n")
-        self.assertEqual(mod.discipline_file("Thematic Discipline — Read the Songbook"), "thematic-discipline.md")
-        self.assertEqual(mod.discipline_file("Package Assembly Rule — anything"), "package-assembly.md")
+    def test_discipline_name_from_a_heading_or_an_older_file_stem(self):
+        for given, name in (
+            ("Research Discipline", "research"),
+            ("Thematic Discipline — Read the Songbook", "thematic"),
+            ("Catalog Verification Discipline — Grep First", "catalog-verification"),
+            ("Workshop Capture Discipline — Verbatim", "workshop-capture"),
+            ("Package Assembly Rule — anything", "package-assembly"),
+            ("Milestone Auto-Save", "milestone-auto-save"),
+            ("research-discipline", "research"),
+            ("document-state-marker-discipline", "document-state-marker"),
+            ("package-assembly", "package-assembly"),
+            ("pre-presentation-review", "pre-presentation-review"),
+            ("discipline", "discipline"),
+        ):
+            self.assertEqual(mod.discipline_name(given), name, given)
+        self.assertEqual(mod.discipline_file("Thematic Discipline — Read the Songbook"), "thematic.md")
 
-    def test_discipline_files_split_rule_from_story(self):
-        files = mod.discipline_files(SKILL_CREED)
-        rule = files["memory/disciplines/thematic-discipline.md"]
-        story = files["memory/incidents/thematic-discipline.md"]
-        self.assertNotIn("### Why — the incident", rule)
-        self.assertNotIn("### Why — the incident", story)
-        self.assertIn("### Steps\n\n1. Open the songbook.", rule)
-        self.assertNotIn("Once, a theme was claimed unread.", rule)
-        self.assertTrue(rule.rstrip().endswith(
-            "`memory/incidents/thematic-discipline.md` (read it only when auditing or questioning the rule)._"))
-        self.assertEqual(story, "# Thematic Discipline — Read the Songbook Before Making Thematic Claims — the incident"
-                                "\n\nOnce, a theme was claimed unread.\n")
-        # A discipline with no story gets no incident file and no pointer.
-        self.assertNotIn("memory/incidents/", files["memory/disciplines/research-discipline.md"])
+    def test_shipped_discipline_references_use_discipline_names(self):
+        """upgrade_sanctum.py finds a learned file's reference by its name."""
+        for path in (SKILL_DIR / "references").glob("discipline-*.md"):
+            name = path.stem.removeprefix("discipline-")
+            self.assertEqual(mod.discipline_name(name), name, path.name)
 
-    def test_split_rule_and_story_without_marker_keeps_everything_as_rule(self):
-        self.assertEqual(mod.split_rule_and_story("rule\n\n### Steps\n1. x"), ("rule\n\n### Steps\n1. x", ""))
-        self.assertEqual(mod.split_rule_and_story("rule\n\n### Why — the incident\n\nstory"), ("rule", "story"))
+    def test_derived_catalog_sections_have_no_file(self):
+        self.assertIsNone(mod.memory_section_file("Recently Published"))
+        self.assertIsNone(mod.memory_section_file("Catalog Status (derived)"))
+        self.assertEqual(mod.memory_section_file("Current Work"), "memory/work/current.md")
+        self.assertEqual(mod.memory_section_file("Odd One"), "memory/misc/odd-one.md")
+        self.assertNotIn("catalog", mod.MEMORY_KINDS)
+        self.assertFalse(any("catalog" in rel for rel in mod.MEMORY_SECTION_FILES.values()))
 
-    def test_unrouted_heading_warns_in_both_slicers(self):
+    def test_unrouted_heading_warns_when_sharding(self):
         creed = (
             "## Mission\nm\n\n## Principles\np\n\n"
             "## Research Discipline\nr\n\n## Brand New Discipline\nn\n"
         )
         with self.assertWarnsRegex(UserWarning, "Brand New Discipline"):
             mod.shard_creed(creed)
-        with self.assertWarnsRegex(UserWarning, "Brand New Discipline"):
-            files = mod.discipline_files(creed)
-        self.assertEqual(sorted(files), ["memory/disciplines/research-discipline.md"])
         self.assertEqual(mod.unrouted_headings(creed), ["Brand New Discipline"])
         self.assertEqual(mod.unrouted_headings(SKILL_CREED), [])
         # A section merged into another discipline is no longer a route of its own.
         self.assertEqual(mod.unrouted_headings("## Pre-Presentation Review\nr\n"), ["Pre-Presentation Review"])
         self.assertEqual(mod.unrouted_headings("## Package Assembly Rule\nr\n\n## Milestone Auto-Save\nm\n"), [])
-
-    def test_shipped_creed_slices_into_discipline_files(self):
-        """Smoke check on the shipped creed source: shape only."""
-        import warnings
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            files = mod.discipline_files(mod.creed_source(SKILL_DIR).read_text(encoding="utf-8"))
-        self.assertTrue(files)
-        for rel, text in files.items():
-            self.assertTrue(rel.startswith(("memory/disciplines/", "memory/incidents/")) and rel.endswith(".md"), rel)
-            self.assertTrue(text.startswith("# ") and text.strip(), rel)
-
-    # --- recovery CLI -------------------------------------------------------
-
-    def test_cli_seeds_into_out_dir(self):
-        code, captured = self.run_cli("--out", str(self.out), "--skill-path", str(self.skill), "--format", "json")
-        self.assertEqual(code, 0)
-        out = json.loads(captured.out)
-        self.assertEqual(out["status"], "seeded")
-        self.assertEqual(sorted(out["written"]), sorted(mod.discipline_files(SKILL_CREED)))
-        self.assertEqual(out["skipped_existing"], [])
-        for rel in out["written"]:
-            self.assertTrue((self.out / rel).is_file(), rel)
-        self.assertFalse((self.out / "access-boundaries.md").exists())
-
-    def test_cli_writes_only_missing_without_force(self):
-        disciplines = self.out / "memory" / "disciplines"
-        disciplines.mkdir(parents=True)
-        (disciplines / "research-discipline.md").write_text("owner learnings\n", encoding="utf-8")
-        code, captured = self.run_cli("--out", str(self.out), "--skill-path", str(self.skill), "--format", "json")
-        self.assertEqual(code, 0)
-        out = json.loads(captured.out)
-        self.assertIn("memory/disciplines/research-discipline.md", out["skipped_existing"])
-        self.assertIn("memory/disciplines/package-assembly.md", out["written"])
-        self.assertEqual((disciplines / "research-discipline.md").read_text(encoding="utf-8"), "owner learnings\n")
-
-    def test_cli_force_overwrites(self):
-        disciplines = self.out / "memory" / "disciplines"
-        disciplines.mkdir(parents=True)
-        (disciplines / "research-discipline.md").write_text("owner learnings\n", encoding="utf-8")
-        code, captured = self.run_cli("--out", str(self.out), "--skill-path", str(self.skill), "--force",
-                                      "--format", "json")
-        self.assertEqual(code, 0)
-        self.assertIn("memory/disciplines/research-discipline.md", json.loads(captured.out)["written"])
-        self.assertEqual((disciplines / "research-discipline.md").read_text(encoding="utf-8"),
-                         "# Research Discipline\n\nLook it up before you claim it.\n")
-
-    def test_cli_without_a_creed_source_is_an_error_not_seeded(self):
-        """No creed to slice: exit 2 with the path, never `status: seeded` with nothing written."""
-        creed_source(self.skill).unlink()
-        code, captured = self.run_cli("--out", str(self.out), "--skill-path", str(self.skill), "--format", "json")
-        self.assertEqual(code, 2)
-        self.assertEqual(captured.out, "")
-        self.assertIn(str(creed_source(self.skill)), captured.err)
-        self.assertEqual(list(self.out.iterdir()), [])
-
-    def test_cli_missing_out_dir_is_an_error(self):
-        code, captured = self.run_cli("--out", str(self.tmp_path / "nowhere"), "--skill-path", str(self.skill))
-        self.assertEqual(code, 2)
-        self.assertIn("--out dir not found", captured.err)
 
     # --- classification -------------------------------------------------------
 
@@ -438,7 +352,7 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
         cfg = mod.resolve_config(self.tmp_path)
         self.assertIs(cfg["bmad"], False)
         self.assertEqual(cfg["values"]["default_mode"], "demo")
-        self.assertIsNone(cfg["values"]["suno_tier"])
+        self.assertEqual(cfg["values"]["suno_tier"], "free")
         self.assertFalse(any("BMad" in w or "bmad setup" in w for w in cfg["warnings"]), cfg["warnings"])
         # A `_bmad/` holding only Mac's memory is still standalone.
         mod.sanctum_dir(self.tmp_path).mkdir(parents=True)
@@ -476,78 +390,34 @@ class TestSanctumSeed(TempDirMixin, unittest.TestCase):
 
     # --- roster -------------------------------------------------------------
 
-    def test_menu_rows_route_by_their_one_skill_or_prompt(self):
-        csv_path = mod.find_menu_csv(self.skill)
-        self.assertEqual(csv_path, self.assets / "menu.csv")
-        rows = mod.menu_rows(csv_path)
-        self.assertEqual([r["code"] for r in rows], ["CS", "RS", "MB", "AA"])
-        self.assertEqual(set(rows[0]), {"code", "name", "description", "action", "skill", "prompt"})
-        for row in rows:
-            self.assertEqual(bool(row["skill"]) + bool(row["prompt"]), 1, row["code"])
-        self.assertEqual(mod.menu_problems(csv_path), [])
-        self.assertEqual(mod.route_for(rows[0]), {"name": "create-song", "type": "prompt", "target": "references/create-song.md"})
-        mb = next(r for r in rows if r["code"] == "MB")
-        self.assertEqual(mod.route_for(mb), {"name": "manage-profiles", "type": "skill", "target": "suno-band-profile-manager"})
-        # A prompt row without an action is named after its file.
-        self.assertEqual(mod.route_for({"prompt": "references/liner-notes.md"}),
-                         {"name": "liner-notes", "type": "prompt", "target": "references/liner-notes.md"})
-        self.assertIsNone(mod.find_menu_csv(self.tmp_path / "no-skill"))
-
-    def test_menu_rows_without_exactly_one_route_are_left_out_and_reported(self):
-        csv_path = self.tmp_path / "menu.csv"
-        csv_path.write_text(
-            "code,name,description,action,skill,prompt\n"
-            'CS,Create Song,"Create.",create-song,,references/create-song.md\n'
-            'BO,Both,"Both routes.",both,some-skill,references/both.md\n'
-            'NO,Neither,"No route.",neither,,\n'
-            ',Nameless,"No code.",x,some-skill,\n'
-            'FL,Feedback Loop,"The alias as a row.",elicit-feedback,suno-feedback-elicitor,\n'
-            'CS,Again,"A repeated code.",again,,references/again.md\n', encoding="utf-8")
-        self.assertEqual([r["code"] for r in mod.menu_rows(csv_path)], ["CS"])
-        problems = mod.menu_problems(csv_path)
-        self.assertEqual(len(problems), 5)
-        self.assertIn("line 3 [BO] must name exactly one of skill or prompt", problems[0])
-        self.assertIn("line 4 [NO] must name exactly one of skill or prompt", problems[1])
-        self.assertIn("line 5 [?] has no code or name", problems[2])
-        self.assertIn("line 6 [FL] uses a code that is an alias for [RS]", problems[3])
-        self.assertIn("line 7 [CS] repeats a code", problems[4])
-
-    def test_shipped_menu_has_one_route_per_row_and_no_alias_row(self):
-        """Smoke check on the shipped assets/menu.csv: every row parses to a route, none is left out."""
-        csv_path = mod.find_menu_csv(SKILL_DIR)
-        self.assertEqual(mod.menu_problems(csv_path), [])
-        rows = mod.menu_rows(csv_path)
-        self.assertTrue(rows)
-        codes = [r["code"] for r in rows]
-        self.assertEqual(len(codes), len(set(codes)))
-        self.assertFalse(set(codes) & set(mod.MENU_ALIASES))
-        for alias, code in mod.MENU_ALIASES.items():
-            self.assertIn(code, codes, alias)  # every alias points at a row that exists
-        for row in rows:
-            route = mod.route_for(row)
-            self.assertTrue(route["name"] and route["target"], row["code"])
-            if route["type"] == "prompt":
-                self.assertTrue((SKILL_DIR / route["target"]).is_file(), route["target"])
-
     def test_capabilities_md_takes_its_alias_line_from_menu_aliases(self):
-        """The alias sentence is built from MENU_ALIASES and the rows, the alias's one definition."""
-        rows = mod.menu_rows(mod.find_menu_csv(self.skill))
-        self.assertEqual(mod.alias_sentence(rows), "FL routes to [RS] Refine Song.")
-        self.assertIn("FL routes to [RS] Refine Song.", mod.generate_capabilities_md(rows).split("## Learned")[0])
-        without_rs = [r for r in rows if r["code"] != "RS"]
-        self.assertEqual(mod.alias_sentence(without_rs), "")
-        self.assertNotIn("FL", mod.generate_capabilities_md(without_rs).split("## Learned")[0])
-        with patch.object(mod, "MENU_ALIASES", {"XX": "CS"}):
-            self.assertEqual(mod.alias_sentence(rows), "XX routes to [CS] Create Song.")
+        """The alias sentence is built from MENU_ALIASES, the alias's one definition."""
+        self.assertIn(" FL routes to [RS].\n", mod.generate_capabilities_md())
+        with patch.object(mod, "MENU_ALIASES", {"XX": "CS", "YY": "SB"}):
+            self.assertIn(" XX routes to [CS]; YY routes to [SB].\n", mod.generate_capabilities_md())
+        with patch.object(mod, "MENU_ALIASES", {}):
+            self.assertNotIn("routes to", mod.generate_capabilities_md())
 
-    def test_capabilities_md_points_to_the_menu_and_keeps_learned(self):
-        rows = mod.menu_rows(mod.find_menu_csv(self.skill))
-        text = mod.generate_capabilities_md(rows)
-        builtin = text.split("## Learned")[0]
-        self.assertNotIn("Create Song", builtin)  # the wake prints the roster; it is not copied here
-        self.assertNotIn("was not found", builtin)
-        self.assertIn("| Code | Name | Description | Source | Added |", text.split("## Learned")[1])
-        self.assertIn("assets/menu.csv was not found", mod.generate_capabilities_md([]))
+    def test_capabilities_md_points_to_the_frontmatter_roster(self):
+        """The roster is not copied in, and there is no hand-kept Learned table."""
+        text = mod.generate_capabilities_md()
+        self.assertNotIn("Create Song", text)
+        self.assertNotIn("## Learned", text)
+        self.assertNotIn("|", text)
+        self.assertIn("`references/capability-authoring.md`", text)
+
+    # --- config defaults ----------------------------------------------------
+
+    def test_config_defaults_are_the_module_questions_defaults(self):
+        """CONFIG_DEFAULTS for the suno keys equal bmod-suno's config_questions defaults, so the
+        standalone wake and `bmad setup suno` give the same value for an unanswered question."""
+        import tomllib
+
+        bmod = SKILL_DIR.parent / "bmod-suno" / "bmod.toml"
+        questions = {q["key"]: q.get("default") for q in tomllib.loads(bmod.read_text(encoding="utf-8"))["bmod"]["config_questions"]}
+        self.assertEqual(set(questions), set(mod.SUNO_KEYS))
+        for key in mod.SUNO_KEYS:
+            self.assertEqual(mod.CONFIG_DEFAULTS[key], questions[key], key)
 
     # --- old stores beside the v7 path --------------------------------------
 

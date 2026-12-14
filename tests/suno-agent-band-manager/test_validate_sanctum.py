@@ -75,6 +75,7 @@ GHOST_RECENT = (
     "- **Ghost Song** (2026-01-15, PUBLISHED) — not in songbook.\n\n"
     "<!-- derived:recently-published:end -->\n"
 )
+UNLISTED_WIP = "# Pending / Parked Work\n\n- nothing about the dock\n"
 
 
 def _v7_file(root, rel, text):
@@ -227,33 +228,17 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(stats["songs_published"], 1)
         self.assertEqual(stats["findings_error"], 0)
 
-    def test_run_checks_detects_index_drift(self):
+    def test_catalog_files_an_older_layout_kept_are_not_checked(self):
+        """memory/catalog/ is no part of the sanctum: songbook_catalog.py answers on demand."""
         tmp_path = self.tmp_path
         _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         sanctum = tmp_path.joinpath(*V7_REL)
         _v7_file(sanctum, "memory/catalog/recently-published.md", GHOST_RECENT)
+        _v7_file(sanctum, "memory/catalog/status.md", "# Catalog Status\n\n- **Paper Lanterns:** **5 published tracks**\n")
         findings, stats = mod.run_checks(tmp_path)
-        drift = [f for f in findings if f.category == "index_drift"]
-        self.assertTrue(drift)
-        # The finding points at the v7 catalog file.
-        self.assertTrue(all(f.path == "_bmad/memory/suno-agent-band-manager/memory/catalog/recently-published.md" for f in drift))
-
-    def test_run_checks_reads_catalog_status_file(self):
-        tmp_path = self.tmp_path
-        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
-        _v7_file(tmp_path, "docs/band-profiles/paper-lanterns.yaml", "name: Paper Lanterns\n")
-        sanctum = tmp_path.joinpath(*V7_REL)
-        _v7_file(
-            sanctum,
-            "memory/catalog/status.md",
-            "# Catalog Status\n\n<!-- derived:catalog-status:start -->\n\n"
-            "- **Paper Lanterns:** **5 published tracks** — Harbor Lights.\n\n"
-            "<!-- derived:catalog-status:end -->\n",
-        )
-        findings, _ = mod.run_checks(tmp_path)
-        drift = [f for f in findings if f.category == "index_drift"]
-        self.assertTrue(drift)
-        self.assertTrue(drift[0].path.endswith("memory/catalog/status.md"))
+        self.assertEqual(findings, [])
+        self.assertEqual(stats["sanctum_checks_skipped"], [mod.PARKED_FILE])
+        self.assertFalse(hasattr(mod, "check_index_recently_published"))
 
     def test_run_checks_reads_parked_file(self):
         tmp_path = self.tmp_path
@@ -270,27 +255,32 @@ class ValidateSidecarTests(TempDirMixin, unittest.TestCase):
         tmp_path = self.tmp_path
         _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         sanctum = tmp_path.joinpath(*V7_REL)
-        _v7_file(sanctum, "MEMORY.md", "## Recently Published\n\n- **Ghost Song** (2026-01-15, PUBLISHED)\n\n## X\n")
-        findings, _ = mod.run_checks(tmp_path)
-        self.assertFalse(any(f.category == "index_drift" for f in findings))
+        _v7_file(sanctum, "MEMORY.md", "## Pending / Parked Work\n\n- nothing\n\n## X\n")
+        _v7_file(tmp_path, "docs/wip-dock.md", "# Dock\n")
+        findings, stats = mod.run_checks(tmp_path)
+        self.assertFalse(any(f.category == "pending_drift" for f in findings))
+        self.assertEqual(stats["sanctum_checks_skipped"], [mod.PARKED_FILE])
 
     def test_run_checks_honors_sanctum_dir_override(self):
-        """--sanctum-dir reads the catalog files from a staging copy."""
+        """--sanctum-dir reads the parked file from a staging copy."""
         tmp_path = self.tmp_path
-        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
+        _v7_file(tmp_path, "docs/wip-dock.md", "# Dock\n")
         staging = tmp_path / "staging-copy"
-        _v7_file(staging, "memory/catalog/recently-published.md", GHOST_RECENT)
+        _v7_file(staging, "memory/work/parked.md", UNLISTED_WIP)
         # Nothing at the default location — drift only surfaces via the override.
-        self.assertFalse(any(f.category == "index_drift" for f in mod.run_checks(tmp_path)[0]))
+        self.assertFalse(any(f.category == "pending_drift" for f in mod.run_checks(tmp_path)[0]))
         findings, stats = mod.run_checks(tmp_path, sanctum_dir=str(staging))
-        self.assertTrue(any(f.category == "index_drift" for f in findings))
+        self.assertTrue(any(f.category == "pending_drift" for f in findings))
+        self.assertEqual(stats["sanctum_checks_skipped"], [])
 
     def test_cli_json_with_sanctum_dir(self):
         tmp_path = self.tmp_path
         import json
-        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG)
+        _write_song(tmp_path, "harbor-lights.md", PUBLISHED_SONG.replace(
+            "**Status: LOCKED — Published 2026-01-15. A confession.**",
+            "**Status: PUBLISHED — Published 2026-02-01. Dated apart.**"))
         staging = tmp_path / "staging-copy"
-        _v7_file(staging, "memory/catalog/recently-published.md", GHOST_RECENT)
+        _v7_file(staging, "memory/work/parked.md", UNLISTED_WIP)
         buf = io.StringIO()
         with patch.object(sys, "argv", [
                 "validate_sanctum.py", str(tmp_path), "--format", "json", "--sanctum-dir", str(staging)]), \
@@ -643,28 +633,26 @@ class SongbookEntryShapeTests(TempDirMixin, unittest.TestCase):
 
 
 class PlaylistShapeTests(TempDirMixin, unittest.TestCase):
-    STATUS = (
-        "# Catalog Status\n\n<!-- derived:catalog-status:start -->\n\n"
-        "- **Paper Lanterns:** 12-track playlist (songbook: 1 entries).\n\n"
-        "<!-- derived:catalog-status:end -->\n"
-    )
-
     def _project(self, playlist_text):
-        _write_song(self.tmp_path, "harbor-lights.md", PUBLISHED_SONG.replace("status: published", "status: wip").replace(
-            "**Status: LOCKED — Published 2026-01-15. A confession.**", ""))
+        _write_song(self.tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         _docs(self.tmp_path, "docs/band-profiles/paper-lanterns.yaml", "name: Paper Lanterns\n")
         _docs(self.tmp_path, "docs/paper-lanterns-playlist.yaml", playlist_text)
-        _v7_file(self.tmp_path.joinpath(*V7_REL), "memory/catalog/status.md", self.STATUS)
 
-    def test_empty_or_oddly_shaped_playlist_counts_as_no_tracks(self):
-        for label, text in (("empty", ""), ("top-level list", "- a\n- b\n"), ("tracks is a number", "tracks: 5\n"),
-                            ("tracks is null", "album: x\ntracks:\n")):
+    def test_oddly_shaped_tracks_count_as_no_tracks(self):
+        for label, text in (("tracks is a number", "tracks: 5\n"), ("tracks is null", "album: x\ntracks:\n")):
             with self.subTest(playlist=label):
                 self._project(text)
                 findings, _ = mod.run_checks(self.tmp_path)
-                drift = [f for f in findings if f.category == "index_drift"]
-                self.assertEqual(len(drift), 1)
-                self.assertIn("has 0 tracks", drift[0].message)
+                drift = [f for f in findings if f.category == "playlist_drift"]
+                self.assertEqual(len(drift), 1, [f.message for f in findings])
+                self.assertIn("Harbor Lights", drift[0].message)
+
+    def test_a_playlist_that_is_not_a_mapping_is_skipped_not_a_crash(self):
+        for label, text in (("empty", ""), ("top-level list", "- a\n- b\n")):
+            with self.subTest(playlist=label):
+                self._project(text)
+                findings, _ = mod.run_checks(self.tmp_path)
+                self.assertFalse([f for f in findings if f.category == "playlist_drift"])
 
 
 class SinceAndSkippedChecksTests(TempDirMixin, unittest.TestCase):
@@ -708,23 +696,18 @@ class SinceAndSkippedChecksTests(TempDirMixin, unittest.TestCase):
         _write_song(self.tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         findings, stats = mod.run_checks(self.tmp_path)
         self.assertEqual(findings, [])
-        self.assertEqual(stats["sanctum_checks_skipped"], [
-            mod.RECENTLY_PUBLISHED_FILE, mod.CATALOG_STATUS_FILE, mod.PARKED_FILE])
+        self.assertEqual(stats["sanctum_checks_skipped"], [mod.PARKED_FILE])
         text = mod.format_text(findings, stats)
-        self.assertIn("NOT RUN (3)", text)
+        self.assertIn("NOT RUN (1)", text)
         self.assertIn(mod.PARKED_FILE, text)
         self.assertNotIn("PASS — no drift detected.", text)  # not the unqualified pass line
         code, out, _ = _cli(str(self.tmp_path), "--format", "json")
         self.assertEqual(code, 0)
-        self.assertEqual(len(json.loads(out)["stats"]["sanctum_checks_skipped"]), 3)
+        self.assertEqual(len(json.loads(out)["stats"]["sanctum_checks_skipped"]), 1)
 
     def test_present_sanctum_files_are_not_reported_as_skipped(self):
         _write_song(self.tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         sanctum = self.tmp_path.joinpath(*V7_REL)
-        _v7_file(sanctum, mod.RECENTLY_PUBLISHED_FILE, "# Recently Published\n")
-        _v7_file(sanctum, mod.CATALOG_STATUS_FILE, "# Catalog Status\n")
-        findings, stats = mod.run_checks(self.tmp_path)
-        self.assertEqual(stats["sanctum_checks_skipped"], [mod.PARKED_FILE])
         _v7_file(sanctum, mod.PARKED_FILE, "# Pending / Parked Work\n")
         findings, stats = mod.run_checks(self.tmp_path)
         self.assertEqual(stats["sanctum_checks_skipped"], [])
@@ -767,14 +750,10 @@ class ContentFolderTests(TempDirMixin, unittest.TestCase):
 
     def test_checks_follow_the_configured_folders(self):
         root = self._moved_project()
-        _v7_file(root.joinpath(*V7_REL), "memory/catalog/status.md",
-                 "# Catalog Status\n\n- **Paper Lanterns:** **4 published tracks** — x.\n")
         findings, stats = mod.run_checks(root)
         self.assertEqual((stats["songs_scanned"], stats["songs_published"]), (1, 1))
         by_category = {f.category: f for f in findings}
-        # The band profile was found (count claim tied to its slug) ...
-        self.assertIn("claimed 4 published tracks but songbook has 1", by_category["index_drift"].message)
-        # ... and so was the playlist beside the band-profiles folder.
+        # The playlist beside the band-profiles folder was found.
         self.assertEqual(by_category["playlist_drift"].path, "music/paper-lanterns-playlist.yaml")
 
     def test_a_relative_folder_answer_resolves_from_the_project_root(self):

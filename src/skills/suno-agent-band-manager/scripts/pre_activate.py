@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["pyyaml>=6.0.2,<7"]
 # ///
 """Waking for Mac (suno-agent-band-manager).
 
@@ -17,8 +17,13 @@ One script decides the mode and gathers what activation needs:
     `_bmad/_memory/band-manager-sidecar/` routes to its conversion, and a
     partial one, or any old store beside a damaged v7 sanctum, is named in
     `legacy_store` so it is never born over or left unmentioned
-  - the dynamic menu and a code-keyed routing table from assets/menu.csv
-    (null with a warning when the CSV is missing — the sanctum still wakes)
+  - the dynamic menu and a code-keyed routing table from capability
+    frontmatter: built-ins in the skill's references/, learned ones in the
+    sanctum's capabilities/, read through the stock wake.py (null with a
+    warning when no capability file is found — the sanctum still wakes)
+  - `effective`: suno_tier, default_mode and refinement_output, each with its
+    value and source (config, then a `- key: value` line in the sanctum's
+    memory/owner/preferences.md, then the shipped default, else unset)
   - the voice file and docs/mac-preferences.md, with their sizes; while the
     owner has not been met, the name a lone voice file suggests is
     `voice_context.owner_candidate`, never `config.user_name`
@@ -61,21 +66,21 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 
-def _load_sanctum_seed():
-    seed_path = Path(__file__).resolve().parent / "_sanctum_seed.py"
-    spec = spec_from_file_location("_sanctum_seed", seed_path)
+def _load_script(name: str):
+    spec = spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
     mod = module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-_seed = _load_sanctum_seed()
+_seed = _load_script("_sanctum_seed")
+# The stock wake: the capability roster is read with its frontmatter functions.
+_wake = _load_script("wake")
 
 AGENT_SKILL_NAME = _seed.AGENT_SKILL_NAME
 SANCTUM_LOAD_ORDER = _seed.SANCTUM_LOAD_ORDER
 PULSE_LOAD_ORDER = _seed.PULSE_LOAD_ORDER
 MENU_ALIASES = _seed.MENU_ALIASES
-find_menu_csv = _seed.find_menu_csv
 normalize_username = _seed.normalize_username
 
 VOICE_FILE_PREFIX = "voice-context-"
@@ -289,65 +294,132 @@ def scaffold_sidecar(project_root: Path, skill_dir: Path, sanctum_dir: str | Non
 
 
 # ---------------------------------------------------------------------------
-# Menu + routing
+# Menu + routing: capability frontmatter, read through the stock wake.py
 # ---------------------------------------------------------------------------
 
-LEARNED_ROW_RE = re.compile(r"^\|\s*\[([A-Za-z0-9]+)\]\s*\|([^|]*)\|([^|]*)\|([^|]*)\|")
+# A capability without an `order` comes after the ordered ones, by file name.
+UNORDERED = 10_000
 
 
-def learned_capabilities(sanctum: Path) -> list[dict]:
-    """Rows of the `## Learned` table in the sanctum's CAPABILITIES.md."""
-    path = sanctum / "CAPABILITIES.md"
-    if not path.is_file():
-        return []
-    rows: list[dict] = []
-    in_learned = False
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith("## "):
-            in_learned = line.strip() == "## Learned"
-            continue
-        if not in_learned:
-            continue
-        match = LEARNED_ROW_RE.match(line.strip())
-        if match:
-            source = match.group(4).strip().strip("`")
-            if source.startswith("External:"):
-                target_type, target = "skill", source.split(":", 1)[1].strip().strip("`")
-            else:
-                target_type, target = "learned", str(sanctum / source) if source else ""
-            rows.append(
-                {
-                    "code": match.group(1).strip(),
-                    "name": match.group(2).strip(),
-                    "description": match.group(3).strip(),
-                    "type": target_type,
-                    "target": target,
-                }
-            )
-    return rows
+def references_dir(skill_dir: Path) -> Path:
+    """Where the built-in capabilities live: the skill's references/."""
+    return skill_dir / "references"
 
 
-def learned_warnings(sanctum: Path, builtin_codes: set[str]) -> list[str]:
-    """Learned-table rows that would silently miss the menu: malformed, or a code clash."""
-    path = sanctum / "CAPABILITIES.md"
-    if not path.is_file():
-        return []
-    out: list[str] = []
-    in_learned = False
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith("## "):
-            in_learned = line.strip() == "## Learned"
+def _order(meta: dict) -> int:
+    try:
+        return int(str(meta.get("order", "")).strip())
+    except ValueError:
+        return UNORDERED
+
+
+def _shared_codes(folder: Path, label: str, skip: set[str]) -> list[str]:
+    """Files in folder that carry the same `code`; wake.py's capability_rows keeps the last one."""
+    by_code: dict[str, list[str]] = {}
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        meta = None if path.name in skip else _wake.read_frontmatter(path)
+        if meta and meta.get("code"):
+            by_code.setdefault(str(meta["code"]), []).append(f"{label}/{path.name}")
+    return [
+        f"{', '.join(files[:-1])}: [{code}] is also the code of {files[-1]}, which takes it"
+        for code, files in by_code.items()
+        if len(files) > 1
+    ]
+
+
+def _route(meta: dict, source: str, root: Path) -> dict:
+    """Routing entry: `name` (the action, else the file's stem), `type` and `target`.
+
+    A file naming a `skill` routes to that installed skill; a built-in prompt's
+    target is its skill-root path, a learned one's the file's absolute path.
+    """
+    name = str(meta.get("action") or Path(source).stem)
+    if meta.get("skill"):
+        return {"name": name, "type": "skill", "target": str(meta["skill"])}
+    if source.startswith("capabilities/"):
+        return {"name": name, "type": "learned", "target": str(root / source)}
+    return {"name": name, "type": "prompt", "target": source}
+
+
+def capability_roster(skill_dir: Path, sanctum: Path | None) -> tuple[list[dict], list[str]]:
+    """Menu entries in menu order, and a warning for each capability file kept off the menu.
+
+    Built-ins come from the frontmatter of the skill's references/, learned ones
+    from the sanctum's capabilities/, both read by wake.py's capability_rows: a
+    learned file with a built-in's `code` replaces it and keeps its place, and
+    `retired: true` drops it. Entries sort by their `order`, then by file. A
+    file whose frontmatter does not parse or lacks `name` or `code`, a code two
+    files share, and a code that is a menu alias are warned.
+    """
+    refs = references_dir(skill_dir)
+    built_in, problems = _wake.capability_rows(refs, "references", _wake.SKILL_ONLY_FILES)
+    problems += _shared_codes(refs, "references", _wake.SKILL_ONLY_FILES)
+    learned: dict = {}
+    if sanctum is not None:
+        caps = sanctum / "capabilities"
+        learned, learned_problems = _wake.capability_rows(caps, "capabilities", set())
+        problems += learned_problems + _shared_codes(caps, "capabilities", set())
+    entries = []
+    for code, (meta, source) in {**built_in, **learned}.items():
+        if _wake.is_true(meta.get("retired")):
             continue
-        row = line.strip()
-        if not in_learned or not row.startswith("|") or set(row) <= set("|-: "):
+        if code in MENU_ALIASES:
+            problems.append(f"{source}: [{code}] clashes with the alias for [{MENU_ALIASES[code]}]")
             continue
-        if row.lower().startswith("| code "):
-            continue
-        match = LEARNED_ROW_RE.match(row)
-        if not match:
-            out.append(f"CAPABILITIES.md Learned row not readable, left off the menu: {row[:80]}")
-        elif match.group(1).strip() in builtin_codes:
-            out.append(f"Learned capability [{match.group(1).strip()}] clashes with a built-in menu code, left off the menu: pick another code.")
+        is_learned = code in learned
+        order = _order(meta)
+        if is_learned and order == UNORDERED and code in built_in:
+            order = _order(built_in[code][0])
+        name, desc = (" ".join(str(meta.get(k, "")).split()) for k in ("name", "description"))
+        entries.append({
+            "code": code,
+            "name": name,
+            "description": f"{desc} (learned)" if is_learned else desc,
+            "sort": (order, is_learned, source),
+            "route": _route(meta, source, sanctum if is_learned else skill_dir),
+        })
+    entries.sort(key=lambda e: e["sort"])
+    return entries, [f"{problem}; left off the menu." for problem in problems]
+
+
+# The settings the routes act on, and where each one's value came from.
+EFFECTIVE_KEYS = ("suno_tier", "default_mode", "refinement_output")
+PREFERENCES_REL = ("memory", "owner", "preferences.md")
+# A setting the owner stated, kept as a fixed line in memory/owner/preferences.md: `- suno_tier: pro`.
+_PREFERENCE_LINE_RE = re.compile(
+    r"^- (" + "|".join(EFFECTIVE_KEYS) + r"):[ \t]*([A-Za-z0-9][\w-]*)[ \t]*\r?$", re.MULTILINE
+)
+
+
+def preference_settings(sanctum: Path) -> dict:
+    """The EFFECTIVE_KEYS lines in memory/owner/preferences.md; the last line for a key wins."""
+    try:
+        text = sanctum.joinpath(*PREFERENCES_REL).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    return dict(_PREFERENCE_LINE_RE.findall(text))
+
+
+def effective_settings(config_values: dict, preferences: dict) -> dict:
+    """{key: {value, source}} per EFFECTIVE_KEYS: config, then preferences, then the shipped default.
+
+    `config_values` are only what BMad's config set (`modules.suno`), not the
+    defaults resolve_config fills in. Config wins over preferences: a value
+    set in config is the team's or the owner's deliberate setting, and
+    preferences hold what the owner said in conversation where config is silent
+    (always, on a standalone install). A key with none of the three is
+    null with source "unset".
+    """
+    out = {}
+    for key in EFFECTIVE_KEYS:
+        if config_values.get(key) not in (None, ""):
+            out[key] = {"value": str(config_values[key]), "source": "config"}
+        elif preferences.get(key):
+            out[key] = {"value": preferences[key], "source": "preferences"}
+        elif _seed.CONFIG_DEFAULTS.get(key) not in (None, ""):
+            out[key] = {"value": _seed.CONFIG_DEFAULTS[key], "source": "default"}
+        else:
+            out[key] = {"value": None, "source": "unset"}
     return out
 
 
@@ -394,35 +466,20 @@ def resolve_customization(project_root: Path, skill_dir: Path) -> tuple[dict, st
     return resolved, None
 
 
-def _menu_entries(csv_path: Path, learned: list[dict] | None) -> list[tuple[str, str, str, dict]]:
-    """(code, name, description, route) per menu line, in menu order: built-ins then learned."""
-    entries = [(r.get("code", "??"), r.get("name", ""), r.get("description", ""), _seed.route_for(r))
-               for r in _seed.menu_rows(csv_path)]
-    # An alias (FL) is taken too: a learned row using it would hijack its route.
-    codes = {e[0] for e in entries} | set(MENU_ALIASES)
-    for cap in learned or []:
-        if cap["code"] in codes:
-            continue
-        codes.add(cap["code"])
-        entries.append((cap["code"], cap["name"], f"{cap['description']} (learned)",
-                        {"name": cap["name"], "type": cap["type"], "target": cap["target"]}))
-    return entries
-
-
-def render_menu(csv_path: Path, learned: list[dict] | None = None) -> str:
-    """Mac's menu: assets/menu.csv rows + learned capabilities, one numbered line each."""
+def render_menu(entries: list[dict]) -> str:
+    """Mac's menu: one numbered line per roster entry, built-ins then learned."""
     lines = ["What would you like to do today?\n"]
-    for i, (code, name, desc, _) in enumerate(_menu_entries(csv_path, learned), 1):
-        lines.append(f"{i}. [{code}] {name} — {desc or 'No description'}")
+    for i, entry in enumerate(entries, 1):
+        lines.append(f"{i}. [{entry['code']}] {entry['name']} — {entry['description'] or 'No description'}")
     return "\n".join(lines)
 
 
-def build_routing_table(csv_path: Path, learned: list[dict] | None = None) -> dict:
+def build_routing_table(entries: list[dict]) -> dict:
     """Menu code -> {name, type, target}; an alias (FL) maps to its target code.
 
-    Keyed by code only: a number the owner types is the menu line with that number.
+    Keyed by code only, in menu order: a number the owner types is the menu line with that number.
     """
-    table: dict = {code: route for code, _, _, route in _menu_entries(csv_path, learned)}
+    table: dict = {entry["code"]: entry["route"] for entry in entries}
     for alias, code in MENU_ALIASES.items():
         if code in table and alias not in table:
             table[alias] = code
@@ -464,21 +521,21 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     else:
         scaffold = None
 
-    csv_path = find_menu_csv(skill_dir)
-    learned = learned_capabilities(sanctum) if sidecar["sidecar_format"] in ("v7", "v2", "damaged") else []
-    if csv_path is None:
+    entries, roster_warnings = capability_roster(skill_dir, sanctum)
+    if entries:
+        menu_text = render_menu(entries)
+        routing_table = build_routing_table(entries)
+    else:
         menu_text = None
         routing_table = None
         warnings.append(
-            "assets/menu.csv not found: the menu is unavailable. Wake normally and "
+            "No capability files in the skill's references/: the menu is unavailable. Wake normally and "
             "tell the owner that reinstalling the suno-agent-band-manager skill restores the menu."
         )
-    else:
-        menu_text = render_menu(csv_path, learned)
-        routing_table = build_routing_table(csv_path, learned)
-        builtin = {r.get("code", "") for r in _seed.menu_rows(csv_path)}
-        warnings.extend(_seed.menu_problems(csv_path))
-        warnings.extend(learned_warnings(sanctum, builtin | set(MENU_ALIASES)))
+    warnings.extend(roster_warnings)
+    # Only what BMad's config set counts as config; resolve_config has filled in the defaults.
+    module_values = _seed.resolve_bmad_config(project_root)[0] if "resolve_config.py" in config["sources"] else {}
+    effective = effective_settings(module_values, preference_settings(sanctum))
 
     customization, customization_warning = resolve_customization(project_root, skill_dir)
     if customization_warning:
@@ -555,6 +612,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "sync_package": detect_sync_package(project_root),
         "menu_text": menu_text,
         "routing_table": routing_table,
+        "effective": effective,
         "customization": customization,
         "voice_context": voice_context,
         "sanctum_path": str(sanctum),
@@ -639,7 +697,7 @@ def render_wake(state: dict) -> str:
     shown = {k: v for k, v in state.items() if k != "menu_text"}
     out += ["", "===== STATE =====", json.dumps(shown, separators=(",", ":"), ensure_ascii=False)]
     if mode in ("WAKING", "DAMAGED") or (mode == "FIRST_BREATH" and (state.get("scaffold") or state.get("resume"))):
-        out += ["\n===== MENU =====", state.get("menu_text") or "(no menu: assets/menu.csv is missing; see warnings)"]
+        out += ["\n===== MENU =====", state.get("menu_text") or "(no menu: no capability files were found; see warnings)"]
     sanctum = Path(state["sanctum_path"])
     newborn = mode == "FIRST_BREATH" and (state.get("scaffold", {}).get("scaffolded") or state.get("resume"))
     if mode in ("WAKING", "PULSE", "DAMAGED", "UPGRADE_V2") or newborn:

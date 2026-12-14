@@ -117,12 +117,9 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(downloads, "# Downloads\n\n- **Cap:** unknown\n")
         self.assertEqual((sanctum / "memory/owner/preferences.md").read_text(encoding="utf-8"),
                          "# User Preferences\n\n- **Tier:** unknown\n")
-        published = (sanctum / "memory/catalog/recently-published.md").read_text(encoding="utf-8")
-        status = (sanctum / "memory/catalog/status.md").read_text(encoding="utf-8")
-        self.assertIn("<!-- derived:recently-published:start -->", published)
-        self.assertIn("<!-- derived:recently-published:end -->", published)
-        self.assertIn("<!-- derived:catalog-status:start -->", status)
-        self.assertIn("<!-- derived:catalog-status:end -->", status)
+        # The catalog sections an older layout generated from the songbook get no file.
+        self.assertFalse((sanctum / "memory/catalog").exists())
+        self.assertFalse(list((sanctum / "memory").rglob("*recently-published*")))
         # The Pulse Report section is never seeded, and an empty section makes no file.
         self.assertFalse((sanctum / "memory/pending.md").exists())
         self.assertFalse((sanctum / "memory/work/session-history.md").exists())
@@ -153,26 +150,14 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
                 for rel, data in snapshot(sanctum).items():
                     self.assertNotIn("Testuser", data.decode("utf-8"), rel)
 
-    def test_disciplines_and_incidents_sliced_from_the_creed_source(self):
-        result = mod.scaffold(self.project, self.skill)
-        sanctum = sanctum_of(self.project)
-        disciplines = sorted(p.name for p in (sanctum / "memory/disciplines").iterdir())
-        self.assertEqual(disciplines, ["package-assembly.md", "research-discipline.md", "thematic-discipline.md",
-                                       "workshop-capture.md"])
-        incidents = sorted(p.name for p in (sanctum / "memory/incidents").iterdir())
-        self.assertEqual(incidents, ["thematic-discipline.md", "workshop-capture.md"])
-        self.assertIn("Once, a theme was claimed unread.",
-                      (sanctum / "memory/incidents/thematic-discipline.md").read_text(encoding="utf-8"))
-        self.assertNotIn("Once, a theme was claimed unread.",
-                         (sanctum / "memory/disciplines/thematic-discipline.md").read_text(encoding="utf-8"))
-        self.assertEqual(result["warnings"], [])
-
-    def test_unrouted_creed_heading_is_reported_in_warnings(self):
-        creed = creed_source(self.skill)
-        creed.write_text(creed.read_text(encoding="utf-8") + "\n## Brand New Discipline\n\nNew.\n", encoding="utf-8")
+    def test_disciplines_and_incidents_start_empty(self):
+        """The disciplines ship as the skill's references; the sanctum keeps only what is learned."""
+        creed_source(self.skill).write_text("## Research Discipline\n\nNot seeded.\n", encoding="utf-8")
         result = mod.scaffold(self.project, self.skill)
         self.assertEqual(result["status"], "created")
-        self.assertTrue(any("Brand New Discipline" in w for w in result["warnings"]), result["warnings"])
+        sanctum = sanctum_of(self.project)
+        self.assertEqual(list((sanctum / "memory/disciplines").iterdir()), [])
+        self.assertEqual(list((sanctum / "memory/incidents").iterdir()), [])
 
     def test_creed_carries_the_dominion_with_substituted_paths(self):
         mod.scaffold(self.project, self.skill)
@@ -185,12 +170,10 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         # The template's own `# ` title is not part of the Dominion.
         self.assertNotIn("# Synthetic Boundaries", creed)
 
-    def test_capabilities_md_points_to_the_menu_and_keeps_an_empty_learned_table(self):
-        result = mod.scaffold(self.project, self.skill)
+    def test_capabilities_md_is_the_generated_pointer(self):
+        mod.scaffold(self.project, self.skill)
         caps = (sanctum_of(self.project) / "CAPABILITIES.md").read_text(encoding="utf-8")
-        self.assertEqual(caps, mod._seed.generate_capabilities_md(mod._seed.menu_rows(self.skill / "assets" / "menu.csv")))
-        self.assertNotIn("Create Song", caps)  # the roster is the menu, not a copy of it
-        self.assertIn("4 built-in capabilities", result["message"])  # one per row of the synthetic menu
+        self.assertEqual(caps, mod._seed.generate_capabilities_md())
 
     def test_template_base_records_what_was_seeded(self):
         result = mod.scaffold(self.project, self.skill)
@@ -199,10 +182,7 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         units = json.loads((sanctum / "memory/.template-base.json").read_text(encoding="utf-8"))["units"]
         self.assertIn("PERSONA.md ## Model Awareness", units)
         self.assertIn("CREED.md ## Dominion (Access Boundaries)", units)
-        self.assertIn("memory/disciplines/research-discipline.md", units)
-        self.assertEqual(units["memory/disciplines/research-discipline.md"]["text"],
-                         (sanctum / "memory/disciplines/research-discipline.md").read_text(encoding="utf-8"))
-        self.assertFalse(any(key.startswith("memory/incidents/") for key in units))
+        self.assertFalse(any(key.startswith("memory/") for key in units))
 
     # --- states that must not be scaffolded over -----------------------------
 
@@ -225,7 +205,7 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
 
     def test_missing_template_is_an_error_and_nothing_is_created(self):
         for victim in ("assets/PERSONA-template.md", "assets/MEMORY-seed.md",
-                       "assets/ACCESS-BOUNDARIES-seed.md", mod._seed.CREED_SOURCE_LABEL):
+                       "assets/ACCESS-BOUNDARIES-seed.md"):
             with self.subTest(missing=victim):
                 skill = make_skill(self.tmp_path, name="skill-" + victim.replace("/", "-"))
                 (skill / victim).unlink()
@@ -360,7 +340,7 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         creed = (sanctum / "CREED.md").read_text(encoding="utf-8")
         self.assertIn("- `_bmad/memory/suno-agent-band-manager/` — own memory", creed)
         self.assertIn("- `_bmad/config*` — module config files", creed)
-        self.assertTrue(any((sanctum / "memory" / "disciplines").iterdir()))
+        self.assertEqual(list((sanctum / "memory" / "disciplines").iterdir()), [])
 
 
 if __name__ == "__main__":

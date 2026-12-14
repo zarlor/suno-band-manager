@@ -2,6 +2,7 @@
 name: Send to Suno
 description: "Send a pipeline-built package to Suno through your own Suno MCP connection, check what landed, and download a keeper with your yes."
 code: SS
+order: 3
 ---
 
 **Language:** Use `{communication_language}` for all output.

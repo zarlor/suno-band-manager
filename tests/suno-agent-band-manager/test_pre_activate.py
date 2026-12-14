@@ -4,9 +4,9 @@
 # ///
 """Tests for pre_activate.py
 
-The menu the wake renders comes from a CSV the tests write (SAMPLE_CSV), so no
-test depends on the rows the shipped assets/menu.csv happens to hold. The
-scaffold tests run the real init_sanctum.py against the shipped skill and check
+The menu the wake renders comes from capability files the tests write
+(SAMPLE_REFERENCES), so no test depends on the frontmatter the shipped
+references/ happen to hold. The scaffold tests run the real init_sanctum.py against the shipped skill and check
 shape only (mode, file names, block markers).
 """
 
@@ -37,13 +37,33 @@ spec = spec_from_file_location(
 mod = module_from_spec(spec)
 spec.loader.exec_module(mod)
 
-SAMPLE_CSV = (
-    "code,name,description,action,skill,prompt\n"
-    'CS,Create Song,"Create a song package.",create-song,,references/create-song.md\n'
-    'RS,Refine Song,"Refine a song.",refine-song,,references/refine-song.md\n'
-    'MB,Manage Bands,"Manage band profiles.",manage-profiles,suno-band-profile-manager,\n'
-    'AA,Analyze Audio,"Measure a render.",analyze-audio,suno-feedback-elicitor,\n'
-)
+# Capability frontmatter for a synthetic references/: (code, name, description, order, skill, action).
+SAMPLE_REFERENCES = {
+    "create-song.md": ("CS", "Create Song", "Create a song package.", 1, None, None),
+    "refine-song.md": ("RS", "Refine Song", "Refine a song.", 2, None, None),
+    "manage-bands.md": ("MB", "Manage Bands", "Manage band profiles.", 3, "suno-band-profile-manager", "manage-profiles"),
+    "analyze-audio.md": ("AA", "Analyze Audio", "Measure a render.", 4, "suno-feedback-elicitor", "analyze-audio"),
+}
+# The stock wake.py, as pre_activate imported it: the real references_dir, before setUp patches it.
+REAL_REFERENCES_DIR = mod.references_dir
+
+
+def capability_file(code, name, description, order=None, skill=None, action=None, extra=""):
+    """A capability file's text: frontmatter, then a one-line body."""
+    lines = ["---", f"name: {name}", f'description: "{description}"', f"code: {code}"]
+    lines += [f"order: {order}"] if order is not None else []
+    lines += [f"skill: {skill}", f"action: {action}"] if skill else []
+    return "\n".join([*lines, *([extra] if extra else []), "---", "", f"# {name}", ""])
+
+
+def write_references(folder, entries=SAMPLE_REFERENCES):
+    """A synthetic references/ folder: the capability files plus a reference with no frontmatter."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for filename, fields in entries.items():
+        (folder / filename).write_text(capability_file(*fields), encoding="utf-8")
+    (folder / "SUNO-REFERENCE.md").write_text("# Not a capability\n", encoding="utf-8")
+    return folder
+
 
 SPINE = ["PERSONA.md", "CREED.md", "BOND.md", "HOW-I-REMEMBER.md", "CAPABILITIES.md"]
 V2_SPINE = [
@@ -84,13 +104,6 @@ def _make_legacy(tmp_path):
     return sanctum
 
 
-def _write_csv(tmp_path, content=SAMPLE_CSV):
-    """Helper to write a test CSV file."""
-    csv_path = tmp_path / "menu.csv"
-    csv_path.write_text(content)
-    return csv_path
-
-
 def _run_main_rc(argv):
     """Run main() with argv patched; return (exit code, what it printed to stdout)."""
     out = io.StringIO()
@@ -128,10 +141,9 @@ def _skill_with_scripts(tmp_path, name="skill"):
 class PreActivateTests(TempDirMixin, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        # The wake's menu comes from this CSV, not from the shipped assets/menu.csv.
-        self.menu_csv = self.tmp_path / "wake-menu.csv"
-        self.menu_csv.write_text(SAMPLE_CSV, encoding="utf-8")
-        self.enterContext(mock.patch.object(mod, "find_menu_csv", lambda *_: self.menu_csv))
+        # The wake's built-ins come from these files, not from the shipped references/.
+        self.refs = write_references(self.tmp_path / "skill-references")
+        self.enterContext(mock.patch.object(mod, "references_dir", lambda *_: self.refs))
         # Keep existing pre_activate tests offline and deterministic; tool_updates is tested directly below.
         self.enterContext(mock.patch.object(mod, "tool_updates", lambda *_: (None, None)))
 
@@ -319,162 +331,218 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(result["init_result"].get("status"), "exists")
         self.assertEqual((sanctum / "BOND.md").read_text(), "custom content")
 
-    def test_render_menu(self):
-        """Menu renders correctly from assets/menu.csv."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
+    def _roster(self, sanctum=None):
+        entries, warnings = mod.capability_roster(SKILL_DIR, sanctum)
+        return entries, warnings
 
-        menu = mod.render_menu(csv_path)
-        # Agent and external skill entries should appear
-        self.assertIn("[CS]", menu)
-        self.assertIn("[RS]", menu)
-        self.assertIn("[MB]", menu)
-        self.assertIn("Create Song", menu)
+    def _learn(self, sanctum, filename, text):
+        caps = sanctum / "capabilities"
+        caps.mkdir(parents=True, exist_ok=True)
+        (caps / filename).write_text(text, encoding="utf-8")
+
+    def test_render_menu(self):
+        """One numbered line per capability file, in `order`; a reference without frontmatter is not one."""
+        entries, warnings = self._roster()
+        self.assertEqual(warnings, [])
+        self.assertEqual(mod.render_menu(entries).splitlines(), [
+            "What would you like to do today?", "",
+            "1. [CS] Create Song — Create a song package.",
+            "2. [RS] Refine Song — Refine a song.",
+            "3. [MB] Manage Bands — Manage band profiles.",
+            "4. [AA] Analyze Audio — Measure a render.",
+        ])
 
     def test_shipped_menu_renders_and_routes(self):
-        """Smoke check on the shipped assets/menu.csv: shape only."""
-        csv_path = mod._seed.find_menu_csv(SKILL_DIR)
-        self.assertIsNotNone(csv_path)
-        lines = mod.render_menu(csv_path).splitlines()[2:]
-        self.assertTrue(lines)
+        """Smoke check on the shipped references/: every capability parses, routes, and keeps its place."""
+        with mock.patch.object(mod, "references_dir", REAL_REFERENCES_DIR):
+            entries, warnings = self._roster()
+        self.assertEqual(warnings, [])
+        lines = mod.render_menu(entries).splitlines()[2:]
         for number, line in enumerate(lines, 1):
             self.assertRegex(line, rf"^{number}\. \[[A-Z0-9]+\] .+ — .+")
-        table = mod.build_routing_table(csv_path)
-        self.assertEqual(len([v for v in table.values() if isinstance(v, dict)]), len(lines))
-        for route in table.values():
-            if isinstance(route, dict):
-                self.assertIn(route["type"], ("prompt", "skill"))
-                self.assertTrue(route["target"])
+        codes = [e["code"] for e in entries]
+        self.assertEqual(codes[:5], ["CS", "RS", "SS", "SB", "SM"])
+        self.assertEqual(len(codes), len(set(codes)))
+        table = mod.build_routing_table(entries)
+        self.assertEqual(table["FL"], "RS")
+        for code in codes:
+            route = table[code]
+            self.assertTrue(route["name"] and route["target"], code)
+            if route["type"] == "prompt":
+                self.assertTrue((SKILL_DIR / route["target"]).is_file(), route["target"])
+            else:
+                self.assertEqual(route["type"], "skill", code)
+                self.assertTrue(route["target"].startswith("suno-"), code)
 
     def test_build_routing_table_agent_capabilities(self):
-        """Agent's own capabilities route to prompt references."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
-
-        table = mod.build_routing_table(csv_path)
-        self.assertEqual(table["CS"]["type"], "prompt")
-        self.assertEqual(table["CS"]["target"], "references/create-song.md")
-        self.assertEqual(table["RS"]["type"], "prompt")
-        self.assertEqual(table["RS"]["target"], "references/refine-song.md")
+        """Mac's own capabilities route to their reference, named after the file."""
+        table = mod.build_routing_table(self._roster()[0])
+        self.assertEqual(table["CS"], {"name": "create-song", "type": "prompt", "target": "references/create-song.md"})
+        self.assertEqual(table["RS"], {"name": "refine-song", "type": "prompt", "target": "references/refine-song.md"})
 
     def test_build_routing_table_external_skills(self):
-        """External skill capabilities route to skill invocation."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
-
-        table = mod.build_routing_table(csv_path)
-        self.assertEqual(table["MB"]["type"], "skill")
-        self.assertEqual(table["MB"]["target"], "suno-band-profile-manager")
+        """A capability file naming a skill routes to that skill, with its action as the name."""
+        table = mod.build_routing_table(self._roster()[0])
+        self.assertEqual(table["MB"], {"name": "manage-profiles", "type": "skill", "target": "suno-band-profile-manager"})
 
     def test_routing_table_is_keyed_by_code_in_menu_order(self):
         """Codes only; their order is the menu's line order, so a number maps to a printed line."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
-
-        table = mod.build_routing_table(csv_path)
+        entries = self._roster()[0]
+        table = mod.build_routing_table(entries)
         self.assertFalse(any(key.isdigit() for key in table))
-        # CS is line 1, AA follows MB; the alias has no line and comes last.
+        # The alias has no line and comes last.
         self.assertEqual(list(table), ["CS", "RS", "MB", "AA", "FL"])
-        lines = mod.render_menu(csv_path).splitlines()
-        self.assertTrue(lines[2].startswith("1. [CS]"))
-        self.assertTrue(lines[5].startswith("4. [AA]"))
+
+    def test_capabilities_without_order_follow_by_file_name(self):
+        write_references(self.refs, {
+            "zz-last.md": ("ZZ", "Zed", "Unordered, later file.", None, None, None),
+            "aa-first.md": ("AF", "Ay", "Unordered, earlier file.", None, None, None),
+        })
+        codes = [e["code"] for e in self._roster()[0]]
+        self.assertEqual(codes, ["CS", "RS", "MB", "AA", "AF", "ZZ"])
 
     def test_menu_folds_feedback_loop_into_refine_song(self):
         """FL has no menu line; typing FL routes to RS (the alias, defined once in the seed). AA stays."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
-        menu = mod.render_menu(csv_path)
+        entries = self._roster()[0]
+        menu = mod.render_menu(entries)
         self.assertNotIn("[FL]", menu)
         self.assertIn("[AA]", menu)
-        table = mod.build_routing_table(csv_path)
-        self.assertEqual(table["FL"], "RS")
+        self.assertEqual(mod.build_routing_table(entries)["FL"], "RS")
         self.assertEqual(mod.MENU_ALIASES, mod._seed.MENU_ALIASES)
+        # With no RS the alias points at nothing and is not routed.
+        (self.refs / "refine-song.md").unlink()
+        self.assertNotIn("FL", mod.build_routing_table(self._roster()[0]))
 
-    def test_menu_rows_without_exactly_one_route_are_left_off_and_warned(self):
-        """A row naming both a skill and a prompt, neither, or an alias code has no route:
-        it leaves the menu and the routing table, and the wake says which line."""
-        tmp_path = self.tmp_path
-        sanctum = _make_sanctum(tmp_path)
+    def test_malformed_and_clashing_capability_files_are_left_off_and_warned(self):
+        """Frontmatter that does not parse, a missing `code`, an alias code, and a code two files
+        share: each leaves the menu, and the wake says which file."""
+        sanctum = _make_sanctum(self.tmp_path)
         _full_spine(sanctum)
-        self.menu_csv.write_text(
-            "code,name,description,action,skill,prompt\n"
-            'CS,Create Song,"Create.",create-song,,references/create-song.md\n'
-            'BO,Both,"Both routes.",both,some-skill,references/both.md\n'
-            'NO,Neither,"No route.",neither,,\n'
-            'FL,Feedback Loop,"An alias code as a row.",elicit-feedback,suno-feedback-elicitor,\n'
-            'CS,Create Again,"Repeated code.",create-again,,references/create-again.md\n'
-            'MB,Manage Bands,"Manage.",manage-profiles,suno-band-profile-manager,\n', encoding="utf-8")
-        payload = json.loads(_run_main([str(tmp_path)]))
-        # No RS row here, so the FL alias has nothing to point at and is not routed either.
-        self.assertEqual(list(payload["routing_table"]), ["CS", "MB"])
-        self.assertEqual(payload["routing_table"]["CS"],
-                         {"name": "create-song", "type": "prompt", "target": "references/create-song.md"})
-        self.assertEqual(payload["routing_table"]["MB"],
-                         {"name": "manage-profiles", "type": "skill", "target": "suno-band-profile-manager"})
-        for gone in ("[BO]", "[NO]", "[FL]", "Create Again"):
+        (self.refs / "broken.md").write_text("---\nname: [unclosed\ncode: BR\n---\n", encoding="utf-8")
+        (self.refs / "no-code.md").write_text("---\nname: No Code\ndescription: x\n---\n", encoding="utf-8")
+        (self.refs / "feedback.md").write_text(capability_file("FL", "Feedback Loop", "An alias code."), encoding="utf-8")
+        (self.refs / "create-again.md").write_text(capability_file("CS", "Create Again", "A shared code.", 1), encoding="utf-8")
+        payload = json.loads(_run_main([str(self.tmp_path)]))
+        self.assertEqual(list(payload["routing_table"]), ["CS", "RS", "MB", "AA", "FL"])
+        self.assertEqual(payload["routing_table"]["FL"], "RS")
+        for gone in ("No Code", "Feedback Loop", "Create Again"):
             self.assertNotIn(gone, payload["menu_text"])
-        left_out = [w for w in payload["warnings"] if "left off the menu" in w and "menu.csv" in w]
-        self.assertEqual(len(left_out), 4)
-        self.assertTrue(any("line 3 [BO]" in w and "exactly one of skill or prompt" in w for w in left_out))
-        self.assertTrue(any("line 4 [NO]" in w for w in left_out))
-        self.assertTrue(any("line 5 [FL]" in w and "alias" in w for w in left_out))
-        self.assertTrue(any("line 6 [CS]" in w and "repeats" in w for w in left_out))
+        left_out = [w for w in payload["warnings"] if w.endswith("left off the menu.")]
+        self.assertEqual(len(left_out), 4, payload["warnings"])
+        self.assertTrue(any(w.startswith("references/broken.md: its frontmatter does not parse") for w in left_out))
+        self.assertTrue(any(w.startswith("references/no-code.md: its frontmatter needs both") for w in left_out))
+        self.assertTrue(any(w.startswith("references/feedback.md: [FL] clashes with the alias for [RS]") for w in left_out))
+        self.assertTrue(any(w.startswith("references/create-again.md: [CS] is also the code of references/create-song.md")
+                            for w in left_out))
 
     def test_learned_capabilities_reach_the_menu(self):
-        """Rows in the sanctum CAPABILITIES.md Learned table appear on the menu."""
-        tmp_path = self.tmp_path
-        csv_path = _write_csv(tmp_path)
-        sanctum = _make_sanctum(tmp_path)
-        (sanctum / "CAPABILITIES.md").write_text(
-            "# Capabilities\n\n## Built-in\n\n| Code | Name |\n\n## Learned\n\n"
-            "| Code | Name | Description | Source | Added |\n"
-            "|------|------|-------------|--------|-------|\n"
-            "| [LX] | Liner Notes | Draft liner notes. | `capabilities/liner-notes.md` | 2026-10-01 |\n"
-        )
-        learned = mod.learned_capabilities(sanctum)
-        self.assertEqual(learned[0]["code"], "LX")
-        menu = mod.render_menu(csv_path, learned=learned)
-        self.assertIn("[LX] Liner Notes", menu)
-        table = mod.build_routing_table(csv_path, learned=learned)
-        self.assertEqual(table["LX"]["type"], "learned")
-        self.assertTrue(table["LX"]["target"].endswith("capabilities/liner-notes.md"))
+        """A file in the sanctum's capabilities/ is on the menu after the built-ins, marked learned."""
+        sanctum = _make_sanctum(self.tmp_path)
+        self._learn(sanctum, "liner-notes.md", capability_file("LX", "Liner Notes", "Draft liner notes."))
+        self._learn(sanctum, "fan-mail.md", capability_file("FM", "Fan Mail", "Answer fan mail.", 2,
+                                                             "suno-fan-mail", "answer"))
+        entries, warnings = self._roster(sanctum)
+        self.assertEqual(warnings, [])
+        menu = mod.render_menu(entries).splitlines()
+        # `order` 2 places it among the built-ins, after the built-in that holds 2.
+        self.assertEqual(menu[4], "3. [FM] Fan Mail — Answer fan mail. (learned)")
+        self.assertEqual(menu[-1], "6. [LX] Liner Notes — Draft liner notes. (learned)")
+        table = mod.build_routing_table(entries)
+        self.assertEqual(table["LX"], {"name": "liner-notes", "type": "learned",
+                                       "target": str(sanctum / "capabilities" / "liner-notes.md")})
+        self.assertEqual(table["FM"], {"name": "answer", "type": "skill", "target": "suno-fan-mail"})
 
-    def test_find_menu_csv_in_skill_assets(self):
-        """Finds the menu in the skill's own assets."""
-        tmp_path = self.tmp_path
-        skill_dir = tmp_path / "skills" / "suno-agent-band-manager"
-        (skill_dir / "assets").mkdir(parents=True)
-        csv_file = skill_dir / "assets" / "menu.csv"
-        csv_file.write_text(SAMPLE_CSV)
-        self.assertEqual(mod._seed.find_menu_csv(skill_dir), csv_file)
+    def test_learned_capability_replaces_or_retires_a_built_in(self):
+        """A learned file with a built-in's code takes its place; `retired: true` drops the code."""
+        sanctum = _make_sanctum(self.tmp_path)
+        self._learn(sanctum, "my-create.md", capability_file("CS", "Create My Way", "Create it my way."))
+        self._learn(sanctum, "no-bands.md", "---\ncode: MB\nretired: true\n---\n")
+        self._learn(sanctum, "old-idea.md", capability_file("OI", "Old Idea", "Gone.", extra="retired: true"))
+        entries, warnings = self._roster(sanctum)
+        self.assertEqual(warnings, [])
+        self.assertEqual([e["code"] for e in entries], ["CS", "RS", "AA"])
+        self.assertEqual(mod.render_menu(entries).splitlines()[2], "1. [CS] Create My Way — Create it my way. (learned)")
+        self.assertEqual(mod.build_routing_table(entries)["CS"]["type"], "learned")
 
-    def test_find_menu_csv_not_found(self):
-        """Returns None when the menu file is missing; a v6 module-help.csv is not read."""
-        tmp_path = self.tmp_path
-        (tmp_path / "_bmad").mkdir()
-        (tmp_path / "_bmad" / "module-help.csv").write_text(SAMPLE_CSV)
-        skill_dir = tmp_path / "skills" / "suno-agent-band-manager"
-        skill_dir.mkdir(parents=True)
-        self.assertIsNone(mod._seed.find_menu_csv(skill_dir))
+    def test_malformed_learned_capability_is_warned(self):
+        sanctum = _make_sanctum(self.tmp_path)
+        self._learn(sanctum, "half.md", "---\ncode: HF\n---\n")
+        self._learn(sanctum, "two-a.md", capability_file("TW", "Two A", "First."))
+        self._learn(sanctum, "two-b.md", capability_file("TW", "Two B", "Second."))
+        entries, warnings = self._roster(sanctum)
+        self.assertNotIn("HF", [e["code"] for e in entries])
+        self.assertEqual([e["name"] for e in entries if e["code"] == "TW"], ["Two B"])
+        self.assertEqual(warnings, [
+            "capabilities/half.md: its frontmatter needs both `name` and `code`; left off the menu.",
+            "capabilities/two-a.md: [TW] is also the code of capabilities/two-b.md, which takes it; left off the menu.",
+        ])
 
     def test_sanctum_load_order_is_the_v7_identity_set(self):
         """The always-loaded waking set is the five identity files, in order; Pulse adds PULSE.md."""
         self.assertEqual(mod.SANCTUM_LOAD_ORDER, ["PERSONA.md", "CREED.md", "BOND.md", "HOW-I-REMEMBER.md", "CAPABILITIES.md"])
         self.assertEqual(mod.PULSE_LOAD_ORDER, [*mod.SANCTUM_LOAD_ORDER, "PULSE.md"])
 
-    def test_missing_csv_still_wakes(self):
-        """No assets/menu.csv: menu is null with a warning, the sanctum still wakes."""
+    def test_no_capability_files_still_wakes(self):
+        """No capability file at all: menu is null with a warning, the sanctum still wakes."""
         tmp_path = self.tmp_path
         sanctum = _make_sanctum(tmp_path)
         _full_spine(sanctum)
-        self.enterContext(mock.patch.object(mod, "find_menu_csv", lambda *_: None))
+        self.enterContext(mock.patch.object(mod, "references_dir", lambda *_: tmp_path / "nowhere"))
         payload = json.loads(_run_main([str(tmp_path)]))
         self.assertEqual(payload["sidecar_format"], "v7")
         self.assertEqual(payload["mode"], "WAKING")
         self.assertIsNone(payload["menu_text"])
         self.assertIsNone(payload["routing_table"])
-        self.assertTrue(any("menu.csv" in w for w in payload["warnings"]))
+        self.assertTrue(any("No capability files" in w for w in payload["warnings"]))
         self.assertEqual(payload["sanctum_load_order"][0], "PERSONA.md")
+
+    # --- effective settings ---------------------------------------------------
+
+    def _preferences(self, sanctum, text):
+        owner = sanctum / "memory" / "owner"
+        owner.mkdir(parents=True, exist_ok=True)
+        (owner / "preferences.md").write_text(text, encoding="utf-8")
+
+    def test_effective_settings_fall_back_to_the_shipped_defaults(self):
+        payload = json.loads(_run_main([str(self.tmp_path)]))
+        self.assertEqual(payload["effective"], {
+            "suno_tier": {"value": "free", "source": "default"},
+            "default_mode": {"value": "demo", "source": "default"},
+            "refinement_output": {"value": "changes", "source": "default"},
+        })
+
+    def test_effective_settings_read_fixed_preference_lines(self):
+        """Standalone: a `- key: value` line in memory/owner/preferences.md is the owner's setting."""
+        sanctum = _make_sanctum(self.tmp_path)
+        _full_spine(sanctum)
+        self._preferences(sanctum, "# Preferences\n\n- suno_tier: premier\n- **Tier:** pro (prose, not read)\n"
+                                   "- default_mode: studio\r\n- default_mode: jam\n- refinement_output:\n")
+        effective = json.loads(_run_main([str(self.tmp_path)]))["effective"]
+        self.assertEqual(effective["suno_tier"], {"value": "premier", "source": "preferences"})
+        self.assertEqual(effective["default_mode"], {"value": "jam", "source": "preferences"})
+        self.assertEqual(effective["refinement_output"], {"value": "changes", "source": "default"})
+
+    def test_effective_settings_config_wins_over_preferences(self):
+        """A key config sets is config's; preferences fill only the keys config leaves unset."""
+        bmad = self.tmp_path / "_bmad"
+        bmad.mkdir()
+        (bmad / "config.toml").write_text('[modules.suno]\nsuno_tier = "pro"\n', encoding="utf-8")
+        install_resolver(self.tmp_path)
+        sanctum = _make_sanctum(self.tmp_path)
+        _full_spine(sanctum)
+        self._preferences(sanctum, "- suno_tier: premier\n- refinement_output: full\n")
+        effective = json.loads(_run_main([str(self.tmp_path)]))["effective"]
+        self.assertEqual(effective["suno_tier"], {"value": "pro", "source": "config"})
+        self.assertEqual(effective["refinement_output"], {"value": "full", "source": "preferences"})
+        self.assertEqual(effective["default_mode"], {"value": "demo", "source": "default"})
+
+    def test_effective_setting_without_a_default_is_unset(self):
+        defaults = {**mod._seed.CONFIG_DEFAULTS, "suno_tier": None}
+        with mock.patch.object(mod._seed, "CONFIG_DEFAULTS", defaults):
+            effective = mod.effective_settings({}, {})
+        self.assertEqual(effective["suno_tier"], {"value": None, "source": "unset"})
+        self.assertEqual(mod.effective_settings({"suno_tier": "pro"}, {"suno_tier": "free"})["suno_tier"],
+                         {"value": "pro", "source": "config"})
 
     def test_config_resolved_from_v7_config_and_bond(self):
         """pre-activate resolves the suno answers from BMad v7 config and the owner
@@ -619,11 +687,12 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertFalse((tmp_path / "_bmad" / "memory").exists())
 
     def test_main_emits_menu_text_key(self):
-        """The pre-activate JSON output uses the `menu_text` key (not `menu`), rendered from the menu CSV."""
+        """The pre-activate JSON output uses the `menu_text` key (not `menu`), rendered from capability files."""
         tmp_path = self.tmp_path
-        self.menu_csv.write_text(
-            "code,name,description,action,skill,prompt\n"
-            'ZZ,Only Row,"The one row of this menu.",only-row,,references/only-row.md\n', encoding="utf-8")
+        for path in self.refs.glob("*.md"):
+            path.unlink()
+        (self.refs / "only-row.md").write_text(capability_file("ZZ", "Only Row", "The one row of this menu."),
+                                               encoding="utf-8")
 
         payload = json.loads(_run_main([str(tmp_path)]))
 
@@ -674,19 +743,6 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         out = buf.getvalue()
         self.assertTrue(out.startswith("MODE: SCAFFOLD_FAILED"))
         self.assertIn("disk full", out)
-
-    def test_learned_rows_that_miss_the_menu_are_warned(self):
-        tmp_path = self.tmp_path
-        sanctum = _make_sanctum(tmp_path)
-        _full_spine(sanctum)
-        (sanctum / "CAPABILITIES.md").write_text(
-            "## Learned\n\n| Code | Name | Description | Source | Added |\n|---|---|---|---|---|\n"
-            "| [CS] | Clash | Clashes. | `capabilities/x.md` | 2026-10-01 |\n"
-            "| LX | Broken row without brackets |\n"
-        )
-        payload = json.loads(_run_main([str(tmp_path)]))
-        self.assertTrue(any("[CS] clashes" in w for w in payload["warnings"]))
-        self.assertTrue(any("not readable" in w for w in payload["warnings"]))
 
     def test_customization_arrays_reach_the_state(self):
         tmp_path = self.tmp_path
@@ -756,7 +812,7 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         tmp_path = self.tmp_path
         payload = json.loads(_run_main([str(tmp_path)]))
         self.assertIs(payload["bmad"], False)
-        self.assertEqual(payload["config"]["suno_tier"], None)
+        self.assertEqual(payload["config"]["suno_tier"], "free")
         self.assertEqual(payload["config"]["default_mode"], "demo")
         state = _state_of(_run_main([str(tmp_path), "--wake"]))
         self.assertIs(state["bmad"], False)
@@ -975,16 +1031,13 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
 
     # --- menu and identity-file edge cases -----------------------------------
 
-    def test_learned_row_using_an_alias_code_is_left_off_as_its_warning_says(self):
+    def test_learned_capability_using_an_alias_code_is_left_off_as_its_warning_says(self):
         """A learned [FL] would hijack the FL -> RS alias: it stays off the menu and the route."""
         tmp_path = self.tmp_path
         sanctum = _make_sanctum(tmp_path)
         _full_spine(sanctum)
-        (sanctum / "CAPABILITIES.md").write_text(
-            "## Learned\n\n| Code | Name | Description | Source | Added |\n|---|---|---|---|---|\n"
-            "| [FL] | Fan Letters | Draft fan letters. | `capabilities/fan-letters.md` | 2026-10-01 |\n"
-            "| [LX] | Liner Notes | Draft liner notes. | `capabilities/liner-notes.md` | 2026-10-01 |\n"
-        )
+        self._learn(sanctum, "fan-letters.md", capability_file("FL", "Fan Letters", "Draft fan letters."))
+        self._learn(sanctum, "liner-notes.md", capability_file("LX", "Liner Notes", "Draft liner notes."))
         payload = json.loads(_run_main([str(tmp_path)]))
         self.assertNotIn("Fan Letters", payload["menu_text"])
         self.assertNotIn("[FL]", payload["menu_text"])
@@ -999,8 +1052,9 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         _full_spine(sanctum)
         (sanctum / "PERSONA.md").write_bytes(b"# Persona\n\nNOLA \xff soul.\n")
         (sanctum / "BOND.md").write_bytes(b"- **Name:** Robin \xff\n")
-        (sanctum / "CAPABILITIES.md").write_bytes(
-            b"## Learned\n\n| [LX] | Liner \xff Notes | Draft. | `capabilities/liner-notes.md` | 2026-10-01 |\n")
+        (sanctum / "capabilities").mkdir()
+        (sanctum / "capabilities" / "liner-notes.md").write_bytes(
+            b"---\nname: Liner \xff Notes\ndescription: Draft.\ncode: LX\n---\n")
         (sanctum / "memory" / "pending.md").write_bytes(b"Raise \xff it.\n")
         code, out = _run_main_rc([str(tmp_path), "--wake"])
         self.assertEqual(code, 0)

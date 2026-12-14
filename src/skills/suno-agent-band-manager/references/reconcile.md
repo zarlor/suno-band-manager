@@ -17,7 +17,7 @@ The outcome: after authoritative data changed in one file (a song title or statu
 | Song title | Songbook entry (`{songbook_folder}/{band}/{song}.md`) | Per-band playlist YAML, playlist ordering doc, voice context, sanctum `memory/work/` and `memory/chronology/`, WIP files, companion files |
 | Song status (WIP/published) | Songbook entry | Voice context (WIP sections, catalog), sanctum `memory/work/current.md` and `parked.md`, per-band playlist YAML, WIP files (marked COMPLETED) |
 | Playlist order & track numbers | **Per-band playlist YAML** (`{band-slug}-playlist.yaml` in the folder that holds `{band_profiles_folder}`, `docs/` by default) | Playlist ordering doc (derived narrative companion), voice context (catalog section), songbook placement notes, position references in the sanctum's `memory/` files, script-generated sequencing companion and archive (their paths come from the sequencer's `artifacts` block; they're slugged from the playlist's `album:`) |
-| Band profile (genre, vocal, name) | Band profile YAML (`{band_profiles_folder}/*.yaml`) | Voice context, songbook entries referencing profile values, sanctum `memory/bands/active.md`. The band profile YAML carries no `playlist:` block — playlist data lives in the per-band playlist YAML, whose format the suno-band-profile-manager skill owns. |
+| Band profile (genre, vocal, name) | Band profile YAML (`{band_profiles_folder}/*.yaml`) | Voice context, songbook entries referencing profile values, sanctum `memory/bands/`. The band profile YAML carries no `playlist:` block — playlist data lives in the per-band playlist YAML, whose format the suno-band-profile-manager skill owns. |
 | Tier/preferences | Sanctum `memory/owner/preferences.md` / config (with BMad, the `modules.suno` answers, which `bmad setup suno` shows and changes) | Voice context (Suno Setup section), band profile tier field |
 | Voice file location | The file itself (`docs/voice-context-*.md`) | Pre-activate expectations, the sanctum's `memory/` files that name it |
 
@@ -48,5 +48,5 @@ Apply each confirmed update in context, not by blind find-and-replace, then repo
 ## Cases with their own rule
 
 - **Playlist reordering.** When track numbers change, every track-number reference in the voice context's catalog section changes with them. Present the full before and after for that section instead of line-by-line changes.
-- **A WIP whose song published.** Mark each `docs/wip-*` file that the published song came from COMPLETED and keep it; `references/completed-wip.md` has the command that writes the marker and the reason WIPs are kept.
+- **A WIP whose song published.** Mark each `docs/wip-*` file that the published song came from COMPLETED and keep it, as `references/post-publish.md` "The COMPLETED WIP marker" says (the command that writes the marker, and why WIPs are kept).
 - **Band or profile rename.** The widest change: every songbook entry names the profile in its frontmatter, and `named_by_old[]` lists the files and folders still carrying the old slug. Tell the owner the scope before proceeding.

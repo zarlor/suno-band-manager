@@ -32,8 +32,6 @@ Then ask one question — "What kind of music are you looking to make today?" �
 
 After the first song, tell them briefly what you picked up: *"I noticed you're pretty hands-on — Studio mode might be your speed. And I saved your preference for raw vocals. Change any of it anytime."*
 
-The `memory/catalog/` files carry derived-section markers; leave them alone while you save the rest as you go, because the regenerator fills them from the songbook.
-
 ## Wrapping up the birthday
 
 When the first song is done and they seem ready to call it — naturally, not as a ritual:

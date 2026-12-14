@@ -14,28 +14,19 @@ agree on:
     case-sensitively
   - the waking map of memory/ and raw/
   - config resolution (BMad v7 `modules.suno` answers; the owner from BOND.md)
-  - the menu roster (assets/menu.csv) that drives Mac's menu and CAPABILITIES.md
+  - CAPABILITIES.md and the menu aliases (MENU_ALIASES)
   - the Dominion (access boundaries) rendered into CREED.md
-  - the disciplines and incidents sliced from the authored creed
-    (`CREED_SOURCE_REL`, the one place its path is defined: assets/creed.md,
-    seed source beside the templates)
+  - the standing files a MEMORY.md section becomes, and the name a discipline
+    goes by (`references/discipline-<name>.md` in the skill,
+    `memory/disciplines/<name>.md` for what Mac learned on top)
+  - the template base upgrade_sanctum.py compares against
 
-Imported by pre_activate.py, init_sanctum.py, migrate_sidecar_to_v2.py and
-upgrade_sanctum.py. As a CLI it is the recovery path: re-seed a missing
-discipline or incident file into an existing sanctum. It writes only
-files that are missing unless `--force` is given, so shards that have grown new
-learnings are never overwritten by accident. Exit 0 seeded, 2 bad input (the
-target dir or the creed source is missing).
-
-Usage:
-    _sanctum_seed.py --out DIR [--skill-path DIR] [--force]
-    _sanctum_seed.py --help
+A module imported by pre_activate.py, init_sanctum.py, migrate_sidecar_to_v2.py,
+migrate_sanctum_to_v7.py and upgrade_sanctum.py; it has no CLI.
 """
 
 from __future__ import annotations
 
-import argparse
-import csv
 import json
 import os
 import re
@@ -69,7 +60,7 @@ SANCTUM_LOAD_ORDER = IDENTITY_FILES
 PULSE_LOAD_ORDER = [*IDENTITY_FILES, "PULSE.md"]
 
 # The memory kinds a fresh sanctum starts with (HOW-I-REMEMBER.md explains each).
-MEMORY_KINDS = ("work", "owner", "bands", "catalog", "module", "disciplines", "incidents", "chronology", "sessions")
+MEMORY_KINDS = ("work", "owner", "bands", "module", "disciplines", "incidents", "chronology", "sessions")
 
 # v1 and v2 markers, for stores still at the legacy path.
 V1_MARKER = "index.md"
@@ -272,12 +263,13 @@ SUNO_KEYS = (
     "songbook_folder",
     "pytorch_audio_tools",
 )
+# The SUNO_KEYS defaults are bmod-suno's config_questions defaults (a test holds them equal).
 CONFIG_DEFAULTS = {
     "user_name": None,
     "communication_language": "English",
     "document_output_language": "English",
     "output_folder": "{project-root}/_bmad-output",
-    "suno_tier": None,
+    "suno_tier": "free",
     "default_mode": "demo",
     "refinement_output": "changes",
     "band_profiles_folder": "{project-root}/docs/band-profiles",
@@ -506,120 +498,39 @@ def substitute_vars(content: str, variables: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# assets/menu.csv -> menu roster and CAPABILITIES.md
+# CAPABILITIES.md
 # ---------------------------------------------------------------------------
 
 AGENT_SKILL_NAME = "suno-agent-band-manager"
-# BMad v7 has no module help CSV; Mac's menu rows ship in his own skill, so the
-# menu, the routing table and CAPABILITIES.md share one source. Columns:
-# code, name, description (the menu line), action (the capability's name: what a
-# headless caller asks for and what a routed skill is told to open on), and
-# exactly one of skill (an installed skill to invoke) or prompt (a skill-root
-# path Mac loads). A row with both or neither has no route and is left out.
-MENU_CSV_REL = ("assets", "menu.csv")
 
 # Codes a user may still type at Mac; they route to the target code. This is
-# the one place an alias is defined: the menu file carries no row for it, and
-# the routing table and CAPABILITIES.md are built from here. Feedback Loop (FL)
-# is folded into Refine Song (RS), which runs the suno-feedback-elicitor skill
+# the one place an alias is defined: no capability file carries it, and the
+# routing table and CAPABILITIES.md are built from here. Feedback Loop (FL) is
+# folded into Refine Song (RS), which runs the suno-feedback-elicitor skill
 # inside it.
 MENU_ALIASES = {"FL": "RS"}
 
 
-def find_menu_csv(skill_dir: Path) -> Path | None:
-    """Mac's menu roster, shipped in his skill folder."""
-    candidate = Path(skill_dir).joinpath(*MENU_CSV_REL)
-    return candidate if candidate.is_file() else None
+def generate_capabilities_md() -> str:
+    """CAPABILITIES.md: where the roster comes from, the aliases, and the authoring pointer.
 
-
-def _menu_scan(csv_path: Path) -> tuple[list[dict], list[str]]:
-    """(routable rows in menu order, a line for each row left out)."""
-    rows: list[dict] = []
-    problems: list[str] = []
-    seen: set[str] = set()
-    with open(csv_path, encoding="utf-8", newline="") as handle:
-        for number, raw in enumerate(csv.DictReader(handle), 2):
-            row = {k: (v or "").strip() for k, v in raw.items() if k}
-            code = row.get("code", "")
-            label = f"assets/menu.csv line {number} [{code or '?'}]"
-            if not code or not row.get("name"):
-                problems.append(f"{label} has no code or name, left off the menu.")
-            elif code in MENU_ALIASES:
-                problems.append(f"{label} uses a code that is an alias for [{MENU_ALIASES[code]}], left off the menu.")
-            elif code in seen:
-                problems.append(f"{label} repeats a code, left off the menu.")
-            elif bool(row.get("skill")) == bool(row.get("prompt")):
-                problems.append(f"{label} must name exactly one of skill or prompt, left off the menu.")
-            else:
-                seen.add(code)
-                rows.append(row)
-    return rows, problems
-
-
-def menu_rows(csv_path: Path) -> list[dict]:
-    """Rows for Mac's menu, in menu order: the ones that carry exactly one route."""
-    return _menu_scan(csv_path)[0]
-
-
-def menu_problems(csv_path: Path) -> list[str]:
-    """One line per row of the menu file that was left out, and why."""
-    return _menu_scan(csv_path)[1]
-
-
-def route_for(row: dict) -> dict:
-    """Routing entry for a menu row: `name`, `type` and `target` (no `./` prefix).
-
-    A prompt row's target is its skill-root path; a skill row's is the skill
-    name. `name` is the row's action, or the prompt file's stem without one.
+    The roster itself is not copied here: the wake reads it from capability
+    frontmatter each waking and prints it as the menu.
     """
-    prompt = row.get("prompt", "")
-    if prompt:
-        return {"name": row.get("action") or Path(prompt).stem, "type": "prompt", "target": prompt}
-    return {"name": row.get("action", ""), "type": "skill", "target": row.get("skill", "")}
-
-
-def alias_sentence(rows: list[dict]) -> str:
-    """How each alias in MENU_ALIASES routes, for CAPABILITIES.md ("" when none applies)."""
-    names = {r.get("code", ""): r.get("name", "") for r in rows}
-    parts = [f"{alias} routes to [{code}] {names[code]}" for alias, code in MENU_ALIASES.items() if code in names]
-    return "; ".join(parts) + "." if parts else ""
-
-
-def generate_capabilities_md(rows: list[dict]) -> str:
-    """CAPABILITIES.md: a pointer to the menu for the built-ins, then the Learned table.
-
-    The built-in roster is not copied here: the wake prints it as the menu.
-    """
-    lines = ["# Capabilities", "", "## Built-in", ""]
-    if rows:
-        aliases = alias_sentence(rows)
-        lines.append(
-            "The menu the wake prints is my built-in roster (from my skill's `assets/menu.csv`)"
-            + (f"; {aliases}" if aliases else ".")
-        )
-    else:
-        lines.append(
-            "_assets/menu.csv was not found, so there is no built-in menu. "
-            "Reinstall the suno-agent-band-manager skill, then refresh this section with "
-            "`uv run \"{skill-root}/scripts/upgrade_sanctum.py\"`._"
-        )
-    lines += [
+    aliases = "; ".join(f"{alias} routes to [{code}]" for alias, code in MENU_ALIASES.items())
+    lines = [
+        "# Capabilities",
         "",
-        "## Learned",
+        "## Built-in",
         "",
-        "_Capabilities the owner taught Mac. Prompts live in `capabilities/`; rows "
-        "here appear on Mac's menu._",
-        "",
-        "| Code | Name | Description | Source | Added |",
-        "|------|------|-------------|--------|-------|",
+        "The menu the wake prints is my roster, read from frontmatter each waking: the built-ins "
+        "from my skill's `references/`, then the ones I learned from `capabilities/`. A learned "
+        "file with a built-in's `code` replaces it, and one with `retired: true` drops it."
+        + (f" {aliases}." if aliases else ""),
         "",
         "## How to Add a Capability",
         "",
-        'Tell Mac "I want you to be able to do X" and you build it together. Mac '
-        "loads `references/capability-authoring.md` (and holds the prompt-quality "
-        "canon while authoring), saves the prompt to `capabilities/`, and registers "
-        "it here.",
-        "",
+        "When the owner wants me to learn something new, I follow `references/capability-authoring.md`.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -653,12 +564,12 @@ def write_access_boundaries(out_dir: Path, assets_dir: Path, variables: dict) ->
 
 
 # ---------------------------------------------------------------------------
-# Creed sharding
+# v2 creed shards (the v1 -> v2 converter only)
 # ---------------------------------------------------------------------------
 
-# The authored creed the disciplines and incidents are sliced from, relative to
-# the skill folder. This is the one place its path is defined: every script
-# reaches it through creed_source(), and messages name it with CREED_SOURCE_LABEL.
+# migrate_sidecar_to_v2.py slices a skill creed into v2 shard files when the
+# skill folder holds one. A v7 sanctum is never seeded from it: the disciplines
+# ship as references/discipline-*.md.
 CREED_SOURCE_REL = ("assets", "creed.md")
 CREED_SOURCE_LABEL = "/".join(CREED_SOURCE_REL)
 
@@ -769,34 +680,9 @@ def shard_creed(creed_text: str) -> dict[str, str]:
     return out
 
 
-def write_creed_shards(out_dir: Path, skill_path: Path, only_missing: bool = False) -> list[str]:
-    """Seed the creed shards + incident log from the skill's authored creed.
-
-    Returns the names written. With `only_missing`, existing shards are left
-    alone (they may hold learnings the source creed does not).
-    """
-    creed_src = creed_source(skill_path)
-    if not creed_src.exists():
-        return []
-    written: list[str] = []
-    for shard_name, shard_text in shard_creed(creed_src.read_text(encoding="utf-8")).items():
-        target = out_dir / shard_name
-        if only_missing and target.exists():
-            continue
-        target.write_text(shard_text, encoding="utf-8")
-        written.append(shard_name)
-    return written
-
-
 # ---------------------------------------------------------------------------
-# v7: disciplines and incidents as one file each, Dominion inside CREED.md
+# v7 memory files: standing sections, learned discipline additions, Dominion
 # ---------------------------------------------------------------------------
-
-# Whole-shard headings that keep a fixed file name (the rest slug their heading).
-FIXED_DISCIPLINE_FILES = {
-    "Workshop Capture Discipline": "workshop-capture.md",
-    "Package Assembly Rule": "package-assembly.md",
-}
 
 
 def _slug(text: str, limit: int = 60) -> str:
@@ -815,13 +701,14 @@ MEMORY_SECTION_FILES = {
     "downloads": "memory/work/downloads.md",
     "default exclusions": "memory/work/default-exclusions.md",
     "active band profiles": "memory/bands/active.md",
-    "recently published": "memory/catalog/recently-published.md",
-    "catalog status": "memory/catalog/status.md",
     "module state": "memory/module/state.md",
     "pending / parked work": "memory/work/parked.md",
     "pulse report": "memory/pending.md",
     "session history": "memory/work/session-history.md",
 }
+# MEMORY.md sections an older layout generated from the songbook. They get no
+# file: songbook_catalog.py answers catalog questions on demand.
+DERIVED_MEMORY_SECTIONS = ("recently published", "catalog status")
 
 
 def split_sections(text: str, level: int = 2) -> tuple[str, list[tuple[str, str]]]:
@@ -840,79 +727,31 @@ def split_sections(text: str, level: int = 2) -> tuple[str, list[tuple[str, str]
     return "\n".join(preamble).strip(), [(h, "\n".join(b).strip()) for h, b in sections]
 
 
-def memory_section_file(heading: str) -> str:
-    """The standing file for a MEMORY.md section; unknown ones go to memory/misc/."""
-    key = next((k for k in MEMORY_SECTION_FILES if heading.lower().startswith(k)), None)
+def memory_section_file(heading: str) -> str | None:
+    """The standing file for a MEMORY.md section: None for a derived catalog
+    section (it has no file), memory/misc/ for an unknown one."""
+    lower = heading.lower()
+    if any(lower.startswith(k) for k in DERIVED_MEMORY_SECTIONS):
+        return None
+    key = next((k for k in MEMORY_SECTION_FILES if lower.startswith(k)), None)
     return MEMORY_SECTION_FILES[key] if key else f"memory/misc/{_slug(heading)}.md"
 
 
+def discipline_name(text: str) -> str:
+    """The name a discipline goes by, from its heading ("Research Discipline —
+    ...") or an older file stem ("research-discipline"): `research`. The skill
+    ships it as references/discipline-<name>.md; what Mac learned on top lives
+    in memory/disciplines/<name>.md, its stories in memory/incidents/<name>.md."""
+    slug = _slug(text.split("—")[0])
+    for suffix in ("-discipline", "-rule"):
+        if slug.endswith(suffix) and slug != suffix[1:]:
+            slug = slug[: -len(suffix)]
+    return slug
+
+
 def discipline_file(heading: str) -> str:
-    """memory/disciplines/<file> for a creed heading (the converter uses the same names)."""
-    for prefix, name in FIXED_DISCIPLINE_FILES.items():
-        if heading.startswith(prefix):
-            return name
-    return _slug(heading.split("—")[0]) + ".md"
-
-
-def split_rule_and_story(body: str) -> tuple[str, str]:
-    """(rule, story) of one creed section body; story is "" when it has no incident."""
-    match = INCIDENT_MARKER_RE.search(body)
-    if not match:
-        return body.strip(), ""
-    return body[: match.start()].strip(), body[match.end():].strip()
-
-
-def discipline_files(creed_text: str) -> dict[str, str]:
-    """{sanctum-relative path: content} for every routed creed section.
-
-    Each routed section becomes memory/disciplines/<file>: the rule, its
-    triggers, its steps and one clause of why. A section with a
-    `### Why — the incident` subsection also seeds memory/incidents/<file> with
-    the story, and its discipline file ends with a one-line pointer to it.
-    Unrouted headings warn, as shard_creed does.
-    """
-    for heading in unrouted_headings(creed_text):
-        warnings.warn(
-            f"{CREED_SOURCE_LABEL} heading not routed to any shard: '{heading}'. "
-            "Add it to SHARD_ROUTING in _sanctum_seed.py.",
-            UserWarning,
-            stacklevel=2,
-        )
-    out: dict[str, str] = {}
-    for section in SECTION_SPLIT_RE.split(creed_text):
-        if not section.strip().startswith("##"):
-            continue
-        heading = _heading_of(section).lstrip("#").strip()
-        if not any(heading.startswith(p) for prefixes in SHARD_ROUTING.values() for p in prefixes):
-            continue
-        body = section.split("\n", 1)[1].strip() if "\n" in section else ""
-        rule, story = split_rule_and_story(body)
-        name = discipline_file(heading)
-        if story:
-            rule += f"\n\n_The incident behind this rule: `memory/incidents/{name}` (read it only when auditing or questioning the rule)._"
-            out[f"memory/incidents/{name}"] = f"# {heading} — the incident\n\n{story}\n"
-        out[f"memory/disciplines/{name}"] = f"# {heading}\n\n{rule}\n"
-    return out
-
-
-def write_disciplines(sanctum: Path, skill_path: Path, only_missing: bool = False) -> list[str]:
-    """Seed memory/disciplines/ and memory/incidents/ from the skill's authored creed.
-
-    With `only_missing`, existing files are left alone: they may hold learnings
-    the source creed does not.
-    """
-    creed_src = creed_source(skill_path)
-    if not creed_src.exists():
-        return []
-    written: list[str] = []
-    for rel, text in discipline_files(creed_src.read_text(encoding="utf-8")).items():
-        target = sanctum / rel
-        if only_missing and target.exists():
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        written.append(rel)
-    return written
+    """memory/disciplines/<file> (or memory/incidents/<file>) for a discipline heading."""
+    return discipline_name(heading) + ".md"
 
 
 def render_dominion(assets_dir: Path, variables: dict) -> str:
@@ -996,88 +835,12 @@ def base_entries(name: str, text: str, today: str, template_text: str | None = N
 
 
 def record_seeded_base(sanctum: Path, today: str) -> str:
-    """Record a freshly seeded sanctum's identity files and disciplines as its base."""
+    """Record a freshly seeded sanctum's identity files as its base."""
     sanctum = Path(sanctum)
     units: dict[str, dict] = {}
     for name in TEMPLATED_IDENTITY:
         path = sanctum / name
         if path.is_file():
             units.update(base_entries(name, path.read_text(encoding="utf-8"), today))
-    disciplines = sanctum / "memory" / "disciplines"
-    if disciplines.is_dir():
-        for path in sorted(disciplines.glob("*.md")):
-            rel = path.relative_to(sanctum).as_posix()
-            units.update(base_entries(rel, path.read_text(encoding="utf-8"), today))
     save_template_base(sanctum, units)
     return TEMPLATE_BASE_REL
-
-
-# ---------------------------------------------------------------------------
-# Recovery CLI
-# ---------------------------------------------------------------------------
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Re-seed Mac's disciplines and incident files (memory/disciplines/, "
-            "memory/incidents/) into a sanctum. Writes only missing files unless --force is given."
-        )
-    )
-    parser.add_argument("--out", required=True, help="Target sanctum directory (or a test dir).")
-    parser.add_argument(
-        "--skill-path",
-        default=None,
-        help="Skill dir (holds the creed source). Default: this script's parent dir.",
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Overwrite existing files too. Without it, existing files are skipped.",
-    )
-    parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format.")
-    args = parser.parse_args()
-
-    out_dir = Path(args.out).resolve()
-    if not out_dir.is_dir():
-        print(f"ERROR: --out dir not found: {out_dir}", file=sys.stderr)
-        return 2
-    skill_path = Path(args.skill_path).resolve() if args.skill_path else Path(__file__).resolve().parent.parent
-    creed_src = creed_source(skill_path)
-    if not creed_src.is_file():
-        print(f"ERROR: creed source not found: {creed_src}", file=sys.stderr)
-        return 2
-    try:
-        creed_text = creed_src.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        print(f"ERROR: creed source unreadable: {creed_src}: {exc}", file=sys.stderr)
-        return 2
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        planned = list(discipline_files(creed_text))
-        written = write_disciplines(out_dir, skill_path, only_missing=not args.force)
-    skipped = [n for n in planned if n not in written]
-
-    result = {
-        "status": "seeded",
-        "out_dir": str(out_dir),
-        "written": written,
-        "skipped_existing": skipped,
-        "warnings": sorted({str(w.message) for w in caught}),
-    }
-    if args.format == "json":
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"Seeded {len(written)} file(s) into {out_dir}:")
-        for name in written:
-            print(f"  + {name}")
-        for name in skipped:
-            print(f"  = {name} (exists; use --force to overwrite)")
-        for message in result["warnings"]:
-            print(f"  ! {message}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

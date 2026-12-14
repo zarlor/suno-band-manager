@@ -218,16 +218,20 @@ class MigrateSanctumToV7Tests(TempDirMixin, unittest.TestCase):
         t = target_of(project)
         self.assertEqual(seed.classify_sanctum(t)["sidecar_format"], "v7")
         for rel in ("memory/work/current.md", "memory/owner/preferences.md", "memory/work/downloads.md",
-                    "memory/catalog/recently-published.md", "memory/misc/a-brand-new-section.md",
-                    "memory/disciplines/research-discipline.md", "memory/disciplines/thematic-discipline.md",
+                    "memory/misc/a-brand-new-section.md",
+                    "memory/disciplines/research.md", "memory/disciplines/thematic.md",
                     "memory/disciplines/package-assembly.md", "memory/disciplines/workshop-capture.md",
-                    "memory/incidents/thematic-discipline.md",
+                    "memory/incidents/thematic.md",
                     "memory/chronology/2026-05-17-imposter-syndrome-workshop-session-parked.md",
                     "memory/chronology/2026-03-21-session-1.md",
                     "raw/2026-05-17-patterns-superseded.md", "raw/2026-09-14-session-log.md",
                     "raw/unplaced-stray-notes.md", "validate-ignore.txt", "capabilities/liner-notes.md"):
             self.assertTrue((t / rel).is_file(), rel)
         self.assertEqual((t / "memory/.tended").read_text().strip(), "2026-10-15")
+        # The songbook-derived catalog section is dropped, and says why.
+        self.assertFalse((t / "memory/catalog").exists())
+        self.assertIn({"from": "MEMORY.md", "section": "Recently Published",
+                       "why": "generated from the songbook; songbook_catalog.py answers on demand"}, out["dropped"])
         for old in ("INDEX.md", "MEMORY.md", "access-boundaries.md", "sessions"):
             self.assertFalse((t / old).exists(), old)
         # Empty sections are not carried as files.
@@ -248,7 +252,7 @@ class MigrateSanctumToV7Tests(TempDirMixin, unittest.TestCase):
         t = target_of(project)
         current = (t / "memory/work/current.md").read_text()
         self.assertIn("raw/2026-09-22-session-log.md", current)
-        self.assertIn("memory/disciplines/package-assembly.md", current)
+        self.assertIn("references/discipline-package-assembly.md", current)
         raw = (t / "raw/2026-09-22-session-log.md").read_text()
         self.assertTrue(raw.startswith("---\nstatus: distilled"))
         self.assertIn("raw/2026-09-14-session-log.md", raw)
@@ -257,7 +261,7 @@ class MigrateSanctumToV7Tests(TempDirMixin, unittest.TestCase):
         self.assertIn("### Deny Zones", creed)
         self.assertIn("_bmad/memory/suno-agent-band-manager/", creed)
         self.assertNotIn("_memory/band-manager-sidecar", creed)
-        self.assertIn("memory/disciplines/", creed)
+        self.assertIn("references/discipline-*.md", creed)
         self.assertNotIn("creed-disciplines.md", creed)
 
     def test_identity_files_and_templates(self):
@@ -298,6 +302,9 @@ class MigrateSanctumToV7Tests(TempDirMixin, unittest.TestCase):
                    "# Mac — Creed Shard: Package Assembly", "# Mac — Creed Shard: Workshop Capture",
                    "Old routine that writes MEMORY.md.", "## Default Wake Behavior",
                    "> Curated long-term memory. Raw narrative in `sessions/YYYY-MM-DD.md`."}
+        # The songbook-derived catalog section is dropped by design (the plan names it).
+        derived = dict(seed.split_sections((legacy / "MEMORY.md").read_text())[1]).get("Recently Published", "")
+        allowed |= {"## Recently Published", *(line.strip() for line in derived.splitlines())}
         missing = []
         for p in legacy.rglob("*"):
             if not p.is_file() or p.name == "INDEX.md":

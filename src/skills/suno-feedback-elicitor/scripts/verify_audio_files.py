@@ -50,7 +50,8 @@ local layout by falling back to filename-only matching.
 
 Optional --playlist-context flag enriches mismatch entries with playlist
 position info so the report can be presented in playlist order rather
-than alphabetical filename order.
+than alphabetical filename order. A playlist YAML that can't be read is
+listed under `findings` with its path and error.
 
 Usage:
   # Default: read docs/audio-files-manifest.yaml, scan docs/audio/
@@ -169,23 +170,32 @@ def require_yaml():
         sys.exit(2)
 
 
-def load_playlist_context(project_root: Path, yaml_module) -> dict[str, dict]:
+def load_playlist_context(project_root: Path, yaml_module) -> tuple[dict[str, dict], list[dict]]:
     """Map "band-folder/filename" -> {band, position, track_name} from per-band playlist YAMLs.
 
     Keyed by the band's audio folder (the last part of the YAML's `audio_dir:`,
     else the band slug from the filename), so two bands that list the same
     filename each keep their own playlist position.
+
+    Returns the context and one finding per playlist YAML that could not be
+    read, so a band whose context is missing from the report says why.
     """
     context = {}
+    findings: list[dict] = []
     docs = project_root / "docs"
     if not docs.is_dir():
-        return context
+        return context, findings
     for yaml_path in sorted(docs.glob("*-playlist.yaml")):
+        shown = display_path(yaml_path, project_root)
         try:
             data = yaml_module.safe_load(yaml_path.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, UnicodeDecodeError, yaml_module.YAMLError) as exc:
+            findings.append({"file": shown, "issue": "playlist YAML unreadable, so its band has no playlist context",
+                             "error": f"{type(exc).__name__}: {exc}"})
             continue
         if not isinstance(data, dict):
+            findings.append({"file": shown, "issue": "playlist YAML is not a mapping, so its band has no playlist context",
+                             "error": f"top level is {type(data).__name__}"})
             continue
         album = data.get("album", yaml_path.stem.replace("-playlist", ""))
         # band slug = the filename stem minus -playlist suffix
@@ -206,7 +216,7 @@ def load_playlist_context(project_root: Path, yaml_module) -> dict[str, dict]:
                 "position": idx,
                 "track_name": name,
             }
-    return context
+    return context, findings
 
 
 def main():
@@ -314,7 +324,8 @@ def main():
             continue
         local[rel.as_posix()] = path.stat().st_size
 
-    playlist_ctx = load_playlist_context(project_root, yaml) if args.playlist_context else {}
+    playlist_ctx, playlist_findings = (load_playlist_context(project_root, yaml)
+                                       if args.playlist_context else ({}, []))
 
     # Augment playlist_ctx with normalized-key lookup so fuzzy-matched local
     # filenames can still find their playlist context (since the playlist YAML
@@ -484,6 +495,8 @@ def main():
         "size_mismatch": size_mismatch,
         "extra": extra,
     }
+    if playlist_findings:
+        result["findings"] = playlist_findings
 
     print(json.dumps(result, indent=2))
     sys.exit(1 if has_mismatches else 0)

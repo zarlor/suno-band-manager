@@ -40,4 +40,4 @@ Record each write in `decision_log` and list the paths in `written_paths`. A wri
 
 `suggested_generation_history` is the round's snapshot whenever a band profile is in play, and `null` with no profile, since there's no profile to append it to.
 
-With `--no-write`, write nothing durable: skip both writes, pass `--no-archive` to any audio script you run (and `--no-companion` too to `analyze_audio.py`, the only script that has the flag), and return the round in `iteration_log` and the snapshot in `suggested_generation_history` for the caller to apply.
+With `--no-write`, write nothing durable: skip both writes, pass any audio script you run the write-nothing flags the headless contract's audio mode names, and return the round in `iteration_log` and the snapshot in `suggested_generation_history` for the caller to apply.

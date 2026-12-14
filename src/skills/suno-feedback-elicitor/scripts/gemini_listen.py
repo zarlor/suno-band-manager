@@ -10,7 +10,10 @@ same anchored qualitative listening pass on a Suno render by loading local DSP
 measurements (duration, BPM, key/mode, loudness, vocal placement, section map)
 from `docs/audio-analysis/` and sending the audio + anchor block to Gemini.
 
-Zero third-party dependencies — cold-starts instantly with `uv run`.
+Zero third-party dependencies — cold-starts instantly with `uv run`. It goes on the
+network because the listen itself is Gemini's: the `api` backend calls the Gemini
+REST API (and its model list), `agy` hands the call to the Antigravity CLI, and
+`manual` stays offline.
 
 Three backends (choose via `--backend`, or env `SUNO_GEMINI_BACKEND`):
   - `agy`    : Antigravity CLI (`agy -p --mode plan --output-format json`) —
@@ -18,9 +21,13 @@ Three backends (choose via `--backend`, or env `SUNO_GEMINI_BACKEND`):
                API billing.
   - `api`    : Gemini Developer REST API (`GEMINI_API_KEY` / `GOOGLE_API_KEY`) —
                inline bytes for files <= 18 MB, Files API upload + delete above.
+               The model is `--model`, else `SUNO_GEMINI_MODEL`, else the newest
+               stable Pro model the API's model list offers; with none found it
+               exits 1 naming how to pass one.
   - `manual` : Prints the fully populated prompt (anchored or blind) with no
                network call, for pasting into Google AI Studio / Gemini web or
-               any audio-capable model manually (`--emit-prompt` is a shorthand).
+               any audio-capable model manually (`--emit-prompt` is a shorthand),
+               plus a calibrated follow-up to send in the same conversation.
   - `auto`   : Honors `SUNO_GEMINI_BACKEND` if set; else prefers `agy` when on
                PATH, then `api` when `GEMINI_API_KEY`/`GOOGLE_API_KEY` is set.
 
@@ -72,11 +79,26 @@ VERSION = "1.0.0"
 PROMPT_VERSION = "2026-12-n6-anchored"
 AUDIO_EXTS = (".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac")
 INLINE_MAX_BYTES = 18 * 1024 * 1024  # 18 MB raw -> ~24 MB base64, safely under 20+ MB inline cap
-DEFAULT_API_MODEL = "gemini-2.5-pro"
 DEFAULT_API_BASE = "https://generativelanguage.googleapis.com"
 DEFAULT_EFFORT = "high"
 DEFAULT_TEMPERATURE = 0.5
 DEFAULT_TIMEOUT_SECONDS = 300
+# A stable Pro model id as the models list names it ("models/gemini-<version>-pro").
+STABLE_PRO_MODEL = re.compile(r"^(?:models/)?gemini-(\d+(?:\.\d+)*)-pro$")
+
+# Sent as a second turn in the same conversation (manual mode) for deeper detail.
+FOLLOW_UP_PROMPT = (
+    "A few areas I'd like you to listen again more carefully for:\n\n"
+    "1. **Mood/feel vs. heaviness:** How does this track feel? Describe what you actually perceive. "
+    "Heavy instrumentation doesn't predict mood; a heavy song can feel many ways and so can a light one. "
+    "Don't pick from a suggested list.\n"
+    "2. **Volume/intensity dynamics:** Are there moments where the band gets noticeably quieter or sparser "
+    "WITHOUT the tempo changing? Describe those shifts (and note if the band stayed dense under a quieter vocal).\n"
+    "3. **Bass specifics:** Listen to the bass independently. Is it using any specific technique (slap/pop, "
+    "fingerstyle, pick attack, melodic runs independent of guitar)? Does it ever take a lead role or sit "
+    "forward of the guitars?\n"
+    "4. **Stereo placement:** Are any instruments panned notably left or right, especially in the intro?"
+)
 
 MIME_BY_EXT = {
     ".mp3": "audio/mpeg",
@@ -774,6 +796,52 @@ def _delete_file_gemini_api(file_name: str, api_key: str, api_base: str) -> None
         pass
 
 
+NO_MODEL_HINT = ("pass --model <id> or set SUNO_GEMINI_MODEL; the ids are listed at "
+                 "GET <api-base>/v1beta/models with your key, or in Google AI Studio")
+
+
+def pick_api_model(models: list[dict[str, Any]]) -> str | None:
+    """The newest stable Pro model that supports generateContent, as a bare id; None when there is none."""
+    best: tuple[tuple[int, ...], str] | None = None
+    for m in models:
+        if not isinstance(m, dict) or "generateContent" not in (m.get("supportedGenerationMethods") or []):
+            continue
+        name = str(m.get("name", ""))
+        match = STABLE_PRO_MODEL.match(name)
+        if not match:
+            continue
+        version = tuple(int(x) for x in match.group(1).split("."))
+        if best is None or version > best[0]:
+            best = (version, name.removeprefix("models/"))
+    return best[1] if best else None
+
+
+def discover_api_model(api_key: str, api_base: str, timeout: int) -> str:
+    """Ask the Gemini API's model list for the model to use; exit 1 with a reason when it can't."""
+    models: list[dict[str, Any]] = []
+    page_token = ""
+    for _ in range(20):  # the list is paged; 20 pages is far past its length
+        query = "?pageSize=1000" + (f"&pageToken={urllib.parse.quote(page_token)}" if page_token else "")
+        req = urllib.request.Request(f"{api_base}/v1beta/models{query}", headers={"x-goog-api-key": api_key})
+        try:
+            with urllib.request.urlopen(req, timeout=min(timeout, 60)) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+        except urllib.error.HTTPError as exc:
+            fail(f"Could not list Gemini models (HTTP {exc.code}); {NO_MODEL_HINT}")
+        except (urllib.error.URLError, TimeoutError) as exc:
+            fail(f"Could not list Gemini models ({getattr(exc, 'reason', exc)}); {NO_MODEL_HINT}")
+        except json.JSONDecodeError:
+            fail(f"The Gemini model list was not JSON; {NO_MODEL_HINT}")
+        models.extend(data.get("models") or [])
+        page_token = data.get("nextPageToken") or ""
+        if not page_token:
+            break
+    chosen = pick_api_model(models)
+    if not chosen:
+        fail(f"The Gemini model list offers no stable Pro model that takes audio prompts; {NO_MODEL_HINT}")
+    return chosen
+
+
 def run_api_backend(
     *,
     audio_path: Path,
@@ -789,7 +857,8 @@ def run_api_backend(
     if not api_key:
         fail("Neither GEMINI_API_KEY nor GOOGLE_API_KEY is set for --backend api")
 
-    effective_model = model or os.environ.get("SUNO_GEMINI_MODEL", "").strip() or DEFAULT_API_MODEL
+    effective_model = (model or os.environ.get("SUNO_GEMINI_MODEL", "").strip()
+                       or discover_api_model(api_key, api_base, timeout))
     mime_type = audio_mime_type(audio_path)
     file_size = audio_path.stat().st_size
 
@@ -905,6 +974,7 @@ def format_manual_output(
                     "anchor_sources": anchor_sources,
                     "prompt_version": PROMPT_VERSION,
                     "prompt": prompt,
+                    "follow_up_prompt": FOLLOW_UP_PROMPT,
                 },
                 "findings": [],
                 "summary": f"Emitted {'anchored' if anchored else 'blind'} prompt bundle for {audio_path.name} (manual mode).",
@@ -921,6 +991,12 @@ def format_manual_output(
         "---",
         "",
         prompt,
+        "",
+        "---",
+        "",
+        "## Follow-up (send in the same conversation for deeper detail on mood, dynamics, bass and stereo)",
+        "",
+        FOLLOW_UP_PROMPT,
     ]
     return "\n".join(lines)
 
@@ -944,7 +1020,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--model",
         default=None,
-        help="Model ID for the chosen backend (overrides SUNO_AGY_MODEL / SUNO_GEMINI_MODEL).",
+        help=("Model id for the chosen backend (overrides SUNO_AGY_MODEL / SUNO_GEMINI_MODEL). Without one, "
+              "agy uses its default (`agy models` lists ids) and api picks the newest stable Pro model "
+              "from the API's model list."),
     )
     p.add_argument(
         "--effort",

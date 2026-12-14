@@ -7,8 +7,9 @@
 
 The implementation is the shared `beat_grid` helper (scripts/_shared/beat_grid.py),
 which the librosa scripts in this skill and the playlist sequencer also run as its
-own `uv run` process. Usage, flags and exit codes are documented there and in
-references/audio-analysis-scripts.md.
+own `uv run` process. Its argparse parser serves this entry point: `--help` lists
+the flags, and the exit codes are 0 success, 1 bad input or no audio, 2 missing
+dependencies.
 """
 
 import sys

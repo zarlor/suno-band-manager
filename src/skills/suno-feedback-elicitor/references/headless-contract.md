@@ -22,10 +22,10 @@ When the input carries `feedback_type` / `dimensions` (parse-feedback returns th
 | `--iteration-log` | Optional | File path to the song's iteration log; a path that doesn't exist yet is a first round |
 | `--no-write` | Optional | Write nothing durable: no log round, no profile write, no audio archive or companion |
 
-Pass the flags straight to `uv run "{skill-root}/scripts/parse_feedback.py"` (it accepts and ignores `--headless` itself) — it does the flag-to-JSON translation and reads the lyrics file, so there is no mapping to do by hand. Feed its `parsed.context` fields at the top level of the JSON (or as `context`) plus your `dimensions` (and `tier` from `{suno_tier}`) to `uv run "{skill-root}/scripts/map_adjustments.py" --stdin`. A `warning` or `fail` status lists the `unmapped` dimensions: map each by judgment from the map reference you read and log it in `decision_log` with medium or low confidence.
+Pass the flags straight to `uv run "{skill-root}/scripts/parse_feedback.py"` (it accepts and ignores `--headless` itself) — it does the flag-to-JSON translation and reads the lyrics file, so there is no mapping to do by hand. Feed its `parsed.context` fields at the top level of the JSON (or as `context`) plus your `dimensions` (and `tier`: the caller's, else `{suno_tier}`) to `uv run "{skill-root}/scripts/map_adjustments.py" --stdin`. A `warning` or `fail` status lists the `unmapped` dimensions: map each by judgment from the map reference you read and log it in `decision_log` with medium or low confidence.
 
 - **`--iteration-log` names a log that isn't there yet** (`parsed.context.iteration_log_exists` is false): this is round 1, and the round is written to that path.
-- **`{suno_tier}` is unset:** send no `tier`. `map_adjustments.py` then returns the slider moves under `sliders.recommended` with `tier: "unknown"` instead of calling the user Free; give sliders and editor paths as conditional on the tier ("on Pro or Premier: …") and log the unknown tier in `decision_log`.
+- **No tier resolved:** send no `tier` and give slider and editor paths as tier-conditional ("on Pro or Premier: …"); log it in `decision_log`.
 
 ## Output
 
@@ -74,7 +74,7 @@ Pass the flags straight to `uv run "{skill-root}/scripts/parse_feedback.py"` (it
 - `iteration_log.tried` is what made this take (the prompt, excludes and settings the user generated with), never this round's recommendations, which haven't been tried yet.
 - `written_paths`, `suggested_generation_history` and `suggested_profile_learnings` follow the "Headless runs" rules in `references/durable-writes.md`, which the entry loads beside this file; read it again if it has left context.
 - `decision_log` is an array of every assumption made without a user in the loop, each `{"decision": ..., "reasoning": ..., "confidence": "high|medium|low"}`: inferred triage type, reconstructed style prompt, defaulted slider direction, conflict resolutions, and each durable write. A low-confidence guess and a confident call must be distinguishable — the log carries the reasoning, `confidence` carries the grade.
-- `warnings` carries what the caller should know that isn't a decision: a config resolver that failed (one entry; a standalone install without BMad is normal and needs none), a tier taken as Free because none was given, a missing profile, a durable write that failed.
+- `warnings` carries what the caller should know that isn't a decision: a config resolver that failed (one entry; a standalone install without BMad is normal and needs none), a missing profile, a durable write that failed.
 - `suggested_next_action` names the `suno-style-prompt-builder` skill with mode `--headless:refine` only when the style prompt, exclusions or sliders change (a repair or a regeneration of the unchanged prompt leaves `skill` empty and says the next step in `mode`, e.g. "Replace Section 1:40-1:52, then regenerate if it persists"), so the caller rebuilds and validates the prompt from `adjustment_recommendations`.
 - `suggested_next_action.params` is the builder's refine input: `prompt` (the current style prompt), `model`, `tier`, `exclusion_prompt` when known, and `band_profile`; the adjustments themselves come from `adjustment_recommendations` (its `style_prompt`, `exclusions`, `sliders`), named exactly as the builder's refine shape names them.
 

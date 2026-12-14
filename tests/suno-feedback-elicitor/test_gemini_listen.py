@@ -403,18 +403,89 @@ class ApiBackendTests(unittest.TestCase):
                     ) as up_mock:
                         with mock.patch.object(gl, "_delete_file_gemini_api") as del_mock:
                             with mock.patch.object(gl, "_http_json", return_value=(fake_response, {})):
-                                res = gl.run_api_backend(
-                                    audio_path=audio,
-                                    prompt="Listen",
-                                    model=None,
-                                    effort="high",
-                                    temperature=0.5,
-                                    timeout=120,
-                                )
+                                with mock.patch.object(gl, "discover_api_model",
+                                                       return_value="gemini-9-pro") as disc_mock:
+                                    res = gl.run_api_backend(
+                                        audio_path=audio,
+                                        prompt="Listen",
+                                        model=None,
+                                        effort="high",
+                                        temperature=0.5,
+                                        timeout=120,
+                                    )
 
             self.assertEqual(res["transport"], "files-api")
+            disc_mock.assert_called_once()
+            self.assertEqual(res["model"], "gemini-9-pro")
             up_mock.assert_called_once()
             del_mock.assert_called_once_with("files/abc", "test-key", gl.DEFAULT_API_BASE)
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class ModelDiscoveryTests(unittest.TestCase):
+    MODELS = [
+        {"name": "models/gemini-3.0-pro", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.1-pro", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+        {"name": "models/gemini-9.0-pro", "supportedGenerationMethods": ["embedContent"]},
+        {"name": "models/gemini-4.0-pro-preview-06", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-4.0-flash", "supportedGenerationMethods": ["generateContent"]},
+    ]
+
+    def test_pick_newest_stable_pro_that_generates(self):
+        self.assertEqual(gl.pick_api_model(self.MODELS), "gemini-3.1-pro")
+
+    def test_pick_none_when_no_stable_pro(self):
+        self.assertIsNone(gl.pick_api_model(self.MODELS[2:]))
+
+    def test_discover_reads_the_paged_list(self):
+        pages = [
+            json.dumps({"models": self.MODELS[3:], "nextPageToken": "p2"}).encode(),
+            json.dumps({"models": self.MODELS[:2]}).encode(),
+        ]
+        with mock.patch.object(gl.urllib.request, "urlopen",
+                               side_effect=[_FakeResponse(b) for b in pages]) as open_mock:
+            self.assertEqual(gl.discover_api_model("k", gl.DEFAULT_API_BASE, 30), "gemini-3.1-pro")
+        self.assertIn("pageToken=p2", open_mock.call_args_list[1].args[0].full_url)
+
+    def test_discover_with_no_usable_model_exits_1_naming_the_flag(self):
+        body = json.dumps({"models": self.MODELS[3:]}).encode()
+        buf = io.StringIO()
+        with mock.patch.object(gl.urllib.request, "urlopen", return_value=_FakeResponse(body)):
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    gl.discover_api_model("k", gl.DEFAULT_API_BASE, 30)
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("--model", json.loads(buf.getvalue())["error"])
+
+    def test_discover_list_failure_exits_1_naming_the_flag(self):
+        buf = io.StringIO()
+        with mock.patch.object(gl.urllib.request, "urlopen",
+                               side_effect=gl.urllib.error.URLError("offline")):
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    gl.discover_api_model("k", gl.DEFAULT_API_BASE, 30)
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("SUNO_GEMINI_MODEL", json.loads(buf.getvalue())["error"])
+
+    def test_explicit_model_skips_discovery(self):
+        with tempfile.TemporaryDirectory() as td:
+            audio = Path(td) / "clip.mp3"
+            audio.write_bytes(b"FAKE")
+            fake = {"candidates": [{"content": {"parts": [{"text": SAMPLE_MD_RESPONSE}]}}]}
+            with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "SUNO_GEMINI_MODEL": "env-model"}, clear=True):
+                with mock.patch.object(gl, "_http_json", return_value=(fake, {})):
+                    with mock.patch.object(gl, "discover_api_model") as disc_mock:
+                        res = gl.run_api_backend(audio_path=audio, prompt="Listen", model=None,
+                                                 effort="high", temperature=0.5, timeout=60)
+            disc_mock.assert_not_called()
+            self.assertEqual(res["model"], "env-model")
 
 
 class MainEndToEndTests(unittest.TestCase):
@@ -459,8 +530,20 @@ class MainEndToEndTests(unittest.TestCase):
             out = json.loads(buf.getvalue())
             self.assertEqual(out["metrics"]["backend"], "manual")
             self.assertIn("Exact Duration: 3:27", out["metrics"]["prompt"])
+            self.assertIn("Bass specifics", out["metrics"]["follow_up_prompt"])
             archived = root / "docs" / "audio-analysis" / "songs" / "test-band" / "demo-track-gemini-listen.json"
             self.assertFalse(archived.exists())
+
+    def test_emit_prompt_text_carries_the_follow_up(self):
+        with tempfile.TemporaryDirectory() as td:
+            audio = _make_sample_project(Path(td))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                gl.main([str(audio), "--emit-prompt", "--blind", "--format", "text"])
+            text = buf.getvalue()
+            self.assertIn("completely blind", text)
+            self.assertIn("## Follow-up", text)
+            self.assertIn("Stereo placement", text)
 
     def test_missing_audio_file_exits_1(self):
         buf = io.StringIO()

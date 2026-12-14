@@ -225,6 +225,28 @@ class VerifyAudioFilesTest(unittest.TestCase):
         self.assertEqual(missing["Solo.mp3"]["playlist_context"]["band"], "Band A")
         self.assertNotIn("playlist_context", missing["Shared.mp3"])
 
+    def test_verify_unreadable_playlist_is_a_finding(self):
+        """A malformed playlist YAML is reported with its path and error, not skipped silently."""
+        root = self.make_project({"Solo.mp3": 100000})
+        run(MANIFEST_SCRIPT, [str(root)])
+        docs = root / "docs"
+        (docs / "band-a-playlist.yaml").write_text('album: "Band A"\ntracks: [unclosed\n', encoding="utf-8")
+        (docs / "band-b-playlist.yaml").write_text("- just a list\n", encoding="utf-8")
+        code, out = run(VERIFY_SCRIPT, [str(root), "--playlist-context"])
+        self.assertEqual(code, 0)
+        by_file = {f["file"]: f for f in out["findings"]}
+        self.assertIn("ParserError", by_file["docs/band-a-playlist.yaml"]["error"])
+        self.assertIn("not a mapping", by_file["docs/band-b-playlist.yaml"]["issue"])
+
+    def test_verify_readable_playlists_add_no_findings(self):
+        root = self.make_project({"Solo.mp3": 100000})
+        run(MANIFEST_SCRIPT, [str(root)])
+        (root / "docs" / "band-a-playlist.yaml").write_text(
+            'album: "Band A"\ntracks:\n  - {name: "Solo", file: "Solo.mp3"}\n', encoding="utf-8")
+        code, out = run(VERIFY_SCRIPT, [str(root), "--playlist-context"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("findings", out)
+
 
 if __name__ == "__main__":
     unittest.main()

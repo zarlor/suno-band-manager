@@ -2,7 +2,7 @@
 
 For a qualitative listen to one track beyond what local DSP scripts measure: vocal delivery and enunciation glitches, instrument timbre, dynamic feel, and how far a render matches its style prompt. Treat this as a **paired second layer after the local scripts**, not a replacement for them — the user runs the tool (or helper script) and you set its read beside the scripts and the user's ear.
 
-Calibrations below reflect guidelines from two local benchmark eras — an earlier Pro/AI Studio pass and a 2026-12 high-thinking Gemini pass (`n = 6`: 3 minor-key heavy/rock tracks and 3 major-key rock/metal tracks, compared blind and anchored against Beat This!, librosa, Demucs, Whisper, and human ear). Hold every tendency as a guideline with its sample size, not a hard rule.
+Calibrations below reflect guidelines from two local benchmark eras — an earlier Pro/AI Studio pass and a current high-thinking Gemini pass (`n = 6`: 3 minor-key heavy/rock tracks and 3 major-key rock/metal tracks, compared blind and anchored against Beat This!, librosa, Demucs, Whisper, and human ear). Hold every tendency as a guideline with its sample size, not a hard rule.
 
 ## Trust by field
 
@@ -32,148 +32,14 @@ Upload the MP3 with no style prompt or context and ask what it hears (genre, ins
 
 **Strong (`n = 6` high-thinking guideline):** core instrumentation, endings/tails, vocal articulation and pronunciation glitches, hidden/quiet vocals, timbre distinctions, macro genre and obvious fusions, Style Prompt Accuracy, anchored timestamped structure. **Weak / leave to local scripts:** blind duration/clock accuracy, fast-track BPM (`>130 BPM`), major-vs-minor key on heavy/rock tracks, objective LUFS drops and subtle stem mix balance, unverified quiet-section instrument guesses.
 
-### Model-Agnostic Helper (`gemini_listen.py`)
+### The helper (`gemini_listen.py`)
 
-Any host agent (Claude, Grok, OpenAI, Codex, Cursor, or Gemini) can run the exact same DSP-anchored qualitative listen in one command without hand-assembling the anchor block:
+`uv run "{skill-root}/scripts/gemini_listen.py" <audio>` runs the anchored listen in one command: it reads the track's local archives (summary, beat grid, vocal placement, section map), adds the style prompt and lyrics from `--package` or `--lyrics`, and archives its JSON beside them. `--help` lists the flags.
 
-```bash
-# Auto (prefers `agy` subscription tokens if installed, else `GEMINI_API_KEY` API)
-uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --package docs/workshop-song-package.md
-
-# Explicit backend choice (or set SUNO_GEMINI_BACKEND=agy|api|manual)
-uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --backend agy          # uses your agy default model (or pass --model from `agy models`)
-uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --backend api --model gemini-2.5-pro
-
-# Manual mode (zero API key, zero CLI) — emits the ready-to-paste anchored prompt for AI Studio / web
-uv run "{skill-root}/scripts/gemini_listen.py" "docs/audio/my-band/Song.mp3" --emit-prompt --format text
-```
-
-`agy` runs on the owner's Antigravity subscription (no per-call bill); `api` bills the key. The key is read from the environment only: when the owner keeps it in a file (a project's `.env`) and asks for the API, load it for that one command, `(set -a; . /path/to/.env; set +a; uv run ".../gemini_listen.py" ... --backend api)`, and never print it. Tested from Claude Code, the `agy` backend hears the audio itself (instrumentation, entries, feel), not just the anchors.
-
-The helper automatically reads existing local archives (`-summary`, `-beat-grid`, `-vocal-placement`, `-section-map`), runs `analyze_audio.py` on demand when `--run-local` is passed, supports `--blind` for unanchored diagnostics, and archives JSON to `docs/audio-analysis/songs/[<band-slug>/]<song-slug>-gemini-listen.json` (zero third-party dependencies).
-
-### Anchored Qualitative Pass (Recommended — After Local Scripts)
-
-Run `analyze_audio.py` (and `beat_grid.py` / `section_map.py` / `vocal_placement.py` when PyTorch tools are on) first, then paste the measured anchors into the block below. Omit any anchor line you do not have; omit the Style Prompt Accuracy block if you want a prompt-blind qualitative listen.
-
-```
-You are doing a qualitative listening pass on an AI-generated track from [BAND NAME] (or an independent track) to complement objective DSP measurements. Listen to the full track carefully before responding.
-
-MEASURED AUDIO ANCHORS (ground truth from local waveform analysis — use these to keep your clock aligned; do NOT re-estimate duration, BPM, or key unless you hear a clear modulation or halftime feel):
-- Exact Duration: [mm:ss]
-- Measured BPM: [BPM] ([tempo source]; note halftime/double-time feel if heard)
-- Measured Key & Mode: [Key/Mode] (confidence [0.xx])
-- Loudness & Vocal Placement: [integrated LUFS] LUFS, LRA [x.x] LU; vocals vs. band [x.xx] LU (drift [x.xx] LU)
-- Section Map (if available):
-  [paste section timestamps and LUFS steps from section_map.py]
-
-IMPORTANT LISTENING NOTES:
-- Anchor every timestamp you report to the Exact Duration above ([mm:ss]).
-- Focus on what DSP scripts cannot measure: vocal delivery, enunciation or spelling glitches, stutters, altered/skipped/added words, hidden or quiet tail vocals, instrument timbres, arrangement feel, and how the ending actually behaves.
-- Distinguish between tempo changes (BPM actually shifts) and dynamic changes (volume/intensity shifts without tempo change). Do not over-call a quiet drop if the band stays loud under the voice.
-- Only describe instruments you can clearly identify. Do NOT guess brass, strings, synths, or piano from reverb tails, ambient swells, or clean guitar harmonics — if uncertain in a quiet passage, describe the sound neutrally.
-- Describe the genre or genres you actually hear without forcing or flattening a fusion.
-
-Provide your analysis in this format:
-
-## Sonic Profile
-- **Intro (first 15 seconds):** [what enters, in what order, timbre]
-- **Overall Genre Feel:** [single sub-genre or exact blend heard]
-- **Guitar / Bass / Drums:** [tones, standout playing, rhythm feel vs. measured BPM]
-- **Vocals & Articulation:** [delivery, grit vs. clean, harmonies/backing, crowding, any mispronounced/altered/stuttered words or quiet/hidden vocal lines with exact timestamps]
-- **Other Instruments:** [only clearly heard non-core elements; explicitly note if brass/keys/strings are absent]
-
-## Dynamic Arc & Ending
-- [0:00-0:xx] — [energy, arrangement shifts, contrast against measured section drops]
-- **Ending / Final 15 seconds:** [exact behavior up to [mm:ss] — hard stop, ring-out, surprise hit, fade, tail vocals]
-
-## Notable Moments & Ear-Catch Anomalies
-List 3-5 timestamped moments worth checking by ear (glitches, standouts, unexpected timbres):
-- [timestamp] — [what happens and why it matters]
-
-## Style Prompt Accuracy (optional — omit for prompt-blind check)
-Compare what you hear against the prompt below:
-- Clearly present in the audio
-- Missing or only weakly present
-- Notable elements present that were NOT requested
-
-Style prompt used: "[PASTE STYLE PROMPT]"
-Exclude styles requested: "[PASTE EXCLUDES]"
-```
-
-### Blind First Pass — Unanchored Analysis
-
-Use when no local scripts have been run yet, or for a completely unprimed diagnostic listen (remove the Style Prompt Accuracy block if diagnosing why a take went wrong, and share the prompt in a follow-up). Expect blind timestamps to drift and verify BPM and key (especially major keys on heavy/rock tracks) with local scripts before acting on them.
-
-```
-You are analyzing a track from the band [BAND NAME] for cataloging purposes. Listen to the full track carefully before responding.
-
-IMPORTANT LISTENING NOTES:
-- Distinguish between tempo changes (BPM actually shifts) and dynamic changes (volume/intensity shifts without tempo change). A song can get quieter or sparser without slowing down. Report both separately.
-- Describe the genre or genres you actually hear without assuming a fusion is present. If the track is in a single sub-genre, name that single sub-genre. If you hear multiple genre influences blended together, name all the ingredients you actually hear — but do NOT manufacture a fusion that isn't present in the audio.
-- Only describe instruments and elements you can clearly identify. Do NOT manufacture content that isn't there. If you're uncertain whether something is an actual instrument or a production effect (reverb tails, delay echoes, atmospheric pads, ambient swells, or clean electric guitar harmonics in quiet sections), describe what you hear without assigning it to a specific instrument category.
-- For BPM, tap along to the most consistent rhythmic pulse (usually kick/snare or hi-hat). Report the underlying quarter-note pulse, not subdivision rates (don't count eighth notes or sixteenths as the BPM). Do NOT adjust your BPM estimate to fit a "feels fast" or "feels slow" impression — report what your tap-along count actually gives you, then separately note if the song feels different from that count.
-
-Provide your analysis in this exact format:
-
-## Technical
-- **Estimated BPM:** [BPM or range if it shifts, note where shifts occur]
-- **Estimated Key:** [key/scale — note confidence]
-- **Time Signature:** [detected, note any changes with approximate timestamps]
-- **Duration:** [mm:ss]
-
-## Sonic Profile
-- **Intro (first 15 seconds):** [exactly what instruments enter, in what order, what they're doing]
-- **Overall Genre Feel:** [the genre you actually hear: one sub-genre if that is what it is, every ingredient if it is a blend]
-- **Guitar:** [tone, style, notable techniques — clean/distorted, riff-driven/atmospheric, any solos and where]
-- **Bass:** [how prominent, tone, role — following guitar or independent, any standout moments]
-- **Drums:** [style, energy, notable fills or pattern changes, cymbal work]
-- **Vocals:** [delivery style, grit level, harmonization, how many voices, any spoken/whispered sections or enunciation/articulation glitches]
-- **Other Instruments:** [brass, keys, strings, chimes, anything else clearly present]
-
-## Dynamic Arc
-Describe how the energy moves through the song from start to finish. Note builds, drops, peaks, and transitions with approximate timestamps. Separately note any volume/intensity shifts that occur WITHOUT tempo changes.
-- [0:00-0:xx] — [what's happening]
-- [0:xx-0:xx] — [what's happening]
-(continue through the full track)
-
-## Outro
-- **How it ends:** [fade, hard stop, instrumental tail, surprise hit, final vocal — be specific about the last 10–15 seconds]
-
-## Notable Moments
-List 3-5 specific timestamps where something musically interesting or anomalous happens:
-- [timestamp] — [what happens and why it's notable]
-
-## Style Prompt Accuracy
-Compare what you hear to what was requested in the generation prompt below. Note:
-- What the prompt asked for that IS clearly present in the audio
-- What the prompt asked for that is NOT present or only weakly present
-- Anything notable in the audio that was NOT in the prompt
-
-Style prompt used: "[PASTE STYLE PROMPT]"
-Exclude styles requested: "[PASTE EXCLUDES]"
-```
-
-### Second Pass — Calibrated Follow-Up (Same Context)
-
-Send this as a follow-up in the same conversation when you want deeper detail on mood, dynamics, bass, or stereo field:
-
-```
-Good analysis. A few areas I'd like you to listen again more carefully for:
-
-1. **Mood/feel vs. heaviness:** How does this track feel — describe what you actually perceive. Heavy instrumentation doesn't predict mood; a heavy song can feel many ways and so can a light one. Don't pick from a suggested list — describe what's there.
-2. **Volume/intensity dynamics:** Are there moments where the band gets noticeably quieter or sparser WITHOUT the tempo changing? Describe those shifts (and note if the band stayed dense under a quieter vocal).
-3. **Bass specifics:** Listen to the bass independently. Is it using any specific techniques — slap/pop, fingerstyle, pick attack, melodic runs independent of guitar? Does it ever take a lead role or sit forward of the guitars?
-4. **Stereo placement:** Are any instruments panned notably left or right, especially in the intro?
-```
-
-### Non-Band-Specific Variant
-
-For songs not part of a band project (solo work, one-offs), replace the opening line with:
-
-```
-You are analyzing an AI-generated music track for cataloging purposes. Listen to the full track carefully before responding.
-```
+- **Backend** (`--backend auto|agy|api|manual`, or `SUNO_GEMINI_BACKEND`): `agy` runs on the owner's Antigravity subscription (no per-call bill) and hears the audio itself, not just the anchors; `api` bills the Gemini API key; `manual` (`--emit-prompt`) prints the prompt to paste, with no key or CLI.
+- **Model:** pass `--model <id>` to choose one. Without it, `agy` uses its default (`agy models` lists the ids) and `api` takes `SUNO_GEMINI_MODEL`, else the newest stable Pro model in the API's model list, and exits with the reason when it finds none.
+- **Key:** read from the environment only. When the owner keeps it in a file (a project's `.env`) and asks for the API, load it for that one command, `(set -a; . /path/to/.env; set +a; uv run ".../gemini_listen.py" ... --backend api)`, and never print it.
+- **A manual listen** (AI Studio, the Gemini web app, or any audio-capable model): `--emit-prompt --format text` prints the anchored prompt plus a follow-up to send in the same conversation for mood, dynamics, bass and stereo; add `--blind` for the unanchored first pass, and `--band <name>` to frame it as a band's track. Run `analyze_audio.py` first, or pass `--run-local`, so the prompt has anchors.
 
 ## Using it in feedback
 

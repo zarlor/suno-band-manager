@@ -4,10 +4,10 @@ Instrument balance, arrangement density, an instrument that dominates or goes mi
 
 ## Style prompt adjustments
 
+`map_adjustments.py` maps an arrangement that is too busy or too empty; these rows are the rest.
+
 | Feedback | Add to style prompt | Add to Exclude Styles |
 |----------|--------------------|--------------------|
-| "Too busy / cluttered" | "minimal arrangement, sparse instrumentation" | "dense layering, wall of sound" |
-| "Too empty / thin" | "lush arrangement, layered instrumentation, full sound" | — |
 | "Guitar too loud" | "subtle guitar, background guitar" | "guitar solo, heavy guitar" |
 | "Needs more guitar" | "prominent guitar, guitar-driven" | — |
 | "Too electronic" | "organic, acoustic instruments, natural room sound" | "synthesizer, electronic beats" |
@@ -29,5 +29,5 @@ Check the named source before rewording.
 | "Wrong bass tone" | "funk" in the prompt | "funk" pulls slap/pop bass; for overdriven fingerstyle bass remove "funk" entirely |
 | "Too theatrical" / "too many keyboards" / "light strings, not heavy orchestra" | `baroque` (Disney/theatrical), `rock opera` (keyboard-heavy), `cinematic` (soundtrack feel), `orchestral` (light strings and flutes) | Describe the qualities without those words and name the instruments ("cello, heavy strings, kettle drums"); "power ballad" gives rock-opera dynamic range without the keyboards |
 | "Heavy guitars sound synthetic" (metal, high gain) | Genre — the most-reported v6 weakness (COMMUNITY) | Try v6-wild; name the kit and room ("acoustic drum kit in a room"); expect more generations than lighter genres need. Personas and Voices are reported to intensify the synthetic timbre in high-gain lanes |
-| "The band dropped out for the last chorus" | Reported by 4 users as a v6 default after the bridge, wording didn't stop it (COMMUNITY); production testing hasn't shown it (n=10 full-cued final choruses, none stripped) | On a near-keeper: Extend from just before the last chorus and re-roll from there, then "get full song" (ANECDOTAL, untested here) |
+| "The band dropped out for the last chorus" | Reported as a v6 default after the bridge, wording didn't stop it (COMMUNITY); production testing hasn't shown it (LOCAL, n=10 full-cued final choruses, none stripped) | On a near-keeper: Extend from just before the last chorus and re-roll from there, then "get full song" (ANECDOTAL, untested here) |
 | "There's a guitar solo I didn't ask for" | Suno adds unscripted guitar solos regularly | "guitar solo" in Exclude Styles; give the guitar a stated job in that section |

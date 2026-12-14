@@ -78,6 +78,13 @@ class BeatGridTest(unittest.TestCase):
         found = bg.collect_inputs(str(tmp_path))
         self.assertEqual([bg.rel_label(f, str(tmp_path)) for f in found], ["Root.WAV", "band-a/Song.mp3"])
 
+    def test_help_lists_the_flags(self):
+        """The wrapper's --help is the shared argparse parser's, and needs no PyTorch."""
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for flag in ("--device", "--include-beats", "--no-librosa", "--format", "--no-archive"):
+            self.assertIn(flag, proc.stdout)
+
     def test_missing_input_exits_1(self):
         proc = subprocess.run([sys.executable, str(SCRIPT), "/nonexistent-audio-xyz", "--no-archive"],
                               capture_output=True, text=True, timeout=60)

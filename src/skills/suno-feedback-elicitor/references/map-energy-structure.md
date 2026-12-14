@@ -25,16 +25,9 @@ Perceived-tempo levers, lyrics first:
 
 **"The tempo changes didn't happen" (v6):** carry the contrast as feel over one pulse (half-time / double-time / standard-time, sparse versus dense), naming each section's scene in identical words in the style prompt and the lyric cue. Possible, not reliable (LOCAL-OBSERVED). For a true change: Replace Section on that span with a short style prompt describing only it at its new tempo, Extend from the boundary with a new style, or splice.
 
-## Energy table
+## Energy
 
-| Feedback | Add to style prompt | Slider |
-|---|---|---|
-| "Too fast" | "halftime groove, laid-back, relaxed groove"; restructure the lyrics (short lines, more breaks) | — |
-| "Too slow" | "double-time driving, driving rhythm, energetic pace"; pack more syllables per line | — |
-| "Not energetic enough" | "high energy, powerful, dynamic, driving" | Style Influence ↓ |
-| "Too intense" | "gentle, soft, understated, subtle" | — |
-| "Energy is flat" | "building energy, dynamic shifts" | Weirdness ↑ slightly |
-| "Feels monotonous" | "dynamic arrangement, shifting textures, varied sections" | Weirdness ↑ |
+`map_adjustments.py` maps tempo too fast or too slow (feel words plus a lyric-density change) and energy too high, too low or flat. For "feels monotonous", add "dynamic arrangement, shifting textures, varied sections" and move Weirdness up.
 
 ## Sections
 

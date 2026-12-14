@@ -7,6 +7,7 @@
 
 from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "src" / "skills" / "suno-feedback-elicitor" / "scripts"  # the scripts under test
+import importlib.util
 import json
 import subprocess
 import sys
@@ -303,7 +304,7 @@ class MapAdjustmentsTest(unittest.TestCase):
         adj = output["adjustments"]
         held = adj["if_artifact_persists"]["by_direction"]["robotic_vocals"]
         self.assertIn("natural vocal", held["add_descriptors"])
-        self.assertIn("no auto-tune", held["exclusions_add"])
+        self.assertIn("auto-tune", held["exclusions_add"])
         self.assertEqual(adj["style_prompt"]["add_descriptors"], [])
 
     def test_quality_clipping(self):
@@ -318,14 +319,39 @@ class MapAdjustmentsTest(unittest.TestCase):
         self.assertIn("regenerations", adj["if_artifact_persists"]["condition"])
 
     def test_quality_muffled(self):
-        """Quality dimension muffled should add crisp descriptors."""
+        """Muffled is a mix-stage fix: no brightness words, the likely prompt causes held apart."""
         data = {"dimensions": [{"dimension": "quality", "direction": "muffled"}]}
         code, output = run_script(data)
         self.assertEqual(code, 0)
         adj = output["adjustments"]
         held = adj["if_artifact_persists"]["by_direction"]["muffled"]
-        self.assertIn("crisp", held["add_descriptors"])
+        self.assertNotIn("add_descriptors", held)
         self.assertIn("lo-fi", held["remove_patterns"])
+        self.assertTrue(any("mix stage" in n for n in adj["notes"]))
+
+    def test_exclusions_are_bare_words(self):
+        """No table entry writes an exclusion as "no X": Exclude Styles takes bare words."""
+        spec = importlib.util.spec_from_file_location("map_adjustments", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for dim, directions in mod.STYLE_PROMPT_ADJUSTMENTS.items():
+            for direction, adj in directions.items():
+                for item in adj.get("exclude_add", []):
+                    self.assertFalse(item.lower().startswith("no "), f"{dim}/{direction}: {item!r}")
+
+    def test_vocals_too_polished_excludes_bare(self):
+        code, output = run_script({"dimensions": [{"dimension": "vocals", "direction": "too_polished"}]})
+        self.assertEqual(code, 0)
+        self.assertEqual(output["adjustments"]["exclusions"]["add"], ["perfect pitch", "overproduced vocals"])
+
+    def test_tempo_moves_feel_and_lyric_density(self):
+        """One tempo per song: a tempo complaint maps to feel words and a lyric-density change."""
+        code, output = run_script({"dimensions": [{"dimension": "tempo", "direction": "too_fast"}]})
+        self.assertEqual(code, 0)
+        adj = output["adjustments"]
+        self.assertIn("halftime groove", adj["style_prompt"]["add_descriptors"])
+        self.assertNotIn("slow tempo", adj["style_prompt"]["add_descriptors"])
+        self.assertTrue(any("short lines" in c for c in adj["lyrics"]["changes"]))
 
     def test_quality_prompt_cause_is_named(self):
         """A remove pattern already in the prompt is flagged as the likely cause."""

@@ -48,15 +48,16 @@ from suno_constants import (
     STYLE_PROMPT_LIMITS,
 )
 
-# Adjustment lookup tables
-# Each dimension maps to a set of possible adjustments categorized by direction
+# Adjustment lookup tables: the one home for these mappings (the map references hold
+# only what a table cannot). Each dimension maps to adjustments by direction.
+# Exclude Styles entries are bare words ("overproduced vocals"), never "no X".
 
 STYLE_PROMPT_ADJUSTMENTS: dict[str, dict[str, dict[str, Any]]] = {
     "instrumentation": {
         "too_much": {
             "add": ["minimal arrangement", "sparse instrumentation", "stripped-back"],
             "remove_patterns": ["lush", "layered", "full", "dense", "wall of sound"],
-            "exclude_add": ["no dense layering"],
+            "exclude_add": ["dense layering", "wall of sound"],
         },
         "too_little": {
             "add": ["lush arrangement", "layered instrumentation", "full sound"],
@@ -74,12 +75,12 @@ STYLE_PROMPT_ADJUSTMENTS: dict[str, dict[str, dict[str, Any]]] = {
         "too_polished": {
             "add": ["raw vocal", "imperfect delivery", "organic phrasing"],
             "remove_patterns": ["polished", "clean vocal", "perfect"],
-            "exclude_add": ["no overproduced vocals"],
+            "exclude_add": ["perfect pitch", "overproduced vocals"],
         },
         "too_rough": {
             "add": ["polished vocal", "smooth delivery", "clean singing"],
             "remove_patterns": ["raw", "rough", "gritty"],
-            "exclude_add": ["no raspy vocals"],
+            "exclude_add": ["raspy vocals", "rough vocals"],
         },
         "too_quiet": {
             # map-vocals.md (LOCAL): no level word lifts a buried vocal; placing it does.
@@ -113,22 +114,26 @@ STYLE_PROMPT_ADJUSTMENTS: dict[str, dict[str, dict[str, Any]]] = {
             "slider": {"style_influence": "decrease_slightly"},
         },
         "flat": {
-            "add": ["dynamic shifts", "building energy", "crescendo", "varied sections"],
+            # No "crescendo": build-only language gets a song that never comes down.
+            "add": ["dynamic shifts", "building energy"],
             "remove_patterns": [],
             "exclude_add": [],
             "slider": {"weirdness": "increase_slightly"},
         },
     },
     "tempo": {
+        # Suno holds one tempo per song: feel words and line density move the felt tempo.
         "too_fast": {
-            "add": ["slow tempo", "laid-back", "relaxed groove"],
+            "add": ["halftime groove", "laid-back", "relaxed groove"],
             "remove_patterns": ["uptempo", "fast", "driving rhythm", "energetic pace"],
             "exclude_add": [],
+            "lyric_change": "Restructure the lyrics into short lines with more line breaks, so the song feels slower",
         },
         "too_slow": {
-            "add": ["uptempo", "driving rhythm", "energetic pace"],
+            "add": ["double-time driving", "driving rhythm", "energetic pace"],
             "remove_patterns": ["slow", "laid-back", "relaxed", "gentle pace"],
             "exclude_add": [],
+            "lyric_change": "Pack more syllables into each line, so the song feels faster",
         },
     },
     "production": {
@@ -219,7 +224,7 @@ STYLE_PROMPT_ADJUSTMENTS: dict[str, dict[str, dict[str, Any]]] = {
         "robotic_vocals": {
             "add": ["natural vocal", "organic phrasing", "human delivery", "breathy"],
             "remove_patterns": [],
-            "exclude_add": ["no auto-tune", "no robotic vocals"],
+            "exclude_add": ["auto-tune", "robotic vocals"],
         },
         "clipping": {
             "add": ["clean mix", "dynamic range", "headroom"],
@@ -227,9 +232,11 @@ STYLE_PROMPT_ADJUSTMENTS: dict[str, dict[str, dict[str, Any]]] = {
             "exclude_add": [],
         },
         "muffled": {
-            "add": ["crisp", "clear mix", "defined frequencies", "bright"],
+            # Brightness adjectives don't add top end the render lacks; mud is a mix-stage fix.
             "remove_patterns": ["warm", "lo-fi", "analog"],
-            "exclude_add": [],
+            "note": ("A muddy or muffled mix is the band competing in the vocal's range: fix it at the mix stage "
+                     "(a low-mid cut around 400 Hz in Studio on Premier, or in a DAW on exported stems), not with "
+                     "brightness words. On the prompt side, give the band a job that leaves the vocal room."),
         },
     },
     "length": {
@@ -736,7 +743,7 @@ Dimension/Direction combinations:
   length: too_short, too_long, intro_too_long, outro_cuts_off, pacing_drags
 
 Final check (before presenting a refined package):
-  uv run map_adjustments.py --check-final --style-prompt "raw indie rock, dry vocal" --exclude "no reverb, no autotune"
+  uv run map_adjustments.py --check-final --style-prompt "raw indie rock, dry vocal" --exclude "reverb, autotune"
 
 Micro-diff (the "What Changed and Why" section):
   uv run map_adjustments.py --diff --style-prompt "OLD prompt" --new-style-prompt "NEW prompt"

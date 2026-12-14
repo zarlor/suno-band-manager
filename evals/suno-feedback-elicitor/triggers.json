@@ -18,5 +18,8 @@
   {"query": "my lyrics are too long for Suno, tighten them", "should_trigger": false},
   {"query": "edit my band profile's default exclusions and model preference", "should_trigger": false},
   {"query": "sequence my playlist of twelve Suno tracks into an album order", "should_trigger": false},
-  {"query": "where should this new song go in the album?", "should_trigger": false}
+  {"query": "where should this new song go in the album?", "should_trigger": false},
+  {"query": "get the felt BPM and Camelot key of every track on my album so I can set the order", "should_trigger": false},
+  {"query": "check the key and tempo flow between tracks 4 and 5 of my playlist for harmonic mixing", "should_trigger": false},
+  {"query": "measure the BPM of all my band's songs and slot the new one where the tempo fits", "should_trigger": false}
 ]

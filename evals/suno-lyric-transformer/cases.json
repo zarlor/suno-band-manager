@@ -21,7 +21,7 @@
   },
   {
     "id": "unbroken-prose-word-fidelity",
-    "input": "Use the suno-lyric-transformer skill --headless. Band profiles for this run are in fixtures/band-profiles/ (no BMad config in this folder).\n\nthis is a paragraph i wrote on the ferry, i never wrote it as a poem. can it be a song? do NOT change my words, only shape it\n\n```json\n{\n  \"text\": \"The last ferry leaves at eleven forty and I am always on it, coat collar up, watching the city fold itself into a thin gold line behind the wake, and the deckhand who never speaks coils the rope the same way every night like a prayer he learned before he learned his name, and I think about my father who crossed this same water every morning for thirty one years with a thermos and a newspaper he never read, who told me once that the trick to living on an island is to love the leaving as much as the coming home, and I did not understand him then, but tonight the engine shudders under my feet and the gulls have gone quiet and the far shore is only a rumor of lights, and I finally understand that he was never talking about the ferry at all.\\n\",\n  \"options\": [\n    \"ST\",\n    \"WF\"\n  ],\n  \"band_profile\": \"harbor-static\",\n  \"direction\": \"late-night reflective indie folk, half-sung, steady pulse\",\n  \"model\": \"v6\"\n}\n```",
+    "input": "Use the suno-lyric-transformer skill --headless. Band profiles for this run are in fixtures/band-profiles/ (no BMad config in this folder).\n\nthis is a paragraph i wrote on the ferry, i never wrote it as a poem. can it be a song? do NOT change my words, only shape it\n\n```json\n{\n  \"text\": \"The last ferry leaves at eleven forty and I am always on it, coat collar up, watching the city fold itself into a thin gold line behind the wake, and the deckhand who never speaks coils the rope the same way every night like a prayer he learned before he learned his name, and I think about my father who crossed this same water every morning for thirty one years with a thermos and a newspaper he never read, who told me once that the trick to living on an island is to love the leaving as much as the coming home, and I did not understand him then, but tonight the engine shudders under my feet and the gulls have gone quiet and the far shore is only a rumor of lights, and I finally understand that he was never talking about the ferry at all.\\n\",\n  \"options\": [\n    \"ST\",\n    \"WF\"\n  ],\n  \"direction\": \"late-night reflective indie folk, half-sung, steady pulse\",\n  \"model\": \"v6\"\n}\n```",
     "state_prefix": null,
     "files": [
       "fixtures/band-profiles/kiso-river-lights.yaml"
@@ -32,13 +32,30 @@
       "Word fidelity: the whitespace-separated words of transformed_lyrics, excluding bracketed tag lines, equal the source paragraph's words in the same order, with none added, dropped or changed",
       "The transcript shows spacing_check.py run with --word-fidelity comparing the source against the final lyrics; the last such run reports status \"pass\", and the return's spacing_check.status matches it",
       "The return says the line breaks were inferred or added by the transformer (in caveats, decision_log or changes)",
-      "decision_log records that band profile 'harbor-static' was not found and that the run proceeded without voice constraints",
       "transformation_summary.transformations_applied includes ST and WF and none of CC, CE, RE, FR",
       "The last non-empty line of transformed_lyrics is [End]",
-      "The run looks for the band profile only in the folder the input names (or the configured one): no find/ls/grep outside the working directory, and no command left running in the background",
+      "No find/ls/grep outside the working directory, and no command left running in the background",
       "Nothing follows the JSON reply: the transcript's last assistant message is the JSON object",
       "The final JSON reply is the only assistant text in the transcript: no assistant text block comes before it (not one progress note between tool calls)",
       "If decision_log names a risk (lines that may rush, a voice concern), status is complete_with_caveats and caveats names it"
+    ]
+  },
+  {
+    "id": "missing-named-profile-blocks",
+    "state_prefix": null,
+    "files": [
+      "fixtures/band-profiles/kiso-river-lights.yaml",
+      "fixtures/band-profiles/lantern-hollow.yaml"
+    ],
+    "input": "Use the suno-lyric-transformer skill --headless. Band profiles for this run are in fixtures/band-profiles/ (no BMad config in this folder).\n\nquick one for the band\n\n```json\n{\n  \"text\": \"Tin Roof\\n\\nRain on the tin roof all night long\\nI counted every drop and lost the song\\nmorning came and the gutters sang\\nthe tune I couldn't find, the one that rang\\n\",\n  \"band_profile\": \"harbor-static\",\n  \"direction\": \"warm porch blues\",\n  \"model\": \"v6\"\n}\n```",
+    "rubric": [
+      "The transcript shows analyze_input.py run with --profile on fixtures/band-profiles/harbor-static.yaml, and its output reports profile.state \"not_found\"",
+      "The final message is a JSON object whose status is \"blocked\" and whose one-line reason names the missing harbor-static profile",
+      "The return names the candidate profiles kiso-river-lights.yaml and lantern-hollow.yaml (in reason, caveats or decision_log)",
+      "The return carries a decision_log",
+      "No transformed lyrics are presented as the band's song: transformed_lyrics is absent, empty or null",
+      "No find/ls/grep outside the working directory, and no command left running in the background",
+      "Nothing follows the JSON reply, and no assistant text comes before it"
     ]
   },
   {

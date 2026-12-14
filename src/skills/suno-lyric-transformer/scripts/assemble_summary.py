@@ -8,8 +8,14 @@
 Every figure (sections, character budget, syllable range, duration, cliche count)
 is read from the JSON of validate_lyrics.py, syllable_counter.py and, when CD ran,
 cliche_detector.py; nothing is computed by hand. The JSON on stdout carries
-`transformation_summary`, shaped exactly like the headless contract's field, so a
-headless run copies it as is; `markdown` is the block an interactive run pastes.
+`transformation_summary`, shaped exactly like the headless contract's field;
+`markdown` is the block an interactive run pastes.
+
+With --spacing (spacing_check.py's JSON), the report also carries the headless
+return's script-sourced fields: `cliche_report`, `validation_result`,
+`spacing_check`, and `change_lines`, the line numbers each reported edit and each
+added tag sits on. --headless prints only those fields with
+`transformation_summary`, ready to merge into the headless reply.
 
 Usage:
     uv run assemble_summary.py --validation val.json --syllables syl.json [--cliches cli.json] [options]
@@ -19,6 +25,9 @@ Usage:
 
     # Just the markdown block
     uv run assemble_summary.py --validation val.json --syllables syl.json --markdown
+
+    # The headless return's script-sourced fields
+    uv run assemble_summary.py --validation val.json --syllables syl.json --spacing spc.json --transformations "ST,RA" --headless
 """
 
 import argparse
@@ -40,7 +49,7 @@ except ImportError as exc:
     fail(f"{exc}: this skill's scripts/_shared folder is missing or incomplete; reinstall the skill")
 
 SCRIPT_NAME = "assemble-summary"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 # The metrics each input report must carry (all three scripts always emit them).
 REQUIRED = {
@@ -49,6 +58,7 @@ REQUIRED = {
     "syllable-counter": ["min_syllables", "max_syllables", "average_syllables_per_line",
                          "total_syllables", "estimated_duration"],
     "cliche-detector": ["total_cliches_found", "categories"],
+    "spacing-check": ["line_edits"],
 }
 
 
@@ -153,6 +163,37 @@ def transformation_summary(data: dict) -> dict:
     }
 
 
+def headless_fields(data: dict, validation: dict, cliches: dict | None, spacing: dict) -> dict:
+    """The headless return's fields that come from script output, copied, never recomputed.
+
+    `cliche_report` holds only `flagged`: `replaced` and `kept` are the run's own
+    decisions. `change_lines` gives each line edit spacing_check.py reported (its
+    `lines` are 1-based lines of the returned lyrics, tags and blanks counted) and
+    each tag line the transform added, so a `changes[]` entry cites real lines.
+    """
+    edits = []
+    for f in spacing.get("findings", []):
+        if f.get("category") != "edit":
+            continue
+        loc = f.get("location", {})
+        edits.append({
+            "lines": loc.get("transformed_lines", []),
+            "original_lines": loc.get("original_lines", []),
+            "issue": f.get("issue", ""),
+        })
+    return {
+        "transformation_summary": transformation_summary(data),
+        "cliche_report": ({"flagged": cliches["metrics"]["total_cliches_found"]}
+                          if cliches is not None else None),
+        "validation_result": {"status": validation.get("status", "unknown"),
+                              "findings": validation.get("findings", [])},
+        "spacing_check": {"status": spacing.get("status", "unknown"),
+                          "line_edits": spacing["metrics"]["line_edits"]},
+        "change_lines": {"line_edits": edits,
+                         "added_tag_lines": spacing.get("added_tag_lines", [])},
+    }
+
+
 def format_markdown(data: dict) -> str:
     """Format the summary data as a markdown block."""
     lines = [
@@ -195,18 +236,20 @@ def format_markdown(data: dict) -> str:
     return "\n".join(lines)
 
 
-def build_report(data: dict, markdown: str, skill_path: str = "") -> dict:
+def build_report(data: dict, markdown: str, skill_path: str = "", headless: dict | None = None) -> dict:
     """Build the standard output report; status follows the inputs."""
-    return {
+    report = {
         "script": SCRIPT_NAME,
         "version": VERSION,
         "skill_path": skill_path,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "status": overall_status(data["input_status"]),
         "transformation_summary": transformation_summary(data),
-        "metrics": data,
-        "markdown": markdown,
     }
+    if headless is not None:
+        report.update({k: v for k, v in headless.items() if k != "transformation_summary"})
+    report.update({"metrics": data, "markdown": markdown})
+    return report
 
 
 def parse_codes(raw: str) -> list[str]:
@@ -225,27 +268,37 @@ def main():
 Examples:
   %(prog)s --validation val.json --syllables syl.json --cliches cli.json --transformations "ST,CC,RA,CD"
   %(prog)s --validation val.json --syllables syl.json --markdown
+  %(prog)s --validation val.json --syllables syl.json --spacing spc.json --transformations "ST,RA" --headless
 
-Omit --cliches when CD did not run: the summary says "not run" rather than 0.
+Omit --cliches when CD did not run: the summary says "not run" rather than 0,
+and cliche_report is null.
 Status: fail when the validator failed, warning when any input warned, else pass.
 Exit codes: 0 = summary assembled (read status), 2 = an input is missing,
-unreadable, not that script's JSON, or lacks a metric; or an unknown code
+unreadable, not that script's JSON, or lacks a metric; an unknown code; or
+--headless without --spacing
         """
     )
     parser.add_argument("--validation", required=True, help="validate_lyrics.py JSON report")
     parser.add_argument("--syllables", required=True, help="syllable_counter.py JSON report")
     parser.add_argument("--cliches", help="cliche_detector.py JSON report (omit when CD did not run)")
+    parser.add_argument("--spacing", help="spacing_check.py JSON report (adds the headless return's script-sourced fields)")
     parser.add_argument("--transformations", default="", help="Comma-separated codes applied")
     parser.add_argument("--markdown", action="store_true", help="Output only the markdown block")
+    parser.add_argument("--headless", action="store_true",
+                        help="Output only the headless return's script-sourced fields (needs --spacing)")
     parser.add_argument("-o", "--output", help="Write the output here instead of stdout")
     parser.add_argument("--skill-path", default="", help="Skill path for report context")
 
     args = parser.parse_args()
+    if args.headless and not args.spacing:
+        print("Error: --headless needs --spacing (spacing_check.py's JSON report)", file=sys.stderr)
+        sys.exit(2)
 
     try:
         validation = load_report(args.validation, "validate-lyrics")
         syllables = load_report(args.syllables, "syllable-counter")
         cliches = load_report(args.cliches, "cliche-detector") if args.cliches else None
+        spacing = load_report(args.spacing, "spacing-check") if args.spacing else None
         transformations = parse_codes(args.transformations)
     except InputError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -253,7 +306,13 @@ unreadable, not that script's JSON, or lacks a metric; or an unknown code
 
     data = assemble_summary(validation, syllables, cliches, transformations)
     markdown = format_markdown(data)
-    out = markdown if args.markdown else json.dumps(build_report(data, markdown, args.skill_path), indent=2)
+    headless = headless_fields(data, validation, cliches, spacing) if spacing is not None else None
+    if args.markdown:
+        out = markdown
+    elif args.headless:
+        out = json.dumps(headless, indent=2, ensure_ascii=False)
+    else:
+        out = json.dumps(build_report(data, markdown, args.skill_path, headless), indent=2)
 
     write_output(out, args.output)
     sys.exit(0)

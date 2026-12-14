@@ -10,8 +10,8 @@
 #   scalars: override wins • arrays (persistent_facts, activation_steps_*): append
 #   arrays-of-tables with `code`/`id`: replace matching items, append new ones.
 
-# Steps run as soon as customization resolves, before config loads and before
-# any greeting. Overrides append. Applied in headless runs too.
+# Steps run once customization and config resolve, before any greeting.
+# Overrides append. Applied in headless runs too.
 
 activation_steps_prepend = []
 

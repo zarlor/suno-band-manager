@@ -8,8 +8,9 @@
 Checks metatag formatting (unrecognized or unclosed tags, several tags on one
 line), section structure (lyric lines before the first section tag, blank line
 separators), style cue contamination, reasonable song length, [End] placement
-(last line, nothing after it), and narrative section labels such as
-[Verse 1 — THE ROOM] that Suno has no signal for. Parameterized section tags
+(last line, nothing after it), and possible narrative section labels: a cue
+capitalized like a title, such as [Verse 1 — THE ROOM], which the run judges
+(a story beat becomes direction; a sound cue stays). Parameterized section tags
 ([Verse 1: hushed], [Verse | whispered], [Verse 1 - riff continues]) count as
 sections. Which tags open a section and which are recognized comes from
 tag_vocab.py, shared with the other lyric scripts.
@@ -49,7 +50,7 @@ except ImportError as exc:
     fail(f"{exc}: this skill's scripts/_shared folder is missing or incomplete; reinstall the skill")
 
 SCRIPT_NAME = "validate-lyrics"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 # Style cues that should NOT be in lyrics
 STYLE_CONTAMINATION_PATTERNS = [
@@ -74,12 +75,13 @@ def _instrumental_section(tag_text: str) -> bool:
 
 
 def narrative_label(tag_text: str) -> str | None:
-    """Return the label when a section tag carries a narrative title.
+    """Return the label when a section tag's cue is capitalized like a title.
 
     An em/en-dash label in title or capital case ([Verse 1 — THE ROOM],
     [Breakdown – The Turn]) or an all-caps colon label ([Verse 1: THE ROOM])
-    reads as a story title, not a direction. Lower-case cues
-    ([Verse 1: hushed, tense]) are directions and pass.
+    may be a story title. Capitalization can't tell a story beat from a sound
+    cue ([Chorus — Full Band]), so the finding is a "possible" label for the
+    run to judge. Lower-case cues ([Verse 1: hushed, tense]) pass.
     """
     parts = split_section_tag(tag_text)
     if not parts or not parts["cue"]:
@@ -328,7 +330,8 @@ def validate_lyrics(text: str) -> list[dict]:
                 "fix": "Simplify punctuation to let Suno interpret natural phrasing."
             })
 
-    # Narrative section labels: Suno has no signal for them and may sing them.
+    # Possible narrative labels: capitalization only locates them; the run judges
+    # whether each names a story beat (rewrite) or a sound (keep).
     for tag_info in parsed["all_tags"]:
         label = narrative_label(tag_info["text"])
         if label:
@@ -336,8 +339,8 @@ def validate_lyrics(text: str) -> list[dict]:
                 "severity": "medium",
                 "category": "structure",
                 "location": {"line": tag_info["line"]},
-                "issue": f"Narrative section label [{tag_info['text']}] at line {tag_info['line']}: '{label}' gives Suno no direction and may be sung.",
-                "fix": "Translate the label to Suno-actionable direction (e.g. [Verse 1: hushed, tense]); keep the narrative label in songbook notes."
+                "issue": f"Possible narrative section label [{tag_info['text']}] at line {tag_info['line']}: '{label}' is capitalized like a title. A story beat gives Suno no direction and may be sung; a sound cue ([Chorus — Full Band]) is direction.",
+                "fix": "If it names a story beat, translate it to direction (e.g. [Verse 1: hushed, tense]) and keep the label in songbook notes; if it names a sound, keep it."
             })
 
     # [End] placement: the absolute last line, nothing below it.
@@ -483,28 +486,6 @@ def build_report(findings: list, text: str, skill_path: str = "") -> dict:
     }
 
 
-def verify_profile_path(profile_path: str) -> Path:
-    """Fail fast when a named band-profile path is missing or unreadable."""
-    raw = (profile_path or "").strip()
-    if not raw:
-        fail("--profile must be a non-empty file path")
-    path = Path(raw)
-    if not path.is_file():
-        candidates = []
-        if path.parent.is_dir():
-            candidates = sorted(p.name for p in path.parent.iterdir()
-                                if p.is_file() and p.suffix.lower() in (".yaml", ".yml"))
-        hint = f" Available YAML profiles in {path.parent}: {candidates}" if candidates else ""
-        fail(f"band profile not found: {raw}.{hint}")
-    try:
-        content = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        fail(f"could not read band profile {raw}: {exc}")
-    if not content.strip():
-        fail(f"band profile is empty: {raw}")
-    return path
-
-
 def main():
     parser = argparse.ArgumentParser(
         description="Validate transformed lyrics structure for Suno compatibility.",
@@ -522,16 +503,11 @@ Exit codes: 0=pass, 1=fail/warning, 2=unreadable input or unwritable output
     parser.add_argument("file", nargs="?", help="Path to lyrics text file")
     parser.add_argument("--text", help="Lyrics text to validate directly")
     parser.add_argument("--stdin", action="store_true", help="Read lyrics from stdin")
-    parser.add_argument("--profile", default="",
-                        help="Band-profile YAML path to verify exists before validating (fails fast with exit 2 if missing)")
     parser.add_argument("-o", "--output", help="Output file path (defaults to stdout)")
     parser.add_argument("--verbose", action="store_true", help="Print diagnostics to stderr")
     parser.add_argument("--skill-path", default="", help="Skill path for report context")
 
     args = parser.parse_args()
-
-    if args.profile:
-        verify_profile_path(args.profile)
 
     text = read_text_input(args, parser)
 

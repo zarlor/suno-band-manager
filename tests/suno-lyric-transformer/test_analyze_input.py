@@ -284,5 +284,59 @@ class TestBoundariesAndWords(unittest.TestCase):
         self.assertEqual(m["repeated_phrases"], [{"phrase": "we didn't stay the night", "count": 2}])
 
 
+class TestProfileState(unittest.TestCase):
+    """--profile reports the band profile's state; the run never judges the YAML by eye."""
+
+    def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        (self.dir / "other-band.yaml").write_text("name: Other Band\n")
+
+    def state(self, name, content=None):
+        path = self.dir / name
+        if content is not None:
+            path.write_text(content)
+        report, code = run_script("--text", "line one\nline two", "--profile", str(path))
+        self.assertEqual(code, 0)
+        return report["profile"]
+
+    def test_missing_file_is_not_found_with_candidates(self):
+        profile = self.state("missing-band.yaml")
+        self.assertEqual(profile["state"], "not_found")
+        self.assertEqual(profile["candidates"], ["other-band.yaml"])
+
+    def test_bad_yaml_is_malformed_with_candidates(self):
+        profile = self.state("broken.yaml", "name: [unclosed\n")
+        self.assertEqual(profile["state"], "malformed")
+        self.assertIn("other-band.yaml", profile["candidates"])
+
+    def test_empty_file_and_plain_list_are_malformed(self):
+        self.assertEqual(self.state("empty.yaml", "")["state"], "malformed")
+        self.assertEqual(self.state("list.yaml", "- a\n- b\n")["state"], "malformed")
+
+    def test_profile_without_filled_writer_voice(self):
+        self.assertEqual(self.state("plain.yaml", "name: Plain\n")["state"], "no_writer_voice")
+        blank = "name: Blank\nwriter_voice:\n  vocabulary: \"\"\n  sample_quotes: []\n"
+        self.assertEqual(self.state("blank.yaml", blank)["state"], "no_writer_voice")
+
+    def test_profile_with_writer_voice_is_found(self):
+        content = "name: Band\nwriter_voice:\n  vocabulary: plain words\n  rhythm: \"\"\n  sample_quotes: [\"a line\"]\n"
+        profile = self.state("band.yaml", content)
+        self.assertEqual(profile["state"], "found")
+        self.assertEqual(profile["writer_voice_fields"], ["sample_quotes", "vocabulary"])
+        self.assertEqual(profile["candidates"], [])
+
+    def test_no_profile_key_without_the_flag(self):
+        report, _ = run_script("--text", "line one")
+        self.assertNotIn("profile", report)
+
+    def test_blank_profile_path_exits_2(self):
+        result = subprocess.run([sys.executable, SCRIPT, "--text", "x", "--profile", "  "],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

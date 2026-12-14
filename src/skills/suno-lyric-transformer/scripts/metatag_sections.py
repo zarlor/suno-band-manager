@@ -16,7 +16,7 @@ another printed section is not printed twice.
 
 Usage:
     uv run metatag_sections.py --list
-    uv run metatag_sections.py --section "How to Load This File"
+    uv run metatag_sections.py --section "Grades"
     uv run metatag_sections.py --section "Section Structure Tags" --section "Placement Rules"
 """
 

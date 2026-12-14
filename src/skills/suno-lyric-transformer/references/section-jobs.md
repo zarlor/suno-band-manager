@@ -23,4 +23,4 @@ A single sustained meditation, or a poem whose power is in its progression, can 
 
 ## Structural Metaphor (Meter as Meaning)
 
-Odd meter for unstable verses against 4/4 for the resolving chorus is a strong idea for prog and through-composed songs, but Suno moves feel and tempo, not meter: production testing (2026-07, three takes) got the sway and the slower pulse while the subdivision stayed 4/4. Offer it as aspiration only: at most one meter signal (`[Verse 1: 7/8]`), the rest in feel words that land (swung, rigid, accelerating, half-time), and a song whose point still works in 4/4. Style-side meter wording is the `suno-style-prompt-builder` skill's.
+Odd meter for unstable verses against 4/4 for the resolving chorus is a strong idea for prog and through-composed songs, but Suno moves feel and tempo, not meter (the evidence is under Tags Confirmed Not Working in `references/metatag-reference.md`). Offer it as aspiration only: at most one meter signal (`[Verse 1: 7/8]`), the rest in feel words that land (swung, rigid, accelerating, half-time), and a song whose point still works in 4/4. Style-side meter wording is the `suno-style-prompt-builder` skill's.

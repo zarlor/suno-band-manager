@@ -349,22 +349,29 @@ class TestEndPlacement(unittest.TestCase):
 class TestNarrativeLabels(unittest.TestCase):
     def test_em_dash_caps_label_flagged(self):
         report, _ = run_script("--text", "[Verse 1 — THE ROOM]\nline one\nline two\n\n[End]")
-        found = issues(report, "Narrative section label")
+        found = issues(report, "Possible narrative section label")
         self.assertTrue(found)
         self.assertEqual(found[0]["severity"], "medium")
         self.assertIn("Verse 1 — THE ROOM", report["metrics"]["sections"])
 
     def test_en_dash_title_case_label_flagged(self):
         report, _ = run_script("--text", "[Breakdown – The Turn]\nline one\n\n[End]")
-        self.assertTrue(issues(report, "Narrative section label"))
+        self.assertTrue(issues(report, "Possible narrative section label"))
 
     def test_colon_caps_label_flagged(self):
         report, _ = run_script("--text", "[Verse 1: THE ROOM]\nline one\n\n[End]")
-        self.assertTrue(issues(report, "Narrative section label"))
+        self.assertTrue(issues(report, "Possible narrative section label"))
+
+    def test_title_case_sound_cue_is_only_a_possible_label(self):
+        report, code = run_script("--text", "[Chorus — Full Band]\nline one\nline two\n\n[End]")
+        found = issues(report, "Possible narrative section label")
+        self.assertEqual(len(found), 1)
+        self.assertIn("a sound, keep it", found[0]["fix"])
+        self.assertEqual((report["status"], code), ("pass", 0))
 
     def test_lowercase_colon_direction_passes(self):
         report, _ = run_script("--text", "[Verse 1: hushed, tense]\nline one\n\n[End]")
-        self.assertFalse(issues(report, "Narrative section label"))
+        self.assertFalse(issues(report, "Possible narrative section label"))
         self.assertFalse(issues(report, "Unrecognized metatag"))
         self.assertEqual(report["metrics"]["section_count"], 1)
 
@@ -373,7 +380,7 @@ class TestNarrativeLabels(unittest.TestCase):
         report, _ = run_script("--text", lyrics)
         self.assertEqual(report["metrics"]["section_count"], 2)
         self.assertFalse(issues(report, "Unrecognized metatag"))
-        self.assertFalse(issues(report, "Narrative section label"))
+        self.assertFalse(issues(report, "Possible narrative section label"))
 
 
 class TestTagFormatting(unittest.TestCase):
@@ -507,30 +514,6 @@ class TestOutroAdvisory(unittest.TestCase):
         report, code = run_script("--text", lyrics)
         self.assertFalse(issues(report, "Outro section"))
         self.assertEqual((report["status"], code), ("pass", 0))
-
-
-class TestFailFastBandProfilePath(unittest.TestCase):
-    def test_missing_profile_exits_2_and_lists_yaml_candidates(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            p = Path(tmp)
-            (p / "paper-lanterns-redux.yaml").write_text("name: Paper Lanterns Redux\n")
-            bad = p / "paper-lanterns.md"
-            result = subprocess.run(
-                [sys.executable, SCRIPT, "--text", BODY + "\n[End]", "--profile", str(bad)],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("band profile not found", result.stderr)
-            self.assertIn("paper-lanterns-redux.yaml", result.stderr)
-
-    def test_valid_profile_passes(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            good = Path(tmp) / "band.yaml"
-            good.write_text("name: Band\n")
-            report, code = run_script("--text", BODY + "\n[End]", "--profile", str(good))
-            self.assertEqual((report["status"], code), ("pass", 0))
 
 
 if __name__ == "__main__":

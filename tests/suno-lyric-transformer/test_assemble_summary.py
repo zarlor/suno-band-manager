@@ -269,6 +269,17 @@ class TestFromRealProducerOutput(unittest.TestCase):
         "[End]"
     )
 
+    # The writer's source: the transform added the tags, the repeated chorus,
+    # and rewrote the third line.
+    ORIGINAL = (
+        "Walking through the morning light\n"
+        "Counting shadows on the wall\n"
+        "My heart will never give up\n"
+        "\n"
+        "Come undone, come undone\n"
+        "Let the weight fall where it may"
+    )
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -281,6 +292,12 @@ class TestFromRealProducerOutput(unittest.TestCase):
                                      "-o", str(out)], capture_output=True, text=True)
             self.assertIn(result.returncode, (0, 1), result.stderr)
             self.paths[name] = str(out)
+        out = self.tmp / "spacing-check.json"
+        result = subprocess.run([sys.executable, str(scripts / "spacing_check.py"),
+                                 "--original-text", self.ORIGINAL, "--transformed-text", self.LYRICS,
+                                 "-o", str(out)], capture_output=True, text=True)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        self.paths["spacing-check"] = str(out)
 
     def test_summary_assembles_from_the_three_reports(self):
         result = run_full("--validation", self.paths["validate-lyrics"],
@@ -320,6 +337,65 @@ class TestFromRealProducerOutput(unittest.TestCase):
         result = run_full("--validation", self.paths["validate-lyrics"], "--syllables", str(out), "--markdown")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("**Syllables:** 1 line(s) not counted", result.stdout)
+
+    def headless(self, *extra):
+        return run_full("--validation", self.paths["validate-lyrics"],
+                        "--syllables", self.paths["syllable-counter"],
+                        "--spacing", self.paths["spacing-check"], "--transformations", "ST,CE,RA",
+                        "--headless", *extra)
+
+    def test_headless_carries_the_script_sourced_return_fields(self):
+        result = self.headless("--cliches", self.paths["cliche-detector"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = json.loads(result.stdout)
+        self.assertEqual(set(out), {"transformation_summary", "cliche_report", "validation_result",
+                                    "spacing_check", "change_lines"})
+        self.assertEqual(out["transformation_summary"]["character_count"], len(self.LYRICS))
+        self.assertEqual(out["cliche_report"], {"flagged": 2})
+        validation = json.loads(Path(self.paths["validate-lyrics"]).read_text(encoding="utf-8"))
+        self.assertEqual(out["validation_result"],
+                         {"status": validation["status"], "findings": validation["findings"]})
+        spacing = json.loads(Path(self.paths["spacing-check"]).read_text(encoding="utf-8"))
+        self.assertEqual(out["spacing_check"],
+                         {"status": spacing["status"], "line_edits": spacing["metrics"]["line_edits"]})
+
+    def test_change_lines_cite_lines_of_the_returned_lyrics(self):
+        out = json.loads(self.headless().stdout)
+        lyric_lines = self.LYRICS.split("\n")
+        edits = out["change_lines"]["line_edits"]
+        self.assertTrue(edits)
+        rewritten = [e for e in edits if 4 in e["lines"]]
+        self.assertEqual(len(rewritten), 1)
+        self.assertEqual(lyric_lines[3], "My broken heart will never give up")
+        self.assertEqual(rewritten[0]["original_lines"], [3])
+        for tag in out["change_lines"]["added_tag_lines"]:
+            self.assertEqual(lyric_lines[tag["line"] - 1], tag["tag"])
+        self.assertIn(1, [t["line"] for t in out["change_lines"]["added_tag_lines"]])
+
+    def test_cliche_report_is_null_without_cd(self):
+        out = json.loads(self.headless().stdout)
+        self.assertIsNone(out["cliche_report"])
+
+    def test_full_report_carries_the_fields_with_spacing(self):
+        result = run_full("--validation", self.paths["validate-lyrics"],
+                          "--syllables", self.paths["syllable-counter"],
+                          "--spacing", self.paths["spacing-check"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertIn("change_lines", report)
+        self.assertIn("markdown", report)
+
+    def test_headless_without_spacing_exits_2(self):
+        result = run_full("--validation", self.paths["validate-lyrics"],
+                          "--syllables", self.paths["syllable-counter"], "--headless")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--spacing", result.stderr)
+
+    def test_wrong_report_as_spacing_exits_2(self):
+        result = run_full("--validation", self.paths["validate-lyrics"],
+                          "--syllables", self.paths["syllable-counter"],
+                          "--spacing", self.paths["validate-lyrics"], "--headless")
+        self.assertEqual(result.returncode, 2)
 
 
 if __name__ == "__main__":

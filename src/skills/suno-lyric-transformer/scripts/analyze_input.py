@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["pyyaml>=6.0.2,<7"]
 # ///
 """Pre-analyze raw input text to extract deterministic metrics before LLM processing.
 
@@ -10,6 +10,11 @@ lists line-ending suffix matches (rhyme candidates only -- spelling is not sound
 classifies each line's script (Latin / non-Latin), flags unbroken prose, records
 the writer's spatial layout (indentation, internal space runs, blank-line gaps),
 and estimates needed structure.
+
+With --profile, it also reports the band profile's state: found (writer_voice
+has at least one filled field), no_writer_voice (a YAML mapping without one),
+malformed (unreadable, empty, not YAML, or not a mapping) or not_found, with
+the .yaml files in the profile's folder as candidates when it is not usable.
 
 Usage:
     uv run analyze_input.py <text-file> [options]
@@ -22,6 +27,9 @@ Usage:
 
     # Output to file
     uv run analyze_input.py input.txt -o results.json
+
+    # With the band profile's state
+    uv run analyze_input.py input.txt --profile docs/band-profiles/my-band.yaml
 """
 
 import argparse
@@ -46,7 +54,7 @@ except ImportError as exc:
     fail(f"{exc}: this skill's scripts/_shared folder is missing or incomplete; reinstall the skill")
 
 SCRIPT_NAME = "analyze-input"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 # A word for phrase and line-ending matching: letters of any alphabet (so "café"
 # and "naïve" stay whole), with straight or curly apostrophes inside it.
@@ -305,6 +313,55 @@ def analyze_input(text: str) -> dict:
     }
 
 
+def _filled(value) -> bool:
+    """True when a profile value holds something: non-blank text, a non-empty list or mapping."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, dict)):
+        return any(_filled(v) for v in (value.values() if isinstance(value, dict) else value))
+    return value is not None
+
+
+def profile_state(profile_path: str) -> dict:
+    """The band profile's state, so the run never judges the YAML by eye.
+
+    not_found and malformed list the .yaml files beside the path as candidates.
+    """
+    path = Path(profile_path)
+    state = {"path": str(path), "state": "", "writer_voice_fields": [], "candidates": [], "reason": ""}
+
+    def candidates():
+        if not path.parent.is_dir():
+            return []
+        return sorted(p.name for p in path.parent.iterdir()
+                      if p.is_file() and p.suffix.lower() in (".yaml", ".yml") and p != path)
+
+    if not path.is_file():
+        state.update(state="not_found", candidates=candidates(), reason="no file at this path")
+        return state
+    try:
+        import yaml
+    except ImportError:
+        fail("reading a band profile needs pyyaml; run this script with uv run")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError) as exc:
+        state.update(state="malformed", candidates=candidates(), reason=f"unreadable: {exc}")
+        return state
+    except yaml.YAMLError as exc:
+        state.update(state="malformed", candidates=candidates(),
+                     reason=f"not YAML: {str(exc).splitlines()[0]}")
+        return state
+    if not isinstance(data, dict):
+        state.update(state="malformed", candidates=candidates(),
+                     reason="empty" if data is None else "not a YAML mapping")
+        return state
+    voice = data.get("writer_voice")
+    fields = sorted(k for k, v in voice.items() if _filled(v)) if isinstance(voice, dict) else []
+    state.update(state="found" if fields else "no_writer_voice", writer_voice_fields=fields)
+    return state
+
+
 def build_report(analysis: dict, text: str, skill_path: str = "") -> dict:
     """Build the standard output report."""
     findings = []
@@ -425,6 +482,7 @@ Metrics extracted:
   - unbroken_prose flag (average words per line >= 25)
   - spatial_layout (indented lines, internal space runs, blank-line gaps)
   - Estimated structure size (short/medium/long)
+  - With --profile: profile.state = found | no_writer_voice | malformed | not_found
 
 Status: fail = over the hard limit, warning = over the quality budget, else pass.
 Exit codes: 0 = analysis ran (read status and findings), 2 = bad input
@@ -436,6 +494,7 @@ Exit codes: 0 = analysis ran (read status and findings), 2 = bad input
     parser.add_argument("-o", "--output", help="Output file path (defaults to stdout)")
     parser.add_argument("--verbose", action="store_true", help="Print diagnostics to stderr")
     parser.add_argument("--skill-path", default="", help="Skill path for report context")
+    parser.add_argument("--profile", help="Band-profile YAML path: adds `profile` (state, writer_voice_fields, candidates)")
 
     args = parser.parse_args()
 
@@ -446,6 +505,10 @@ Exit codes: 0 = analysis ran (read status and findings), 2 = bad input
 
     analysis = analyze_input(text)
     report = build_report(analysis, text, args.skill_path)
+    if args.profile is not None:
+        if not args.profile.strip():
+            fail("--profile must be a non-empty file path")
+        report["profile"] = profile_state(args.profile.strip())
 
     output_json = json.dumps(report, indent=2)
 

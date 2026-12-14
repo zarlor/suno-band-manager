@@ -1,6 +1,6 @@
 ---
 name: suno-feedback-elicitor
-description: 'Diagnoses Suno takes into adjustments and measures renders. Use when the user says "give feedback on my Suno output", "diagnose this Suno take" or "measure the tempo, key and loudness of my render".'
+description: 'Diagnoses Suno takes into adjustments and measures a song''s audio file: tempo, key, loudness and sections. Use when the user says "give feedback on my Suno output", "diagnose this Suno take" or "measure the tempo, key and loudness of my render".'
 ---
 
 # Feedback Elicitor

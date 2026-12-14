@@ -27,9 +27,16 @@ BMad v7.2 alignment, from a Smithy review of the module, its agent and its six s
 - **Help routing** (`bmod-suno/help/routing.toml`, `[skill.help]` per member) and frontmatter on the help topics.
 - **Eval cases:**
   - new: a Suno how-to answered from the references, late-song degradation, section roles with a "cinematic" mood, a missing named profile;
-  - trigger near misses across the skills.
+  - trigger near misses across the skills;
+  - a module trigger matrix (`evals/suites/suno/trigger-matrix.json`): 79 requests, each expected to load one skill or none.
 
 ### Changed
+
+- **Four descriptions widened** after the trigger matrix found requests that loaded no skill; the matrix went from 74 of 78 measured to 78 of 79:
+  - Mac "remembers what worked on past songs";
+  - the feedback elicitor "measures a song's audio file: tempo, key, loudness and sections";
+  - the lyric transformer "checks existing lyrics for clichés, syllables and length";
+  - the style builder "generates and reworks" prompts.
 
 - **Layout:** evals move to `evals/<skill>/` and script tests to `tests/<skill>/`, outside the skills, so they never ship.
 - **Mac, one wake path:**

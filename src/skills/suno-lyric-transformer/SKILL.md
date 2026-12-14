@@ -1,6 +1,6 @@
 ---
 name: suno-lyric-transformer
-description: 'Turns poems and raw text into Suno-ready structured lyrics. Use when the user says "transform my lyrics", "turn this poem into a song", "add section tags to my lyrics" or "my lyrics are too long for Suno".'
+description: 'Turns poems and raw text into Suno-ready structured lyrics, and checks existing lyrics for clichés, syllables and length. Use when the user says "transform my lyrics", "turn this poem into a song", "add section tags to my lyrics" or "my lyrics are too long for Suno".'
 ---
 
 # Lyric Transformer

@@ -1,0 +1,397 @@
+[
+ {
+  "query": "talk to Mac",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "hey Band Manager, I've got a new idea for the Swamp Kings",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "create a song for Suno about leaving a small town, something like early Springsteen",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "here's a poem I wrote last night, can you turn it into a full Suno song with style prompt, lyrics and settings?",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "my Suno take came back and the chorus is buried, rework the package",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "I generated the package you gave me yesterday and it sounds too polished, let's fix it and rebuild what needs changing",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "browse my songbook",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "what were the style prompts that worked best on my jazz songs last month?",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "surprise me with a Suno song, any genre",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "save what we did today to memory so we can pick it up next time, Mac",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "save memory",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "can you set up the pipeline guard so a package never goes out without the skills running?",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "I downloaded the keeper for Low Tide Ledger, it's the second take",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "I want to teach Mac to write liner notes for every finished song",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "send it to Suno",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "the package looks good, push it to Suno through my connector and tell me what it costs first",
+  "expect": "suno-agent-band-manager",
+  "also_ok": []
+ },
+ {
+  "query": "create a band profile for my new swamp-blues project",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "edit my band profile for Ember Hollow, switch the tier to premier and add a known limitation",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "list my bands",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "duplicate the midnight-echoes profile as a v2 with a darker sound",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "delete the Paper Lanterns band, we're not using it anymore",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "health-check my band profile, is the style baseline specific enough?",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "analyze my writer voice from these four poems and save it to my band",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "add a track to the band playlist: 'Sightless Black' just got published",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "set up the playlist file for Iron Meridian from the songbook",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "show me what's in the velvet-haze band profile",
+  "expect": "suno-band-profile-manager",
+  "also_ok": []
+ },
+ {
+  "query": "give feedback on my Suno output, the chorus dragged and went ballad on me",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "my Suno generation sounds off and I can't say why, help me figure out what to change",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "diagnose this Suno take: the vocals sound robotic in the second verse",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "the guitar buries the vocals on this Suno track, what should I change in the prompt?",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "I love this take but want a darker version, what do I keep and what do I push?",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "there's a weird glitch at 1:23 in the song Suno made, how do I fix it?",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "measure the tempo, key and loudness of my render docs/audio/swamp-band/Bayou.mp3",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "run the audio analysis on this mp3 and tell me the BPM and LUFS",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "map this rendered song against its lyrics so I can see where each section starts",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "I want it more energetic but also more chill — how do I tell Suno that?",
+  "expect": "suno-feedback-elicitor",
+  "also_ok": []
+ },
+ {
+  "query": "transform my lyrics for Suno, here's the draft I wrote last night",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "turn this poem into a song I can paste into Suno",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "add section tags to my lyrics, verse chorus bridge, but keep my exact words",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "my lyrics are too long for Suno, it keeps cutting off the last verse",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "convert this prose paragraph about my grandmother into structured song lyrics",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "even out the syllables in my verses so Suno doesn't rush them",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "can you write a chorus from the strongest lines of this poem and tag the rest",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "check these lyrics for cliches before I generate",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "prepare these lyrics for Suno, the bridge feels too long",
+  "expect": "suno-lyric-transformer",
+  "also_ok": []
+ },
+ {
+  "query": "sequence my playlist for the swamp band, twelve tracks",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "order my album so it plays like a real record front to back",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "where should this new song go in the album? I just published 'Low Water'",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "I regenerated four tracks last week, re-check the order after my regens",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "my album doesn't flow even though every song is strong on its own, fix it",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "plan my tracklist: which song opens and which one closes?",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "check whether swapping tracks 6 and 7 breaks the key or tempo flow",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "build an encore run for the last five songs of the Iron Meridian playlist",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "the jump from track 3 to track 4 is too loud, can you rework the running order?",
+  "expect": "suno-playlist-sequencer",
+  "also_ok": []
+ },
+ {
+  "query": "build a style prompt for my midnight-echoes band profile",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "I need a Suno style prompt for a slow southern sludge song with clean melodic vocals",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "create a Suno prompt for a dreamy indie folk track on v6",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "migrate this v5.5 Pro prompt to v6: 'warm indie rock, jangly guitars, breathy female vocal'",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "what should go in Exclude Styles and where should Weirdness and Style Influence sit for this prompt?",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "turn 'sounds like Tom Petty meets Black Sabbath' into a Suno Styles field",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "rewrite this style prompt so it fits under 1000 characters and front-loads the genre",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "give me a style prompt plus a wild card variant for an instrumental post-metal piece",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "set the Controls for this song with my Voice attached: Audio Influence, Max Mode, Variety, sliders",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "write the Styles text for a heartland rock ballad, I'm on the Free tier",
+  "expect": "suno-style-prompt-builder",
+  "also_ok": []
+ },
+ {
+  "query": "make a music video for my new track 'Harbor Lights'",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "storyboard this song based on its section map and lyrics",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "build a Suno Visuals sequence for my latest keeper",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "make a lyric video with illustrated stills for my 3-minute song",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "how many Visuals credits will an animatic vs full motion video cost for this song?",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "turn this Suno track into a 16:9 shot list I can take to Kling and CapCut",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "design visual shots and a style bible for 'Always Right'",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "export a Suno Visuals animatic first before I spend credits animating the chorus",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "plan a vertical 9:16 video cut timed to the drops in my track",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "animate my cover",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "turn my album cover into a short seamless loop for the song page",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "make an animated loop of the cover art for my new single, rendered locally",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "make a song or album cover for my new single",
+  "expect": "suno-visuals-director",
+  "also_ok": []
+ },
+ {
+  "query": "write me a python script that renames my mp3 files by date",
+  "expect": null,
+  "also_ok": []
+ },
+ {
+  "query": "what's a good chord progression for a sad song on guitar",
+  "expect": null,
+  "also_ok": []
+ }
+]

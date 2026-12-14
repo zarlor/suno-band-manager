@@ -456,7 +456,7 @@ For counter-genre prompts, uploaded audio and Extend or Replace Section work. Tu
 
 ### Goal-Based Slider Recipes (ANECDOTAL — single source, consistent with the song-type table)
 
-The ranges do not contradict our production-tested song-type table (in `references/safety-tables.md`); where they differ, ours wins because ours is measured on our own catalog. Useful mainly as a starting point for goals our table doesn't name — especially the upload/Audio-Influence cases.
+The song-type table in `references/safety-tables.md` sets the starting values; these recipes cover goals it doesn't name — especially the upload/Audio-Influence cases.
 
 | Goal | Weirdness | Style Influence | Audio Influence | Named failure mode |
 |---|---|---|---|---|

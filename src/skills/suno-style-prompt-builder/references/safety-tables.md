@@ -132,7 +132,7 @@ Starting-point ranges from production testing:
 
 | Song Type | Weirdness | Style Influence | Notes |
 |---|---|---|---|
-| Acoustic/stripped | 40 | 80 | Lower Weirdness for compliance; high SI to honor the style prompt's genre descriptors |
+| Acoustic/stripped | 40 | 80 | Lower Weirdness for compliance; high SI to honor the style prompt's genre descriptors; with a Persona, Audio Influence 25% |
 | Structured songs (verse-chorus) | 50-55 | 75-80 | Higher Style Influence keeps structure tight |
 | Dark alternative | 50-55 | 75-80 | Standard settings |
 | Through-composed | 55-60 | 70-75 | Slightly looser to allow organic flow |

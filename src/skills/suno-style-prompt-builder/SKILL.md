@@ -1,6 +1,6 @@
 ---
 name: suno-style-prompt-builder
-description: 'Generates and reworks model-aware Suno style prompts and settings. Use when the user says "build a style prompt", "create a Suno prompt", "migrate a prompt to v6" or "set Exclude Styles or sliders".'
+description: 'Generates and reworks model-aware Suno style prompts and settings from a direction the user has settled on. Use when the user says "build a style prompt", "create a Suno prompt", "shorten or rework my style prompt", "migrate a prompt to v6" or "set Exclude Styles or sliders".'
 ---
 
 # Style Prompt Builder

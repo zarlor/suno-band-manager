@@ -36,7 +36,7 @@ BMad v7.2 alignment, from a Smithy review of the module, its agent and its six s
   - Mac "remembers what worked on past songs";
   - the feedback elicitor "measures a song's audio file: tempo, key, loudness and sections";
   - the lyric transformer "checks existing lyrics for clichés, syllables and length";
-  - the style builder "generates and reworks" prompts.
+  - the style builder "generates and reworks" prompts "from a direction the user has settled on", so feedback still unsettled goes to the elicitor.
 
 - **Layout:** evals move to `evals/<skill>/` and script tests to `tests/<skill>/`, outside the skills, so they never ship.
 - **Mac, one wake path:**

@@ -16,6 +16,8 @@ Subcommands:
             live `visuals-models` JSON and wallet-balance comparison.
   render    Render a complete Markdown storyboard (header, budget snapshot, Style
             Bible, Cast/Sets, and timed Shot List) from a single `plan.json` file.
+  record    Merge a Suno MCP result (sequence-create ids, keyframe/clip asset ids,
+            an export's asset id) into plan.json, the resume state.
   validate  Check a storyboard / Sequence plan against Suno Visuals constraints
             (shot durations, image/video aspect compatibility, character/set refs,
             <=8 shots per `sequence-generate` batch, `lip_sync` support) and emit
@@ -26,6 +28,7 @@ Usage:
     uv run visuals_plan.py budget --plan plan.json --mode hybrid --hero-shots shot-05,shot-12 --wallet 300
     uv run visuals_plan.py render --plan plan.json --wallet 300 -o storyboard.md
     uv run visuals_plan.py validate --plan plan.json --models-json visuals_models.json
+    uv run visuals_plan.py record --plan plan.json --from sequence-create.json --kind sequence
 
 Exit codes:
   0 = success / valid (`status: "pass"` or `"ready"`)
@@ -47,8 +50,8 @@ from typing import Any
 SCRIPT_NAME = "visuals-plan"
 VERSION = "1.1.0"
 
-# Snapshot from live Suno MCP `visuals-models` (2026-12-09).
-# Pass `--models-json <file>` from a live `visuals-models` call to override.
+# Built-in fallback rates, used only without `--models-json`. Output computed from it is
+# marked `rates_source: "builtin"` with a warning; a live `visuals-models` result replaces it.
 DEFAULT_MODELS: dict[str, Any] = {
     "defaults": {
         "extend": "video-1",
@@ -129,6 +132,11 @@ DEFAULT_MODELS: dict[str, Any] = {
         },
     ],
 }
+
+BUILTIN_RATES_WARNING = (
+    "Credit rates come from the built-in table, which may be out of date: call `visuals-models` "
+    "and pass its result as --models-json before quoting a spend."
+)
 
 MAX_SEQUENCE_GENERATE_BATCH = 8
 MAX_REFS_PER_ENTITY = 3
@@ -567,7 +575,10 @@ def compute_budget(
         "export_credits": 0,
         "total_credits": total_credits,
         "comparison": comparison,
+        "rates_source": "builtin" if models_doc is DEFAULT_MODELS else "live",
     }
+    if models_doc is DEFAULT_MODELS:
+        result["warnings"] = [BUILTIN_RATES_WARNING]
     if wallet is not None:
         result["wallet_credits"] = wallet
         result["within_wallet"] = total_credits <= wallet
@@ -817,7 +828,8 @@ def validate_plan(plan: dict[str, Any], models_doc: dict[str, Any]) -> dict[str,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "status": "ready",
         "blocked": [],
-        "warnings": warnings,
+        "warnings": warnings + (budget.get("warnings", []) if budget else []),
+        "rates_source": "builtin" if models_doc is DEFAULT_MODELS else "live",
         "budget": budget,
         "mcp_plan": mcp_plan,
     }
@@ -869,6 +881,7 @@ def render_storyboard_markdown(plan: dict[str, Any], models_doc: dict[str, Any],
         [
             "",
             "## Visuals Credit Budget (Separate Wallet)",
+            *([f"- **Rates:** built-in table, not live `visuals-models`; re-check before spending."] if budget["rates_source"] == "builtin" else []),
             f"- **Current Plan ({mode}):** `{budget['total_credits']}` credits ({budget['keyframe_credits']} keyframes + {budget['clip_credits']} clips + 0 export)"
             + (
                 f" — wallet `{budget['wallet_credits']}` ({'fits' if budget['within_wallet'] else 'OVER by ' + str(-budget['remaining_after'])})"
@@ -931,6 +944,132 @@ def render_storyboard_markdown(plan: dict[str, Any], models_doc: dict[str, Any],
     return "\n".join(lines)
 
 
+RECORD_KINDS = ("sequence", "keyframes", "clips", "export")
+
+
+def _unwrap_response(doc: Any) -> dict[str, Any]:
+    """Peel an MCP tool result down to its JSON object: a `content` text block,
+    then `result` / `sequence` wrappers."""
+    for _ in range(4):
+        if isinstance(doc, dict) and isinstance(doc.get("content"), list):
+            texts = [c.get("text") for c in doc["content"] if isinstance(c, dict) and c.get("type") == "text"]
+            if texts:
+                try:
+                    doc = json.loads(texts[0])
+                    continue
+                except (TypeError, json.JSONDecodeError):
+                    pass
+        if isinstance(doc, dict):
+            for key in ("result", "sequence"):
+                inner = doc.get(key)
+                if isinstance(inner, dict) and not any(k in doc for k in ("shots", "asset_id", "sequence_id")):
+                    doc = inner
+                    break
+            else:
+                break
+    if not isinstance(doc, dict):
+        raise ValueError("MCP response is not a JSON object.")
+    return doc
+
+
+def _entry_id(entry: dict[str, Any]) -> str | None:
+    val = entry.get("shot_id") or entry.get("id")
+    return str(val) if val else None
+
+
+def _entry_assets(entry: dict[str, Any]) -> list[str]:
+    ids: list[str] = []
+    if entry.get("asset_id"):
+        ids.append(str(entry["asset_id"]))
+    for key in ("asset_ids", "assets", "takes"):
+        for item in entry.get(key) or []:
+            if isinstance(item, str):
+                ids.append(item)
+            elif isinstance(item, dict) and (item.get("asset_id") or item.get("id")):
+                ids.append(str(item.get("asset_id") or item.get("id")))
+    return list(dict.fromkeys(ids))
+
+
+def record_response(plan: dict[str, Any], response: Any, kind: str, label: str = "animatic") -> dict[str, Any]:
+    """Merge one Suno MCP result into `plan` in place and return what was recorded.
+
+    - `sequence` (sequence-create): `sequence_id`, `editor_url`, and each server shot id onto
+      the plan shot in the same position as `suno_shot_id`.
+    - `keyframes` / `clips` (sequence-generate, visuals-wait, sequence-update): asset ids onto the
+      shot whose `suno_shot_id` or `shot_id` matches; clips also set the plan's `hero_shots`.
+    - `export` (sequence-export / visuals-wait): the asset id and `suno_url` under `exports.<label>`.
+    Raises ValueError when the response does not fit the plan."""
+    if kind not in RECORD_KINDS:
+        raise ValueError(f"Unknown kind {kind!r}; expected one of {', '.join(RECORD_KINDS)}.")
+    resp = _unwrap_response(response)
+    shots = plan.get("shots")
+    if kind != "export" and (not isinstance(shots, list) or not shots):
+        raise ValueError("Plan has no `shots` list.")
+
+    if kind == "sequence":
+        seq_id = resp.get("sequence_id") or resp.get("id")
+        if not seq_id:
+            raise ValueError("sequence-create response has no `sequence_id`.")
+        server_shots = [s for s in resp.get("shots") or [] if isinstance(s, dict)]
+        if server_shots and len(server_shots) != len(shots):
+            raise ValueError(
+                f"Response has {len(server_shots)} shots but the plan has {len(shots)}; "
+                "the Sequence and plan.json no longer describe the same cut."
+            )
+        plan["sequence_id"] = str(seq_id)
+        if resp.get("editor_url"):
+            plan["editor_url"] = str(resp["editor_url"])
+        mapped = []
+        for idx, (shot, server) in enumerate(zip(shots, server_shots), start=1):
+            sid = _entry_id(server)
+            if not sid:
+                raise ValueError(f"Server shot #{idx} has no `shot_id`.")
+            shot["suno_shot_id"] = sid
+            mapped.append({"shot_id": str(shot.get("shot_id") or f"shot-{idx:02d}"), "suno_shot_id": sid})
+        return {"sequence_id": plan["sequence_id"], "editor_url": plan.get("editor_url"), "shots": mapped}
+
+    if kind == "export":
+        asset = resp.get("asset_id") or resp.get("id") or next(iter(_entry_assets(resp)), None)
+        if not asset:
+            raise ValueError("Export response has no `asset_id`.")
+        entry = {"asset_id": str(asset)}
+        if resp.get("suno_url") or resp.get("url"):
+            entry["suno_url"] = str(resp.get("suno_url") or resp.get("url"))
+        plan.setdefault("exports", {})[label] = entry
+        return {"exports": {label: entry}}
+
+    field = "keyframe_asset_ids" if kind == "keyframes" else "clip_asset_ids"
+    by_id: dict[str, dict[str, Any]] = {}
+    for idx, shot in enumerate(shots, start=1):
+        if isinstance(shot, dict):
+            by_id[str(shot.get("shot_id") or f"shot-{idx:02d}")] = shot
+            if shot.get("suno_shot_id"):
+                by_id[str(shot["suno_shot_id"])] = shot
+    entries = [e for e in (resp.get("shots") or resp.get("assets") or []) if isinstance(e, dict)]
+    if not entries:
+        raise ValueError(f"{kind} response has no `shots` (or `assets`) list.")
+    recorded, pending, unmatched = [], [], []
+    for entry in entries:
+        eid = _entry_id(entry)
+        shot = by_id.get(eid or "")
+        if shot is None:
+            unmatched.append(eid)
+            continue
+        assets = _entry_assets(entry)
+        local_id = str(shot.get("shot_id"))
+        if not assets:
+            pending.append({"shot_id": local_id, "status": entry.get("status")})
+            continue
+        shot[field] = assets
+        recorded.append({"shot_id": local_id, field: assets})
+    if unmatched:
+        raise ValueError(f"Response shot id(s) not in plan.json: {', '.join(str(u) for u in unmatched)}.")
+    if kind == "clips":
+        heroes = set(plan.get("hero_shots") or []) | {r["shot_id"] for r in recorded}
+        plan["hero_shots"] = sorted(heroes)
+    return {"shots": recorded, "pending": pending}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Timed storyboard scaffold, Visuals credit budgeting, storyboard rendering, and Suno MCP plan validator.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -974,6 +1113,12 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--wallet", type=int, default=None, help="Optional current Visuals credit balance.")
     rn.add_argument("-o", "--output", default=None)
 
+    rc = sub.add_parser("record", help="Merge a Suno MCP result (sequence ids, asset ids, export) into plan.json in place.")
+    rc.add_argument("--plan", required=True, help="Path to plan.json (updated in place).")
+    rc.add_argument("--from", dest="response", required=True, help="File holding the MCP tool result JSON.")
+    rc.add_argument("--kind", required=True, choices=RECORD_KINDS, help="sequence = sequence-create; keyframes/clips = generate/wait/update results; export = sequence-export.")
+    rc.add_argument("--label", default="animatic", help="For --kind export: name of the export (e.g. animatic, final).")
+
     vl = sub.add_parser("validate", help="Validate a storyboard/Sequence plan and emit dry_run-first MCP call skeletons.")
     vl.add_argument("--plan", required=True, help="Path to storyboard/Sequence plan JSON.")
     vl.add_argument("--models-json", default=None, help="Optional live `visuals-models` JSON.")
@@ -992,6 +1137,31 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     models_doc = _load_json(Path(args.models_json), "models-json") if getattr(args, "models_json", None) else DEFAULT_MODELS
+    rates_source = "live" if getattr(args, "models_json", None) else "builtin"
+
+    if args.command == "record":
+        plan_path = Path(args.plan)
+        doc = _load_json(plan_path, "plan")
+        response = _load_json(Path(args.response), "MCP response")
+        try:
+            recorded = record_response(_unwrap_plan(doc), response, args.kind, label=args.label)
+        except ValueError as exc:
+            fail(str(exc))
+        tmp = plan_path.with_suffix(plan_path.suffix + ".tmp")
+        try:
+            tmp.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+            tmp.replace(plan_path)
+        except OSError as exc:
+            fail(f"Cannot write {plan_path}: {exc.strerror or exc}")
+        write_output(json.dumps({
+            "script": SCRIPT_NAME,
+            "version": VERSION,
+            "status": "pass",
+            "kind": args.kind,
+            "plan": str(plan_path),
+            "recorded": recorded,
+        }, indent=2), None)
+        return
 
     if args.command == "scaffold":
         sm = bg_doc = sum_doc = suno_doc = None
@@ -1115,6 +1285,7 @@ def main(argv: list[str] | None = None) -> None:
                 f"- Keyframes: {b['shot_count']} × {b['image_credits_per_gen']} ({b['image_model']}) = {b['keyframe_credits']} credits",
                 f"- Clips: {b['animated_seconds']}s × {b['video_credits_per_sec']}/s ({b['video_model']} {b['video_resolution']}) = {b['clip_credits']} credits",
                 "- Export (`sequence-export` / `video-assemble`): 0 credits (free)",
+                *([f"- Rates: {BUILTIN_RATES_WARNING}"] if b["rates_source"] == "builtin" else []),
                 f"- Total: {b['total_credits']} Visuals credits"
                 + (
                     f" (wallet: {b['wallet_credits']} -> {'fits' if b['within_wallet'] else 'OVER by ' + str(-b['remaining_after'])}, remaining: {b['remaining_after']})"

@@ -6,10 +6,10 @@
 
 [workflow]
 
-# Steps run right after customization resolves and before config loads.
+# Steps run after customization and config resolve, before routing.
 activation_steps_prepend = []
 
-# Steps run right after config loads and before Step 1 (or headless execution).
+# Steps run after the prepend steps, right before routing to Step 1, the cover route or headless.
 activation_steps_append = []
 
 # Standing house rules or `file:<path>` references held for the whole session.
@@ -40,10 +40,11 @@ keyframe_source = "ask"
 # Default provider passed to `scripts/external_frames.py` (covers and external keyframes):
 #   "auto" | "agy" | "gemini" | "openai" | "xai" | "openai-compat" | "manual"
 #   auto = agy (subscription) when installed, else the first API key found (billed per image), else manual.
-#   Who pays and how each host gets an image: references/suno-visuals-mcp.md, "Image providers".
+#   Who pays and how each host gets an image: references/cover-art.md, "Image providers".
 external_image_provider = "auto"
 
 # Instruction run when the storyboard handoff completes (Step 2), after a
-# Visuals MCP export/checkpoint (Step 3), or right before emitting headless JSON.
+# Visuals MCP export/checkpoint (Step 3), when a cover is attached or handed
+# over, or right before emitting headless JSON.
 # Empty = nothing.
 on_complete = ""

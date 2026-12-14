@@ -1,13 +1,11 @@
 # Storyboard & Shot-List Guide
 
-Standalone guide for turning a song's measured structure, lyrics, and band identity into a coherent music-video storyboard usable in Suno Visuals (web or MCP) or external video tools.
-
 ## 1. Anchor to the song before inventing shots
 
 Read the song's lyrics (or songbook entry) and its timing scaffold from `uv run "{skill-root}/scripts/visuals_plan.py" scaffold` before writing a single shot prompt:
 - **Section energy drives visual pacing:** use `mix_lufs` and `step_lu` from the archived `-section-map.json` (produced by the `suno-feedback-elicitor` skill when available) so loud lifts (`+2 LU` or more) get wider movement, lighting shifts, or hero motion shots, while sparse drops (`-2 LU` or more) hold stillness, close framing, or negative space.
-- **Honour the song's real meaning:** read the full songbook entry or lyrics before pitching a concept — song titles alone invert themes reliably.
-- **Respect band visual DNA:** check the band profile (if one exists) for mood, atmosphere, setting, and what to avoid.
+- **Honour the song's real meaning:** read the full songbook entry (in `{songbook_folder}`) or lyrics before pitching a concept — song titles alone invert themes reliably.
+- **Respect band visual DNA:** check the band profile in `{band_profiles_folder}` (if one exists) for mood, atmosphere, setting, and what to avoid.
 
 ## 2. Style Bible (keep short and concrete)
 

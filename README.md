@@ -331,9 +331,10 @@ src/skills/
 │   ├── references/                 # playlist-sequencing-methodology, album-craft, playlist-input,
 │   │                               # interactive-session, headless-contract
 │   └── scripts/                    # playlist_sequencing_data, batch_full_analysis, validate_sequence, _shared/
-└── suno-visuals-director/     # Music-video storyboards + Suno Visuals MCP direction
-    ├── references/                 # storyboard-guide, suno-visuals-mcp, headless-contract
-    └── scripts/                    # visuals_plan
+└── suno-visuals-director/     # Music videos, cover art and animated cover loops
+    ├── references/                 # cover-art, storyboard-guide, suno-visuals-mcp, comfyui-setup,
+    │                               # comfyui-loop-cover, comfyui-music-video, headless-contract
+    └── scripts/                    # visuals_plan, external_frames, comfyui_video
 src/_shared/                   # Canonical shared Python helpers (edit here only)
 dev-tools/sync-shared.py       # Copies src/_shared/ into each skill's scripts/_shared/ (--check reports drift)
 dev-docs/                      # Development records: decision-logs/ (frozen), memlog/, research-sources/

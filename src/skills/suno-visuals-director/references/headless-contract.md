@@ -12,6 +12,8 @@ Headless mode plans, scaffolds, budgets, and validates — **it never spends Vis
 - `--headless:budget`: run `uv run "{skill-root}/scripts/visuals_plan.py" budget` only (`style_bible`, `characters`, `sets`, `shots`, and `mcp_plan` may be omitted).
 - `--headless:validate`: run `uv run "{skill-root}/scripts/visuals_plan.py" validate --plan <plan.json>` and return `status: "ready"` or `"blocked"`, `mcp_plan`, `budget`, `warnings`, and `blocked`.
 
+With MCP mounted, pass a live `visuals-models` result as `--models-json` to every `visuals_plan.py` call; otherwise the budget carries `rates_source: "builtin"`, and its warning goes into `warnings`.
+
 ## Output Schema
 
 ```json
@@ -45,6 +47,7 @@ Headless mode plans, scaffolds, budgets, and validates — **it never spends Vis
   "budget": {
     "mode": "animatic",
     "total_credits": 18,
+    "rates_source": "builtin | live",
     "comparison": {}
   },
   "mcp_plan": null,

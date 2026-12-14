@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["av", "numpy", "pillow", "requests", "scipy", "websocket-client"]
@@ -16,6 +16,16 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
                  and optional mathematically synchronized mirror/reflection warps
   - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
                  full-song H.264 + AAC MP4 using PyAV (no system `ffmpeg` required)
+  - `batch`:     render every shot of `plan.json` in order (hero shots in quality mode,
+                 `leads_into_shot_id` bridges), resumable: existing non-empty clips are skipped
+                 unless a drafted shot has since become a hero
+  - `loop-cut`:  cut an optimal seamless cycle from a longer clip, with an optional flash layer
+  - `flash-extract`: lift a flash layer as max(0, original - clean) inside a strike box
+  - `crop`:      cut a Wan-valid (multiple-of-16) region from a cover and stub its composite spec
+  - `audit`:     velocity/seam audit of a loop
+
+Network: talks only to the local ComfyUI daemon given by `--server`; it renders there.
+JSON results go to stdout; render progress goes to stderr.
 """
 
 from __future__ import annotations
@@ -366,7 +376,7 @@ def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout
         if r.status_code != 200:
             raise RuntimeError(f"ComfyUI rejected prompt ({r.status_code}): {r.text}")
         prompt_id = r.json()["prompt_id"]
-        print(f"Queued prompt_id={prompt_id}", flush=True)
+        print(f"Queued prompt_id={prompt_id}", file=sys.stderr, flush=True)
 
         while True:
             raw = ws.recv()
@@ -379,9 +389,9 @@ def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout
                 node = data.get("node")
                 if node is None:
                     break
-                print(f"  node {node} ({wf.get(str(node), {}).get('class_type', '?')})...", flush=True)
+                print(f"  node {node} ({wf.get(str(node), {}).get('class_type', '?')})...", file=sys.stderr, flush=True)
             elif mtype == "progress" and data.get("prompt_id") == prompt_id:
-                print(f"    step {data.get('value')}/{data.get('max')}", flush=True)
+                print(f"    step {data.get('value')}/{data.get('max')}", file=sys.stderr, flush=True)
             elif mtype == "execution_error" and data.get("prompt_id") == prompt_id:
                 raise RuntimeError(f"ComfyUI execution error: {json.dumps(data, indent=2)}")
     finally:
@@ -990,6 +1000,245 @@ def assemble_music_video(
     }
 
 
+KEYFRAME_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+SIZE_BY_ASPECT = {"16:9": (832, 480), "9:16": (480, 832), "1:1": (640, 640)}
+
+
+def parse_box(text: str) -> tuple[int, int, int, int]:
+    """Parse an `x,y,w,h` box (non-negative x/y, positive w/h)."""
+    try:
+        x, y, w, h = (int(v) for v in text.split(","))
+    except ValueError as exc:
+        raise ValueError(f"Box {text!r} must be four integers x,y,w,h.") from exc
+    if x < 0 or y < 0 or w <= 0 or h <= 0:
+        raise ValueError(f"Box {text!r} needs x,y >= 0 and w,h > 0.")
+    return x, y, w, h
+
+
+def snap_box(box: tuple[int, int, int, int], img_w: int, img_h: int) -> tuple[int, int, int, int]:
+    """Grow a box to Wan-valid dimensions (multiples of 16, at least 64) around its centre,
+    shifted inside the image. Raises ValueError when the image itself is too small."""
+    x, y, w, h = box
+    if x >= img_w or y >= img_h:
+        raise ValueError(f"Box {box} starts outside the {img_w}x{img_h} image.")
+
+    def _axis(start: int, length: int, limit: int) -> tuple[int, int]:
+        cap = (limit // 16) * 16
+        if cap < 64:
+            raise ValueError(f"Image side {limit}px is too small for a 64px Wan crop.")
+        snapped = min(cap, max(64, -(-length // 16) * 16))
+        new_start = start - (snapped - length) // 2
+        new_start = max(0, min(new_start, limit - snapped))
+        return new_start, snapped
+
+    nx, nw = _axis(x, w, img_w)
+    ny, nh = _axis(y, h, img_h)
+    return nx, ny, nw, nh
+
+
+def flash_delta(original: Any, clean: Any, box: tuple[int, int, int, int], feather: float = 0.0) -> Any:
+    """The flash layer: max(0, original - clean) per channel, kept only inside `box`
+    (soft-edged by `feather` px), as a float32 HxWx3 array the size of `original`."""
+    import numpy as np
+
+    orig = np.asarray(original, dtype=np.float32)
+    cln = np.asarray(clean, dtype=np.float32)
+    if orig.shape != cln.shape:
+        raise ValueError(f"Original {orig.shape} and clean {cln.shape} frames differ in size.")
+    h, w = orig.shape[:2]
+    x, y, bw, bh = box
+    if x >= w or y >= h:
+        raise ValueError(f"Box {box} starts outside the {w}x{h} image.")
+    mask = np.zeros((h, w), dtype=np.float32)
+    mask[y : min(h, y + bh), x : min(w, x + bw)] = 1.0
+    if feather > 0:
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        edge = np.minimum.reduce([xs - x, (x + bw - 1) - xs, ys - y, (y + bh - 1) - ys])
+        mask = np.where(mask > 0, np.clip((edge + 1.0) / feather, 0.0, 1.0), 0.0).astype(np.float32)
+    delta = np.clip(orig - cln, 0.0, 255.0)
+    return delta * mask[:, :, None]
+
+
+def find_keyframe(frames_dir: Path, shot_id: str, index: int) -> Path | None:
+    """A shot's keyframe: `<shot_id>.<ext>`, `<NN>.<ext>` or `<N>.<ext>` (first match)."""
+    for stem in (shot_id, f"{index:02d}", str(index)):
+        for ext in KEYFRAME_EXTS:
+            cand = frames_dir / f"{stem}{ext}"
+            if cand.is_file():
+                return cand
+    return None
+
+
+BATCH_MANIFEST = "batch-manifest.json"
+
+
+def read_batch_manifest(clips_dir: Path) -> dict[str, Any]:
+    """What `batch` rendered into `clips_dir` (per shot: mode, seed, images); {} when none."""
+    path = clips_dir / BATCH_MANIFEST
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def plan_batch(
+    plan: dict[str, Any],
+    frames_dir: Path,
+    clips_dir: Path,
+    *,
+    mode: str = "draft",
+    hero_shots: set[str] | None = None,
+    overwrite: bool = False,
+) -> list[dict[str, Any]]:
+    """Per-shot render jobs for a full-song batch, in plan order.
+
+    A shot bridges into the next (`--end-image` = the next shot's keyframe) only when its
+    `leads_into_shot_id` names that next shot; every other shot is a single-start clip.
+    Hero shots render in quality mode, the rest in `mode`. An existing non-empty
+    `<clips_dir>/<shot_id>.mp4` is skipped, so a stopped batch resumes, unless `overwrite` or
+    the batch manifest says that clip was a draft and the shot is now a hero (the hybrid pass)."""
+    if "shots" not in plan and isinstance(plan.get("metrics"), dict):
+        plan = plan["metrics"]
+    shots = plan.get("shots")
+    if not isinstance(shots, list) or not shots:
+        raise ValueError("Plan has no `shots` list.")
+    heroes = hero_shots or set()
+    ids = [str(s.get("shot_id") or f"shot-{i:02d}") for i, s in enumerate(shots, 1)]
+    unknown = sorted(heroes - set(ids))
+    if unknown:
+        raise ValueError(f"Unknown hero shot id(s): {', '.join(unknown)}.")
+    keyframes = [find_keyframe(frames_dir, sid, i) for i, sid in enumerate(ids, 1)]
+    rendered_modes = {k: v.get("mode") for k, v in read_batch_manifest(clips_dir).items() if isinstance(v, dict)}
+
+    jobs: list[dict[str, Any]] = []
+    for i, (shot, sid) in enumerate(zip(shots, ids)):
+        out = clips_dir / f"{sid}.mp4"
+        job: dict[str, Any] = {
+            "shot_id": sid,
+            "mode": "quality" if sid in heroes else mode,
+            "image": str(keyframes[i]) if keyframes[i] else None,
+            "end_image": None,
+            "prompt": str(shot.get("motion_prompt") or shot.get("prompt") or "").strip(),
+            "output": str(out),
+        }
+        nxt = ids[i + 1] if i + 1 < len(ids) else None
+        if nxt and str(shot.get("leads_into_shot_id") or "") == nxt:
+            job["end_image"] = str(keyframes[i + 1]) if keyframes[i + 1] else None
+            if not keyframes[i + 1]:
+                job["status"] = "missing_keyframe"
+                job["error"] = f"Bridge target {nxt} has no keyframe in {frames_dir}."
+        if not keyframes[i]:
+            job["status"] = "missing_keyframe"
+            job["error"] = f"No keyframe for {sid} in {frames_dir} (expected {sid}.png/.jpg/.webp/.bmp)."
+        elif not job["prompt"]:
+            job["status"] = "missing_prompt"
+            job["error"] = f"Shot {sid} has no `prompt` or `motion_prompt`."
+        elif "status" not in job:
+            exists = out.is_file() and out.stat().st_size > 0
+            upgrade = rendered_modes.get(sid) == "draft" and job["mode"] == "quality"
+            job["status"] = "skipped_existing" if (exists and not overwrite and not upgrade) else "pending"
+        jobs.append(job)
+    return jobs
+
+
+def run_batch(
+    jobs: list[dict[str, Any]],
+    *,
+    server: str,
+    width: int,
+    height: int,
+    frames: int,
+    fps: int,
+    seed: int,
+    negative: str = DEFAULT_NEGATIVE,
+) -> list[dict[str, Any]]:
+    """Render every pending job one at a time, recording seed/elapsed or the error per shot.
+    Each finished shot is reported on stderr as one JSON line."""
+    validate_dimensions(width, height, frames)
+    for n, job in enumerate(jobs):
+        if job["status"] != "pending":
+            print(json.dumps({"shot_id": job["shot_id"], "status": job["status"]}), file=sys.stderr, flush=True)
+            continue
+        steps, split_step, cfg, use_lora = resolve_mode_defaults(job["mode"], None, None, None, None)
+        shot_seed = seed + n if seed >= 0 else random.randint(1, 2**31 - 1)
+        try:
+            img_name = upload_image(server, Path(job["image"]))
+            end_name = upload_image(server, Path(job["end_image"])) if job["end_image"] else None
+            wf = build_wan22_workflow(
+                image_name=img_name,
+                prompt=job["prompt"],
+                negative=negative,
+                end_image_name=end_name,
+                width=width,
+                height=height,
+                frames=frames,
+                fps=fps,
+                steps=steps,
+                split_step=split_step,
+                cfg=cfg,
+                seed=shot_seed,
+                use_lora=use_lora,
+                prefix=f"video/sbm_batch_{job['shot_id']}",
+            )
+            out_path = Path(job["output"])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            res = execute_workflow(server, wf, out_path)
+            job.update(status="rendered", seed=shot_seed, elapsed_s=res.get("elapsed_s"))
+            manifest = read_batch_manifest(out_path.parent)
+            manifest[job["shot_id"]] = {k: job.get(k) for k in ("mode", "seed", "image", "end_image", "prompt")}
+            (out_path.parent / BATCH_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        except Exception as exc:  # one failed shot must not lose the rest of an unattended batch
+            job.update(status="failed", seed=shot_seed, error=str(exc))
+        print(json.dumps({k: job.get(k) for k in ("shot_id", "status", "mode", "seed", "error")}), file=sys.stderr, flush=True)
+    return jobs
+
+
+def crop_region(
+    cover: Path,
+    box: tuple[int, int, int, int],
+    out_dir: Path,
+    name: str,
+    spec_path: Path | None = None,
+    feather: float = 6.0,
+) -> dict[str, Any]:
+    """Cut a Wan-valid region out of a full-res cover and add it to a `composite` spec stub."""
+    from PIL import Image
+
+    im = Image.open(cover).convert("RGB")
+    x, y, w, h = snap_box(box, im.width, im.height)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    crop_path = out_dir / f"{name}.png"
+    im.crop((x, y, x + w, y + h)).save(crop_path)
+
+    spec_file = spec_path or (out_dir / "composite-spec.json")
+    if spec_file.is_file():
+        spec = json.loads(spec_file.read_text(encoding="utf-8"))
+    else:
+        spec = {"base_image": str(cover.resolve()), "fps": 16, "regions": []}
+    region = {
+        "name": name,
+        "video": str((out_dir / f"{name}.mp4").resolve()),
+        "offset": [x, y],
+        "feather": feather,
+        "color_match": True,
+    }
+    spec["regions"] = [r for r in spec.get("regions", []) if r.get("name") != name] + [region]
+    spec_file.parent.mkdir(parents=True, exist_ok=True)
+    spec_file.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    return {
+        "status": "pass",
+        "crop": str(crop_path),
+        "requested_box": list(box),
+        "box": [x, y, w, h],
+        "width": w,
+        "height": h,
+        "spec": str(spec_file),
+        "region_video": region["video"],
+        "next_step": f"Render the crop with `animate --image {crop_path} --width {w} --height {h} --output {region['video']}`, then `composite --spec {spec_file}`.",
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Headless ComfyUI + Wan 2.2 local video CLI toolkit.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1055,6 +1304,46 @@ def main(argv: list[str] | None = None) -> int:
     p_aud.add_argument("video", type=Path)
     p_aud.add_argument("--regions-json", type=Path, default=None, help="Optional JSON mapping region name -> [x0,y0,x1,y1].")
     p_aud.add_argument("--min-median", type=float, default=1.0)
+
+    p_bat = sub.add_parser(
+        "batch",
+        help="Render every shot of plan.json in order, resumable (skips existing non-empty clips).",
+    )
+    p_bat.add_argument("--plan", type=Path, required=True)
+    p_bat.add_argument("--frames-dir", type=Path, default=None, help="Keyframes folder (default: <plan dir>/frames).")
+    p_bat.add_argument("--clips-dir", type=Path, required=True, help="Where <shot_id>.mp4 clips are written.")
+    p_bat.add_argument("--mode", choices=("draft", "quality"), default="draft", help="Mode for non-hero shots.")
+    p_bat.add_argument("--hero-shots", default="", help="Comma-separated shot ids rendered in quality mode.")
+    p_bat.add_argument("--server", default="127.0.0.1:8188")
+    p_bat.add_argument("--width", type=int, default=None, help="Default from the plan's aspect (16:9 832x480, 9:16 480x832, 1:1 640x640).")
+    p_bat.add_argument("--height", type=int, default=None)
+    p_bat.add_argument("--frames", type=int, default=81)
+    p_bat.add_argument("--fps", type=int, default=16)
+    p_bat.add_argument("--seed", type=int, default=-1, help="Base seed; shot n uses seed+n. Default: random per shot.")
+    p_bat.add_argument("--negative", default=DEFAULT_NEGATIVE)
+    p_bat.add_argument("--overwrite", action="store_true", help="Re-render every shot, even those whose clip already exists.")
+    p_bat.add_argument("--dry-run", action="store_true", help="List the jobs (modes, bridges, skips) without rendering.")
+
+    p_fx = sub.add_parser(
+        "flash-extract",
+        help="Lift a flash layer (lightning, muzzle flash) as max(0, original - clean) inside a box, for loop-cut --flash-layer.",
+    )
+    p_fx.add_argument("--original", type=Path, required=True, help="Cover with the flash baked in.")
+    p_fx.add_argument("--clean", type=Path, required=True, help="Same cover with the flash removed.")
+    p_fx.add_argument("--box", required=True, help="Strike zone x,y,w,h in original-image pixels.")
+    p_fx.add_argument("--feather", type=float, default=8.0, help="Soft edge inside the box, px (0 = hard edge).")
+    p_fx.add_argument("-o", "--output", type=Path, required=True, help="Flash layer PNG.")
+
+    p_crop = sub.add_parser(
+        "crop",
+        help="Cut one moving region from a full-res cover at Wan-valid size and add it to a composite spec.",
+    )
+    p_crop.add_argument("--cover", type=Path, required=True)
+    p_crop.add_argument("--box", required=True, help="Region x,y,w,h; grown to multiples of 16 (min 64) around its centre.")
+    p_crop.add_argument("--name", required=True, help="Region name; the crop is <name>.png, its render <name>.mp4.")
+    p_crop.add_argument("--out-dir", type=Path, required=True)
+    p_crop.add_argument("--spec", type=Path, default=None, help="Composite spec to create or extend (default: <out-dir>/composite-spec.json).")
+    p_crop.add_argument("--feather", type=float, default=6.0, help="Mask feather written into the spec, px.")
 
     args = ap.parse_args(argv)
 
@@ -1146,6 +1435,83 @@ def main(argv: list[str] | None = None) -> int:
         }
         if args.contact_sheet:
             res["review"] = extract_contact_sheet(args.output, args.contact_sheet, count=12)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "batch":
+        try:
+            plan = json.loads(args.plan.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(json.dumps({"status": "fail", "error": f"Cannot read plan {args.plan}: {exc}"}, indent=2))
+            return 1
+        frames_dir = args.frames_dir or (args.plan.parent / "frames")
+        heroes = {h.strip() for h in args.hero_shots.split(",") if h.strip()}
+        try:
+            jobs = plan_batch(plan, frames_dir, args.clips_dir, mode=args.mode, hero_shots=heroes, overwrite=args.overwrite)
+        except ValueError as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
+        aspect = str((plan.get("metrics") or plan).get("aspect") or "16:9")
+        dw, dh = SIZE_BY_ASPECT.get(aspect, SIZE_BY_ASPECT["16:9"])
+        width, height = args.width or dw, args.height or dh
+        if not args.dry_run:
+            try:
+                jobs = run_batch(
+                    jobs, server=args.server, width=width, height=height,
+                    frames=args.frames, fps=args.fps, seed=args.seed, negative=args.negative,
+                )
+            except ValueError as exc:
+                print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+                return 1
+        counts: dict[str, int] = {}
+        for job in jobs:
+            counts[job["status"]] = counts.get(job["status"], 0) + 1
+        problems = sum(n for st, n in counts.items() if st in ("failed", "missing_keyframe", "missing_prompt"))
+        print(json.dumps({
+            "status": "fail" if problems else ("planned" if args.dry_run else "pass"),
+            "clips_dir": str(args.clips_dir),
+            "width": width,
+            "height": height,
+            "frames": args.frames,
+            "counts": counts,
+            "shots": jobs,
+        }, indent=2))
+        return 1 if problems else 0
+
+    if args.cmd == "flash-extract":
+        import numpy as np
+        from PIL import Image
+
+        try:
+            box = parse_box(args.box)
+            orig_im = Image.open(args.original).convert("RGB")
+            clean_im = Image.open(args.clean).convert("RGB")
+            resized = clean_im.size != orig_im.size
+            if resized:
+                clean_im = clean_im.resize(orig_im.size, Image.Resampling.LANCZOS)
+            layer = flash_delta(np.asarray(orig_im), np.asarray(clean_im), box, feather=args.feather)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(np.clip(layer, 0, 255).astype(np.uint8)).save(args.output)
+        print(json.dumps({
+            "status": "pass",
+            "output": str(args.output),
+            "size": list(orig_im.size),
+            "box": list(box),
+            "clean_resized": resized,
+            "peak": int(layer.max()),
+            "next_step": f"loop-cut <clip.mp4> --output <loop.mp4> --flash-layer {args.output}",
+        }, indent=2))
+        return 0
+
+    if args.cmd == "crop":
+        try:
+            res = crop_region(args.cover, parse_box(args.box), args.out_dir, args.name, args.spec, feather=args.feather)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
         print(json.dumps(res, indent=2))
         return 0
 

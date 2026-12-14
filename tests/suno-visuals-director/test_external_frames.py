@@ -191,48 +191,103 @@ def test_generate_manual_and_agy_write_prompt_cards(tmp_path: Path) -> None:
         assert len(manifest["items"]) == 2
 
 
-def test_generate_via_gemini_primary_and_imagen_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+GEMINI_LISTING = {
+    "models": [
+        {"name": "models/gemini-8.0-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-8.0-flash-image", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-9.0-pro-image-preview", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-9.0-flash-image", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/imagen-7.0-generate", "supportedGenerationMethods": ["predict"]},
+        {"name": "models/imagen-6.0-generate", "supportedGenerationMethods": ["predict"]},
+    ]
+}
+
+
+def test_pick_image_model_ranks_each_provider_listing() -> None:
+    assert ef.pick_image_model("gemini", GEMINI_LISTING) == ("gemini-9.0-pro-image-preview", "imagen-7.0-generate")
+    assert ef.pick_image_model("gemini", {"models": GEMINI_LISTING["models"][-2:]}) == ("imagen-7.0-generate", None)
+    assert ef.pick_image_model("gemini", {"models": GEMINI_LISTING["models"][:1]}) == (None, None)
+    openai_listing = {"data": [
+        {"id": "gpt-text-9", "created": 300},
+        {"id": "gpt-image-8", "created": 100},
+        {"id": "gpt-image-9", "created": 200},
+        {"id": "dall-e-9", "created": 400},
+    ]}
+    assert ef.pick_image_model("openai", openai_listing) == ("gpt-image-9", None)
+    xai_listing = {"data": [{"id": "grok-9", "created": 9}, {"id": "grok-image-8", "created": 5}, {"id": "grok-vision-image-9", "created": 7}]}
+    assert ef.pick_image_model("xai", xai_listing) == ("grok-image-8", None)
+
+
+def test_discovery_failure_names_how_to_choose_a_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("SUNO_OPENAI_IMAGE_MODEL", raising=False)
+    with mock.patch.object(ef, "_http_get_json", return_value={"data": [{"id": "gpt-text-9", "created": 1}]}):
+        with pytest.raises(RuntimeError, match="--model <id> or set SUNO_OPENAI_IMAGE_MODEL"):
+            ef.generate_via_openai("p", aspect="1:1")
+    with mock.patch.object(ef, "_http_get_json", side_effect=RuntimeError("HTTP 401 listing models: Unauthorized")):
+        with pytest.raises(RuntimeError, match="Could not list openai models .*GET https://api.openai.com/v1/models"):
+            ef.generate_via_openai("p", aspect="1:1")
+
+
+def test_generate_via_gemini_discovers_model_and_falls_back_to_imagen(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "test-gem-key")
+    monkeypatch.delenv("SUNO_GEMINI_IMAGE_MODEL", raising=False)
     b64_png = base64.b64encode(PNG_BYTES).decode("ascii")
 
-    with mock.patch.object(
-        ef,
-        "_http_post_json",
-        return_value={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": b64_png}}]}}]},
-    ) as m_post:
+    with (
+        mock.patch.object(ef, "_http_get_json", return_value=GEMINI_LISTING) as m_list,
+        mock.patch.object(
+            ef,
+            "_http_post_json",
+            return_value={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": b64_png}}]}}]},
+        ) as m_post,
+    ):
         raw, model = ef.generate_via_gemini("test prompt", aspect="16:9")
         assert raw == PNG_BYTES
-        assert model == ef.DEFAULT_GEMINI_MODEL
+        assert model == "gemini-9.0-pro-image-preview"
+        assert "/v1beta/models?" in m_list.call_args[0][0]
         called_url = m_post.call_args[0][0]
-        assert ef.DEFAULT_GEMINI_MODEL in called_url
-        assert ":generateContent" in called_url
+        assert "gemini-9.0-pro-image-preview:generateContent" in called_url
 
-    # Automatic fallback to imagen-4.0-generate-001 when default primary errors
     calls: list[str] = []
 
     def _side_effect(url: str, payload: dict, **kwargs):
         calls.append(url)
-        if ef.DEFAULT_GEMINI_MODEL in url:
+        if "generateContent" in url:
             raise RuntimeError("HTTP 404 preview unavailable")
         return {"predictions": [{"bytesBase64Encoded": b64_png}]}
 
-    with mock.patch.object(ef, "_http_post_json", side_effect=_side_effect):
+    with (
+        mock.patch.object(ef, "_http_get_json", return_value=GEMINI_LISTING),
+        mock.patch.object(ef, "_http_post_json", side_effect=_side_effect),
+    ):
         raw, model = ef.generate_via_gemini("test prompt", aspect="16:9")
         assert raw == PNG_BYTES
-        assert model == ef.FALLBACK_GEMINI_MODEL
+        assert model == "imagen-7.0-generate"
         assert len(calls) == 2 and ":predict" in calls[1]
+
+    # A model named by the caller is used as is: no listing, no fallback.
+    with (
+        mock.patch.object(ef, "_http_get_json") as m_list,
+        mock.patch.object(ef, "_http_post_json", side_effect=RuntimeError("HTTP 500")),
+    ):
+        with pytest.raises(RuntimeError, match="HTTP 500"):
+            ef.generate_via_gemini("p", aspect="1:1", model="gemini-custom")
+        m_list.assert_not_called()
 
 
 def test_generate_via_openai_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("SUNO_OPENAI_IMAGE_MODEL", "gpt-image-test")
     b64_png = base64.b64encode(PNG_BYTES).decode("ascii")
 
     with mock.patch.object(ef, "_http_post_json", return_value={"data": [{"b64_json": b64_png}]}) as m_post:
         raw, model = ef.generate_via_openai("test prompt", aspect="16:9", quality="medium")
         assert raw == PNG_BYTES
-        assert model == ef.DEFAULT_OPENAI_MODEL
+        assert model == "gpt-image-test"
         url, payload = m_post.call_args[0][0], m_post.call_args[0][1]
         assert url.endswith("/images/generations")
+        assert payload["model"] == "gpt-image-test"
         assert payload["size"] == "1536x1024"
         assert payload["quality"] == "medium"
         assert "response_format" not in payload
@@ -240,16 +295,53 @@ def test_generate_via_openai_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_generate_via_xai_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    monkeypatch.delenv("SUNO_XAI_IMAGE_MODEL", raising=False)
     b64_jpg = base64.b64encode(JPG_BYTES).decode("ascii")
 
-    with mock.patch.object(ef, "_http_post_json", return_value={"data": [{"b64_json": b64_jpg, "mime_type": "image/jpeg"}]}) as m_post:
+    with (
+        mock.patch.object(ef, "_http_get_json", return_value={"data": [{"id": "grok-image-9", "created": 2}]}),
+        mock.patch.object(ef, "_http_post_json", return_value={"data": [{"b64_json": b64_jpg, "mime_type": "image/jpeg"}]}) as m_post,
+    ):
         raw, model = ef.generate_via_xai("test prompt", aspect="9:16")
         assert raw == JPG_BYTES
-        assert model == ef.DEFAULT_XAI_MODEL
+        assert model == "grok-image-9"
         url, payload = m_post.call_args[0][0], m_post.call_args[0][1]
         assert "api.x.ai/v1/images/generations" in url
         assert payload["aspect_ratio"] == "9:16"
         assert payload["response_format"] == "b64_json"
+
+
+def test_upload_cmd_puts_fields_first_and_file_last(tmp_path: Path) -> None:
+    img = tmp_path / "cover.png"
+    img.write_bytes(PNG_BYTES)
+    upload = tmp_path / "upload.json"
+    upload.write_text(json.dumps({
+        "asset_id": "ast_123",
+        "upload_url": "https://bucket.example/",
+        "upload_fields": {"key": "uploads/a.png", "policy": "@not-a-file", "x-amz-signature": "sig"},
+    }), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "upload-cmd", "--upload-json", str(upload), "--file", str(img)],
+        capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    argv = data["argv"]
+    assert argv[:5] == ["curl", "-fsS", "-X", "POST", "https://bucket.example/"]
+    assert argv[5:11] == [
+        "--form-string", "key=uploads/a.png",
+        "--form-string", "policy=@not-a-file",
+        "--form-string", "x-amz-signature=sig",
+    ]
+    assert argv[-2:] == ["-F", f"file=@{img}"]
+    assert data["asset_id"] == "ast_123"
+
+    upload.write_text(json.dumps({"upload_fields": {}}), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "upload-cmd", "--upload-json", str(upload), "--file", str(img)],
+        capture_output=True, text=True,
+    )
+    assert proc.returncode == 1 and "upload_url" in proc.stderr
 
 
 def test_generate_via_openai_compat_url_fallback(monkeypatch: pytest.MonkeyPatch) -> None:

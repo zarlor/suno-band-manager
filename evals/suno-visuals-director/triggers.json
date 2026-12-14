@@ -16,5 +16,13 @@
   {"query": "give feedback on my Suno take, the vocals are buried in the bridge", "should_trigger": false},
   {"query": "create a new band profile with vocal direction and influences", "should_trigger": false},
   {"query": "send my finished song package to Suno and wait for the clips", "should_trigger": false},
-  {"query": "browse my songbook for older horror-punk tracks", "should_trigger": false}
+  {"query": "browse my songbook for older horror-punk tracks", "should_trigger": false},
+  {"query": "animate my cover", "should_trigger": true},
+  {"query": "turn my album cover into a short seamless loop for the song page", "should_trigger": true},
+  {"query": "make an animated loop of the cover art for my new single, rendered locally", "should_trigger": true},
+  {"query": "make a song or album cover for my new single", "should_trigger": true},
+  {"query": "create a whole song for Suno about a lighthouse keeper: lyrics, style prompt, the full package", "should_trigger": false},
+  {"query": "build me a complete Suno song from this poem and get it ready to send", "should_trigger": false},
+  {"query": "sequence my playlist", "should_trigger": false},
+  {"query": "sequence my playlist so the album flows from the opener to the closer", "should_trigger": false}
 ]

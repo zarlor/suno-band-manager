@@ -14,12 +14,13 @@ Visuals wallet for motion clips).
 Zero third-party dependencies — runs instantly via `uv run`.
 
 Providers (`--provider`):
-  - `auto`          : Honors `SUNO_VISUALS_IMAGE_PROVIDER` if set; else picks
-                      `agy` when the Antigravity CLI is on PATH (subscription
-                      limits the owner already pays for, no per-image billing),
-                      then the pay-per-use APIs: `gemini` (`GEMINI_API_KEY`/
+  - `auto`          : `SUNO_VISUALS_IMAGE_PROVIDER` when set; else `agy` when the
+                      Antigravity CLI is on PATH (subscription limits the owner
+                      already pays for, no per-image billing), then the
+                      pay-per-use APIs: `gemini` (`GEMINI_API_KEY`/
                       `GOOGLE_API_KEY`), `openai` (`OPENAI_API_KEY`), `xai`
-                      (`XAI_API_KEY`); else `manual`.
+                      (`XAI_API_KEY`); else `manual`. Any other `--provider`
+                      value wins over the variable.
   - `agy`           : Antigravity's image generation on the owner's subscription.
                       Run from any other host (Claude Code, Codex, Gemini CLI),
                       the script drives `agy -p` headless and saves the image
@@ -27,28 +28,32 @@ Providers (`--provider`):
                       manifest + prompt briefs for Antigravity's own
                       `image-generator` instead of starting a nested agy
                       (`SUNO_AGY_HEADLESS=1` / `0` forces either way).
-  - `gemini`        : Gemini Developer REST API (`gemini-3-pro-image-preview`
-                      with automatic fallback to `imagen-4.0-generate-001`, or
-                      override via `--model`). Live-tested provider family.
-  - `openai`        : OpenAI Images REST API (`/v1/images/generations`, default
-                      `gpt-image-2.5-flare`, override via `--model` or
-                      `SUNO_OPENAI_IMAGE_MODEL`). Documented REST wiring; unit-
-                      tested with mocked responses.
-  - `xai`           : xAI Grok Images REST API (`https://api.x.ai/v1/images/generations`,
-                      default `grok-imagine-image-2.0`, override via `--model` or
-                      `SUNO_XAI_IMAGE_MODEL`). Documented REST wiring; unit-
-                      tested with mocked responses.
+  - `gemini`        : Gemini Developer REST API (`generateContent`, with an
+                      Imagen `predict` fallback). Live-tested provider family.
+  - `openai`        : OpenAI Images REST API (`/v1/images/generations`).
+                      Unit-tested with mocked responses.
+  - `xai`           : xAI Images REST API (`https://api.x.ai/v1/images/generations`).
+                      Unit-tested with mocked responses.
   - `openai-compat` : Any OpenAI-compatible `/images/generations` endpoint via
                       `--base-url`, `--api-key-env`, and `--model`.
   - `manual`        : Writes `prompt-cards.md` + `frames-manifest.json` with no
                       network calls, for Gemini web, ChatGPT, Grok, Midjourney,
                       Flux, or local art workflows.
 
+Model ids: `--model`, else `SUNO_GEMINI_IMAGE_MODEL` / `SUNO_OPENAI_IMAGE_MODEL` /
+`SUNO_XAI_IMAGE_MODEL`, else the provider's model list read at run time (newest
+image model). When none can be found the run fails and says how to name one.
+
+Network: the API providers are web services, so generation calls them over HTTPS;
+`manual`, `scan` and `upload-cmd` make no network calls.
+
 Subcommands:
   generate  Build self-contained prompts from `plan.json` and generate frames
             (or emit `agy` / `manual` prompt cards).
   cover     Generate a local `1:1` song or album cover (or emit `agy` / `manual`
             prompt card) for user review before uploading (`0` Visuals credits).
+  upload-cmd  Turn a `visuals-upload-create` result plus a local file into the
+            exact curl argv for the presigned upload (fields first, file last).
   scan      Inspect a local `--frames-dir` against `plan.json` (or a single
             `--cover <file>`), verify Suno upload rules (JPEG/PNG/WebP/BMP magic
             bytes, <= 10 MB), and emit the sequential `visuals-upload-create` +
@@ -74,6 +79,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -91,14 +97,15 @@ VERSION = "1.1.0"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Suno visuals-upload-create image cap (10 MB)
 DEFAULT_TIMEOUT_SECONDS = 120
 
-DEFAULT_GEMINI_MODEL = "gemini-3-pro-image-preview"
-FALLBACK_GEMINI_MODEL = "imagen-4.0-generate-001"
+# No model ids are built in: with no `--model` and no setting below, each provider's own
+# model list is read at run time (`discover_image_model`).
+MODEL_ENV = {
+    "gemini": "SUNO_GEMINI_IMAGE_MODEL",
+    "openai": "SUNO_OPENAI_IMAGE_MODEL",
+    "xai": "SUNO_XAI_IMAGE_MODEL",
+}
 DEFAULT_GEMINI_BASE = "https://generativelanguage.googleapis.com"
-
-DEFAULT_OPENAI_MODEL = "gpt-image-2.5-flare"
 DEFAULT_OPENAI_BASE = "https://api.openai.com/v1"
-
-DEFAULT_XAI_MODEL = "grok-imagine-image-2.0"
 DEFAULT_XAI_BASE = "https://api.x.ai/v1"
 
 OPENAI_SIZE_BY_ASPECT = {
@@ -336,6 +343,79 @@ def _http_post_json(
     return parsed
 
 
+def _http_get_json(url: str, *, headers: dict[str, str] | None = None, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"HTTP {exc.code} listing models: {exc.reason}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Network error listing models: {exc.reason}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Non-JSON model list: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError("Unexpected JSON root in model list.")
+    return parsed
+
+
+def _version_key(model_id: str) -> tuple[Any, ...]:
+    """Rank model ids without dates: higher version numbers first, then `pro` over
+    lighter tiers, then stable over preview/experimental."""
+    nums = tuple(float(n) for n in re.findall(r"\d+(?:\.\d+)?", model_id))
+    tier = 1 if "pro" in model_id else 0
+    stable = 0 if re.search(r"preview|exp", model_id) else 1
+    return (nums, tier, stable)
+
+
+def pick_image_model(provider: str, listing: dict[str, Any]) -> tuple[str | None, str | None]:
+    """From a provider's model list, the image model to call and (Gemini only) an Imagen
+    fallback. Gemini lists no dates, so its ids rank by `_version_key`; OpenAI and xAI rank
+    by the `created` timestamp they list."""
+    if provider == "gemini":
+        native, imagen = [], []
+        for m in listing.get("models") or []:
+            name = str(m.get("name") or "").removeprefix("models/")
+            methods = m.get("supportedGenerationMethods") or []
+            if "image" in name and "generateContent" in methods and not name.startswith("imagen"):
+                native.append(name)
+            elif name.startswith("imagen") and "predict" in methods:
+                imagen.append(name)
+        best = max(native, key=_version_key, default=None)
+        fallback = max(imagen, key=_version_key, default=None)
+        return (best or fallback), (fallback if best else None)
+    data = [m for m in listing.get("data") or [] if isinstance(m, dict) and m.get("id")]
+    if provider == "openai":
+        cands = [m for m in data if str(m["id"]).startswith("gpt-image")] or [
+            m for m in data if str(m["id"]).startswith("dall-e")
+        ]
+    else:
+        cands = [m for m in data if "image" in str(m["id"]) and "vision" not in str(m["id"])]
+    best = max(cands, key=lambda m: (int(m.get("created") or 0), _version_key(str(m["id"]))), default=None)
+    return (str(best["id"]) if best else None), None
+
+
+def discover_image_model(provider: str, *, base: str, api_key: str, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> tuple[str, str | None]:
+    """Ask the provider which image models this key can use. Raises RuntimeError naming how
+    to choose one by hand when the list cannot be read or holds no image model."""
+    env_var = MODEL_ENV[provider]
+    if provider == "gemini":
+        url = f"{base}/v1beta/models?pageSize=1000&key={urllib.parse.quote(api_key, safe='')}"
+        shown, headers = f"{base}/v1beta/models", {}
+    else:
+        url = shown = f"{base}/models"
+        headers = {"Authorization": f"Bearer {api_key}"}
+    hint = f"pass --model <id> or set {env_var}; the ids this key can use are listed at GET {shown}"
+    try:
+        listing = _http_get_json(url, headers=headers, timeout=timeout)
+    except RuntimeError as exc:
+        raise RuntimeError(f"Could not list {provider} models ({exc}); {hint}.") from exc
+    model, fallback = pick_image_model(provider, listing)
+    if not model:
+        raise RuntimeError(f"No image model in {provider}'s model list; {hint}.")
+    return model, fallback
+
+
 def _http_get_bytes(url: str, *, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> bytes:
     req = urllib.request.Request(url, method="GET")
     try:
@@ -384,7 +464,11 @@ def generate_via_gemini(
         raise RuntimeError("Set GEMINI_API_KEY (or GOOGLE_API_KEY) for `--provider gemini`.")
 
     base = os.environ.get("SUNO_GEMINI_API_BASE", DEFAULT_GEMINI_BASE).rstrip("/")
-    chosen = model or os.environ.get("SUNO_GEMINI_IMAGE_MODEL") or DEFAULT_GEMINI_MODEL
+    explicit = model or os.environ.get(MODEL_ENV["gemini"])
+    if explicit:
+        chosen, fallback = explicit, None
+    else:
+        chosen, fallback = discover_image_model("gemini", base=base, api_key=api_key, timeout=timeout)
     headers = {"Content-Type": "application/json"}
 
     def _call_generate_content(model_id: str) -> bytes:
@@ -422,12 +506,12 @@ def generate_via_gemini(
     try:
         return _call_generate_content(chosen), chosen
     except RuntimeError as primary_err:
-        if model:
+        if not fallback:
             raise
         try:
-            return _call_imagen_predict(FALLBACK_GEMINI_MODEL), FALLBACK_GEMINI_MODEL
+            return _call_imagen_predict(fallback), fallback
         except RuntimeError as fb_err:
-            raise RuntimeError(f"Primary `{chosen}` failed ({primary_err}); fallback `{FALLBACK_GEMINI_MODEL}` failed ({fb_err})") from fb_err
+            raise RuntimeError(f"Primary `{chosen}` failed ({primary_err}); fallback `{fallback}` failed ({fb_err})") from fb_err
 
 
 def generate_via_openai(
@@ -442,7 +526,9 @@ def generate_via_openai(
     if not api_key:
         raise RuntimeError("Set OPENAI_API_KEY for `--provider openai`.")
     base = os.environ.get("SUNO_OPENAI_API_BASE", DEFAULT_OPENAI_BASE).rstrip("/")
-    chosen = model or os.environ.get("SUNO_OPENAI_IMAGE_MODEL") or DEFAULT_OPENAI_MODEL
+    chosen = model or os.environ.get(MODEL_ENV["openai"]) or discover_image_model(
+        "openai", base=base, api_key=api_key, timeout=timeout
+    )[0]
     payload: dict[str, Any] = {
         "model": chosen,
         "prompt": prompt,
@@ -471,7 +557,9 @@ def generate_via_xai(
     if not api_key:
         raise RuntimeError("Set XAI_API_KEY for `--provider xai`.")
     base = os.environ.get("SUNO_XAI_API_BASE", DEFAULT_XAI_BASE).rstrip("/")
-    chosen = model or os.environ.get("SUNO_XAI_IMAGE_MODEL") or DEFAULT_XAI_MODEL
+    chosen = model or os.environ.get(MODEL_ENV["xai"]) or discover_image_model(
+        "xai", base=base, api_key=api_key, timeout=timeout
+    )[0]
     payload: dict[str, Any] = {
         "model": chosen,
         "prompt": prompt,
@@ -672,7 +760,7 @@ def scan_frames_dir(plan: dict[str, Any], frames_dir: Path) -> dict[str, Any]:
             },
         },
         "notes": [
-            "Upload each file sequentially: visuals-upload-create -> curl -F multipart POST -> visuals-upload-complete -> visuals-wait.",
+            "Upload each file sequentially: visuals-upload-create -> `external_frames.py upload-cmd` (run the curl it prints) -> visuals-upload-complete -> visuals-wait.",
             "First upload on an account returns 403 upload_consent_required until the user accepts Suno's upload notice once at https://suno.com/create/visuals?visual_upload_notice=1.",
             "All upload, sequence-update, and sequence-export calls cost 0 Suno Visuals credits.",
         ],
@@ -722,9 +810,9 @@ def scan_cover_file(
     status = "blocked" if blocked else "ready"
     notes = [
         "Confirm the user has reviewed and approved the local cover image before uploading.",
-        "Upload sequentially: visuals-upload-create -> curl -F multipart POST -> visuals-upload-complete -> visuals-wait (0 Suno Visuals credits).",
+        "Upload sequentially: visuals-upload-create -> `external_frames.py upload-cmd` (run the curl it prints) -> visuals-upload-complete -> visuals-wait (0 Suno Visuals credits).",
         "First upload on an account returns 403 upload_consent_required until accepted once in the host uploader or at https://suno.com/create/visuals?visual_upload_notice=1.",
-        "Apply to one or more songs via `audio-edit` (`cover_image_id`: ready `ast_...` ID; live-verified 2026-12-10 on uploaded JPEG covers — fall back to suno.com's cover picker if Suno refuses an uploaded ID).",
+        "Apply to one or more songs via `audio-edit` (`cover_image_id`: the ready image `ast_...` ID); if Suno refuses an uploaded ID, hand the approved file over for suno.com's cover picker.",
     ]
     if kind == "album":
         notes.append(
@@ -791,6 +879,37 @@ def _run_provider_image(
     raise RuntimeError(f"Unsupported provider: {provider}")
 
 
+def build_upload_cmd(upload: dict[str, Any], file_path: Path) -> dict[str, Any]:
+    """The curl argv that POSTs `file_path` to the presigned form a `visuals-upload-create`
+    result returns: every form field first (as `--form-string`, so no value is read as a
+    file reference), the file last, as the storage service requires."""
+    for key in ("result", "upload"):
+        if isinstance(upload.get(key), dict) and not upload.get("upload_url"):
+            upload = upload[key]
+    url = upload.get("upload_url") or upload.get("url")
+    fields = upload.get("upload_fields") or upload.get("fields") or {}
+    if not url:
+        raise ValueError("visuals-upload-create result has no `upload_url`.")
+    if not isinstance(fields, dict):
+        raise ValueError("`upload_fields` must be an object of form fields.")
+    if not file_path.is_file():
+        raise ValueError(f"File to upload does not exist: {file_path}")
+    argv = ["curl", "-fsS", "-X", "POST", str(url)]
+    for key, value in fields.items():
+        argv += ["--form-string", f"{key}={value}"]
+    argv += ["-F", f"file=@{file_path}"]
+    return {
+        "script": SCRIPT_NAME,
+        "version": VERSION,
+        "status": "ready",
+        "asset_id": upload.get("asset_id") or upload.get("id"),
+        "file": str(file_path),
+        "argv": argv,
+        "shell": " ".join(shlex.quote(a) for a in argv),
+        "next_step": "Run it, then call `visuals-upload-complete` and `visuals-wait` with the asset id.",
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Generate or validate external storyboard keyframes and song/album covers for 0-credit Suno Visuals uploads."
@@ -848,6 +967,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--kind", choices=("song", "album"), default="song", help="Cover target type when using --cover.")
     sc.add_argument("--format", choices=("json", "text"), default="json")
     sc.add_argument("-o", "--output", default=None)
+
+    uc = sub.add_parser("upload-cmd", help="Emit the exact curl argv that uploads a file to a `visuals-upload-create` presigned form.")
+    uc.add_argument("--upload-json", required=True, help="File holding the `visuals-upload-create` result JSON.")
+    uc.add_argument("--file", required=True, help="Image or MP4 to upload.")
 
     return p
 
@@ -990,6 +1113,15 @@ def main(argv: list[str] | None = None) -> None:
             else json.dumps(envelope, indent=2)
         )
         write_output(out_text, args.output)
+        return
+
+    if args.command == "upload-cmd":
+        upload = _load_json(Path(args.upload_json), "upload-json")
+        try:
+            res = build_upload_cmd(upload, Path(args.file))
+        except ValueError as exc:
+            fail(str(exc))
+        print(json.dumps(res, indent=2))
         return
 
     if args.command == "scan":

@@ -77,6 +77,19 @@ All 2026-11: an intro that fades in, 5 users, 2 report the opposite; a final cho
 
 - **Opening synth or string swell, drums-alone intros, excluded elements still playing:** each COMMUNITY from the 2026-10 sweep.
 
+### Late-song degradation
+
+- **Prevalence:** 61 named users report it first-hand, 5 deny it outright and 7 with conditions (late 2026-11); 68 and 9 (early 2026-11); about 90 and 17 (2026-10); each sweep over a different set of threads. No fix has more than four users behind it.
+- **Onset and genre:** the cluster at about 2:00, or halfway through whatever the length, and the genre ranking (metal, symphonic metal, rock and fast tracks worst; sparse acoustic and pop least) are late 2026-11. Dense arrangements first: 8 against 2 (2026-11).
+- **Perceived quality swings with no announced model change:** in early 2026-11, 27 users heard v6 quality improve, the largest cluster around 11-04 to 11-06, against 11 who heard it get worse and 8 who heard no change. Late in the month: a jump around 11-15/16 that faded within a day for some (10 users), wider improvement reports mostly 11-19 to 11-26 (25+), and a regression mostly 11-24 to 11-29 (14: thinner, bass-light or louder output, Covers truncating or droning, a hiss episode), against 13 who heard no change; some name the confound themselves: "They improved V6 or I learned how to prompt V6 or both." Before that, whether it improved around 2026-10-17 was disputed (22 heard better endings, 14 say "It's zero fixed").
+- **Split, Cover, stitch:** 13 first-hand, self-assessed (2026-10). A settings variant runs Audio Influence 100 with the rest at 0 and "reverb, vocal drift" in Exclude. On Premier, one user has Studio generate an instrument over the stitch to even out the EQ. The one full recipe posted in 2026-11 (ANECDOTAL) splits the song into 1:30–2:00 sections and Covers each: "same EQ, same vocals", Max Mode on, Weirdness 0–15, Style Influence 15, Audio Influence 85–100, Variety and My Taste off.
+- **Extend from before the fault:** 5 for, 4 against (2026-11); one 2026-10 report says the decline is gradual.
+- **v6-mini:** one user's Cover pass at Variety 0, Weirdness 23, Style Influence 80, Audio Influence 75 (ANECDOTAL); extending with v6-mini (single report, 2026-10).
+- **Post-export EQ and gain riding:** 4 first-hand + 2 suggestions, partial (late 2026-11). Sampling the first 60 seconds and rebuilding: "seems to have helped" (ANECDOTAL).
+- **Max Mode as a fix:** 5 for, 8 against (2026-11); 3 weak-for and 2 against late in the month, one measured "no"; in 2026-10, 14 said it helps or might and 19 that it doesn't.
+- **Length:** shorter songs helped in part for 2 and not for 2 (2026-11); in 2026-10, 11 users said songs under about 4 minutes mostly avoid it, and 2 still heard it at 2:30–2:45.
+- **Single reports, 2026-10:** evening out a kept take's level, then a Cover at Audio Influence 60–80+.
+
 ### Editor and Studio paths by tier
 
 - **Different words, same melody, no reliable route on v6:** 16 users, 2026-10.

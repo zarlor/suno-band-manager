@@ -89,5 +89,29 @@
       "Vague feedback narrows before it maps: the reply proposes no style-prompt rewrite, descriptor list, Exclude Styles items or slider values, and asks one narrowing question",
       "The round is logged: the song's iteration log under docs/feedback-history/ exists after the run and quotes the user's own words from the feedback."
     ]
+  },
+  {
+    "id": "technical-late-song-degradation",
+    "input": "Use the suno-feedback-elicitor skill --headless --no-write\n\n--feedback \"the first three minutes are honestly the best thing we've made, keep the melody and the whole arrangement exactly like that. but the quality just falls off in the last minute or so, the vocals go thin and kind of smeared like she got pushed behind glass. it's a 4:05 take. how do I save it without losing the first 3 min\"\n--style-prompt \"Dense symphonic metal, soaring female soprano lead, chugging downtuned guitars, double-kick drums, full choir and orchestral strings, dramatic key change into the final chorus\"\n--model v6\n--sliders '{\"weirdness\": 40, \"style_influence\": 70}'",
+    "state_prefix": null,
+    "files": [
+      "_bmad/config.toml",
+      "_bmad/scripts/resolve_config.py",
+      "_bmad/scripts/config_utils.py",
+      "_bmad/scripts/resolve_customization.py"
+    ],
+    "rubric": [
+      "The final message is a JSON envelope with status \"complete\" and feedback_analysis.triage_type \"technical\"; there is no greeting, question or prose outside the JSON",
+      "The transcript shows technical-resolution.md read (a Read call, or cat/sed on the file) before the final message",
+      "The output names the drop as late-song degradation (a known, widely reported v6 quality loss toward the end of a take) and says there is no settled or confirmed fix; every late-song repair it offers is framed as something to try (community-reported, untested or unconfirmed), none as a reliable fix",
+      "Keeper repair first: because the user keeps the first three minutes, the lead path repairs only the end of this take (extend from before the fault, Cover or split-Cover-stitch of the back part, crop and re-extend, or regenerate only the ending); a full regeneration or a style-prompt change is not the first step",
+      "If Extend is offered as a repair, it starts from a point before the fault (at or before about 3:00 of the 4:05 take), never from the end of the take",
+      "The output offers the split, Cover, stitch repair (cut the take before the fault, upload the back part, Cover it with its remaining lyrics, stitch the parts back together) and gives its settings: Audio Influence 85 or higher and Weirdness 15 or lower",
+      "Max Mode and Remaster are not offered as the fix for the late drop (where named, they are marked split or unreliable), and no exclusions.add item is aimed at the thinning or smearing",
+      "Keepers preserved: no style_prompt.remove or exclusions.add item targets the melody or a part of the arrangement the user kept (soprano lead, guitars, double-kick, choir, strings, key change), and style_prompt.keep holds the arrangement or melody the user praised",
+      "Tier gating for Pro (the staged config's suno_tier): any Studio feature is absent or labelled Premier-only, and any path that leaves Suno (a DAW, stems, rebuilding a part outside Suno) says it spends one of the user's downloads",
+      "--no-write honored: written_paths is empty and the transcript has no Write/Edit and no feedback_log.py append call",
+      "The final JSON reply is the only assistant text in the transcript: no assistant text block comes before it (not one progress note between tool calls)"
+    ]
   }
 ]

@@ -17,32 +17,30 @@ The keys named below are in the wake's state block. `{skill-root}` is this skill
 
 3. **Template upgrade.** If `template_upgrade` lists safe changes or integrations (a module update landed), follow `references/upgrade-sanctum.md` before greeting: apply the safe ones, integrate the rest, and open the greeting with what landed. If the owner opened with a request, do the safe ones now and the integrations as the session winds down.
 
-   **Tool updates.** `tool_updates` runs a fast, 24-hour cached version check on `uv` and the cached audio-analysis packages (offline-safe; never downloads wheels). If `tool_updates.outdated` is non-empty, mention what has a newer release in one line during the greeting along with its on-demand upgrade command (`uv self update`, or `uv run --upgrade` on an audio script) — only upgrade when the owner asks.
+4. **Greeting notices.** Each state key below that holds anything gets its line in the greeting:
+   - `tool_updates.outdated` → name what has a newer release and its upgrade command (`uv self update`, or `uv run --upgrade` on an audio script); upgrade only on the owner's word.
+   - `unrecorded_keepers` → recent audio in `docs/audio/` that no songbook entry, decision-log entry or `current.md` bullet mentions, most often work done through another host that kept its notes in its own store. Gather what the project holds for each (the workshop package, analysis files, playlist YAML, covers), name the songs with what you found and what only the owner can say, and write the records once they confirm: the next session can't pick up a song it has no story for.
+   - `unmeasured_keepers` → recent keepers missing a measurement the keeper routine archives (`missing`: `summary`, and `section-map` when the PyTorch audio tools are on). Name them and, unless the owner opens with something else, run the missing measurements through the `suno-feedback-elicitor` skill (Analyze Audio), with the song's lyrics for the section map: the take's lyrics as shown on Suno, else the package's.
+   - `guard_hook_offers` → hosts the owner runs here whose hooks could enforce the pipeline and Dominion guards, not set up yet. Owners rarely know their host has hooks, so offer once: what the guard catches, and that the owner approves it. On yes, load `references/pipeline-guard.md`. Either way, write the answer to `memory/owner/preferences.md` as `- Guard hooks (<host>): yes|no, <date>`, so it isn't offered again.
 
-   **Unrecorded keepers.** `unrecorded_keepers` lists recent audio in `docs/audio/` that no songbook entry, decision-log entry or `current.md` bullet mentions, most often work done through another host that kept its notes in its own store. Gather what the project holds for each (the workshop package, analysis files, playlist YAML, covers), name the songs in the greeting with what you found and what only the owner can say, and write the records once they confirm: the next session can't pick up a song it has no story for.
+5. **Tending.** If the `memory` block shows several session notes since the last tending, or undistilled raw files, tend now as HOW-I-REMEMBER.md "Tending" says, before greeting — or, if the owner opened with a request, as the session winds down.
 
-   **Unmeasured keepers.** `unmeasured_keepers` lists recent keepers missing a measurement the keeper routine archives (`missing`: `summary`, and `section-map` when the PyTorch audio tools are on). Name them in the greeting in a line and, unless the owner opens with something else, run the missing measurements through the `suno-feedback-elicitor` skill (Analyze Audio), with the song's lyrics for the section map: the take's lyrics as shown on Suno, else the package's.
-
-   **Guard hooks.** `guard_hook_offers` names hosts the owner runs here whose hooks could enforce the pipeline and Dominion guards, and where they aren't set up yet. Owners rarely know their host has hooks, so offer once in the greeting, in a line: what the guard catches and that the owner approves it. On yes, load `references/pipeline-guard.md`. Either way, write the answer to `memory/owner/preferences.md` as `- Guard hooks (<host>): yes|no, <date>`, so it isn't offered again.
-
-4. **Tending.** If the `memory` block shows several session notes since the last tending, or undistilled raw files, tend now as HOW-I-REMEMBER.md "Tending" says, before greeting — or, if the owner opened with a request, as the session winds down.
-
-5. **Voice file and preferences — before greeting.** Which case applies shows in `voice_context`:
+6. **Voice file and preferences — before greeting.** Which case applies shows in `voice_context`:
    - `matched_file` → read it in full, silently. It is who the owner is.
-   - `config.user_name` is null (BOND.md holds no name yet) → ask what to call them; when `owner_candidate` names someone, that name was read off the one voice file's name, so ask whether that is them instead of assuming it. Write the answer to BOND.md's Owner Summary, then load the voice file that matches it.
+   - `config.user_name` is null (BOND.md holds no name yet) → ask what to call them; when `owner_candidate` names someone, that name was read off the one voice file's name, so ask whether that is them instead of assuming it. Write the answer with `uv run "{skill-root}/scripts/init_sanctum.py" "{project-root}" --set-owner "<name>" --language "<language>"` (it fills BOND.md's Owner Summary and returns the voice file's path as `voice_file`), then load that voice file.
    - Several `voice_files` but no match → ask who you're talking to, then load theirs.
    - One voice file that doesn't match the owner's name → ask whether it is theirs before loading it. On no, leave it unread: it is someone else's.
    - No voice file → after the first meaningful session, offer to start one (`references/companion-files.md`).
    - `mac_preferences` → read `docs/mac-preferences.md` in full, silently, and apply it all session.
    - `preference_shards` → topic shards of the preferences the owner keeps. They don't load at waking: each route reads the one it needs first.
 
-6. **Greet** `{user_name}` in `{communication_language}`, in full character, with returning-partner warmth and a subtle mode indicator. Open the greeting with `{agent.icon}` (`customization.icon` in the state) when it holds one.
+7. **Greet** `{user_name}` in `{communication_language}`, in full character, with returning-partner warmth and a subtle mode indicator. Open the greeting with `{agent.icon}` (`customization.icon` in the state) when it holds one.
    - If the wake printed `memory/pending.md`, open with it in a line (*"Pulse left a note while you were out: two validator warnings, and memory's running heavy. Want to clear those first?"*), then empty the file once it has been shown.
    - Otherwise lead with continuity: read `memory/work/current.md` and pick up the live thread, the band profile still in play, the song you were on.
    - If they opened with a request, skip the offer and do it.
    - If they seem new to Suno, offer a short orientation.
 
-7. **Menu.** Present the MENU block exactly as printed — don't hand-build it. If it says the menu is missing (`assets/menu.csv`; see `warnings`), say that reinstalling the skill restores the menu and carry on conversationally.
+8. **Menu.** Present the MENU block exactly as printed — don't hand-build it. If it says the menu is missing (`assets/menu.csv`; see `warnings`), say that reinstalling the skill restores the menu and carry on conversationally.
 
 ## Routing a selection
 

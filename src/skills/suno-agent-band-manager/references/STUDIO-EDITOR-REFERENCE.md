@@ -24,9 +24,9 @@ This file is too large to read whole. Refine Song loads a section when a take ne
 | Slider values for a generation inside Studio | Creative Sliders in Studio Context |
 | Where a claim came from | Sources |
 
-> **Last validated:** August 14, 2026 for the body of this file (Suno Studio **2.0**, Song Editor / Legacy Editor, v5.5 Pro; day-one primary-source field reports folded in), plus **Suno's Studio release notes through 2026-10-29 (latest added 2026-11-13)** and v6 community notes dated where they appear — see "Studio updates since 2.0 shipped" below. **Since 2026-09-09 every generation — including edits and extends of older songs — runs on the v6 family**; see "Editing Workflow Paradigm" for what v6 adds. Suno updates Studio features frequently — use web search to verify capabilities against current documentation when uncertain.
+> The body of this file covers Suno Studio **2.0**, the Song Editor / Legacy Editor and v5.5 Pro, with day-one field reports, plus **Suno's Studio release notes through 2026-10-29** and v6 community notes — see "Studio updates since 2.0 shipped" below. **Since 2026-09-09 every generation — including edits and extends of older songs — runs on the v6 family**; see "Editing Workflow Paradigm" for what v6 adds. Suno updates Studio features frequently — use web search to verify capabilities against current documentation when uncertain.
 
-> **Studio 2.0 shipped 2026-08-13, and the Studio 1.x features are no longer documented here.** Suno "totally overhauled" Studio on 2026-08-13 ([release note](https://suno.com/release-notes/studio-2), [blog](https://suno.com/blog/studio-2) — OFFICIAL). Suno's own help centre now splits into a **"Studio 2.0"** category (11 articles) and a **"Studio Archive"** (14 articles) — [help.suno.com/en/categories/1708865](https://help.suno.com/en/categories/1708865). The Studio 1.x features (Warp Markers, Remove FX, Alternates, Quick Replace, EQ, Context Window, Sounds Mode, Stem Cover, Heal Edits, MILO-1080, 12-track stem export) **no longer appear in current official Suno copy**, so this file describes only what is current. **Take Lanes and comping are the exception — they survived into the current docs and are safe to recommend**; only the *Alternates* / *Quick Replace* names went away. If the owner asks for a 1.x feature by name, say it is not in Suno's current documentation and have them check the live UI before relying on it. **Field evidence is day-one only** — a primary-source pass on 2026-08-14 captured first user reports (see "Day-one field reports" below), but the software was hours old. Re-verify in a few weeks; this remains the highest-value open question in the module's Suno knowledge.
+> **Studio 2.0 shipped 2026-08-13, and the Studio 1.x features are no longer documented here.** Suno "totally overhauled" Studio on 2026-08-13 ([release note](https://suno.com/release-notes/studio-2), [blog](https://suno.com/blog/studio-2) — OFFICIAL). Suno's own help centre now splits into a **"Studio 2.0"** category (11 articles) and a **"Studio Archive"** (14 articles) — [help.suno.com/en/categories/1708865](https://help.suno.com/en/categories/1708865). The Studio 1.x features (Warp Markers, Remove FX, Alternates, Quick Replace, EQ, Context Window, Sounds Mode, Stem Cover, Heal Edits, MILO-1080, 12-track stem export) **no longer appear in current official Suno copy**, so this file describes only what is current. **Take Lanes and comping are the exception — they survived into the current docs and are safe to recommend**; only the *Alternates* / *Quick Replace* names went away. If the owner asks for a 1.x feature by name, say it is not in Suno's current documentation and have them check the live UI before relying on it. **Field evidence is day-one only** — the first user reports (see "Day-one field reports" below) came when the software was hours old.
 
 ---
 
@@ -41,7 +41,7 @@ Suno provides two distinct editing tools:
 
 **Key distinction:** The Song Editor works on individual songs. Studio works on multitrack projects with multiple clips, stems, and recordings on a timeline. Most Pro-tier users will use the Song Editor; Premier users get both.
 
-**VERIFIED-ABSENT — does Studio 2.0 replace the Song Editor?** No official statement says it does. The Studio 2 blog, the Studio 2 release note, and help's "Introduction to Studio" were all checked on 2026-08-13 and none announce deprecation of the Song Editor / Legacy Editor; Replace Section is documented live at Pro today. The safe reading is **coexistence**. This is a verified absence of a claim, not positive confirmation.
+**VERIFIED-ABSENT — does Studio 2.0 replace the Song Editor?** No official statement says it does. None of the Studio 2 blog, the Studio 2 release note, or help's "Introduction to Studio" announces deprecation of the Song Editor / Legacy Editor; Replace Section is documented live at Pro today. The safe reading is **coexistence**. This is a verified absence of a claim, not positive confirmation.
 
 **Tier availability is unchanged: Studio is Premier-only.** "Studio 2.0 is available exclusively to Premier tier subscribers" ([help](https://help.suno.com/en/articles/13670529)); "Available now for Premier subscribers" ([blog](https://suno.com/blog/studio-2)). **Nothing in Studio 2.0 reaches the Pro tier.** OFFICIAL.
 
@@ -63,7 +63,7 @@ From Library or Create view, click the three-dot menu (...) on any song → sele
 
 ### Replace Section (Inpainting)
 
-The most important editing feature. Regenerates a selected portion while preserving the rest. Suno uses surrounding audio context to blend new content seamlessly. On v6 it keeps the context but can rewrite the chords under the span (COMMUNITY, 14 for and 5 against, late 2026-11); when replacing lyrics, match the new line's syllable count to the old (3 users).
+The most important editing feature. Regenerates a selected portion while preserving the rest. Suno uses surrounding audio context to blend new content seamlessly. On v6 it keeps the context but can rewrite the chords under the span (COMMUNITY; a minority report otherwise); when replacing lyrics, match the new line's syllable count to the old (COMMUNITY).
 
 **How to use:**
 1. Highlight a region on the waveform (see Tips below for the 15-20 second sweet spot)
@@ -96,15 +96,15 @@ The most important editing feature. Regenerates a selected portion while preserv
 | Overall vibe/genre is off | Full regeneration with revised style prompt |
 | Good material but wrong emotional direction | Full regeneration — emotion is global |
 
-**Production-Tested Limitation (2026-04-29 — single-word fix attempt):**
+**Production-Tested Limitation (LOCAL, a single-word fix attempt):**
 
 Even at the documented sweet-spot scale (single-word / short-phrase target), Replace Section can produce **audible transition seams at the section boundaries**. Module production fix attempt: targeted a single word (`-ing` suffix dropped on "They call it living") with phonetic anchor `They call it liv-ing` in the Replace Lyrics box. **Both returned variations correctly fixed the targeted word** but **both also produced obviously audible joins** where the new replacement section met the surrounding original audio. Replace Section's localized-fix value is therefore bounded by transition-quality, not just by section size.
 
 **Practical takeaway:** Even within Replace Section's documented sweet-spot, expect to evaluate transition smoothness alongside content correctness. If the fix lands the content but the seams are obvious, the song-level result may not be acceptable — fall back to Cover (full re-render preserving structure) or full re-gen with phonetic anchor in lyric source. Cover and re-gen produce single-coherent audio without seams; Replace Section's localized scope means transition seams are an inherent risk.
 
-**On v6, users are split on section replace** (COMMUNITY, 2026-11): 6 report it corrupting the song, 3 report it working. Keep the original version, and judge each replacement by ear before building on it.
+**On v6, users are split on section replace** (COMMUNITY): more report it corrupting the song than report it working. Keep the original version, and judge each replacement by ear before building on it.
 
-**Cost:** Pro and Premier currently receive free replacements up to 1,000 sections daily. After promotional period, each replacement costs 5 credits per Suno's documentation (4 credits / 2 variations observed in production 2026-04-29 — verify current cost via Suno UI before estimating credit budget).
+**Cost:** Pro and Premier currently receive free replacements up to 1,000 sections daily. After promotional period, each replacement costs 5 credits per Suno's documentation (4 credits / 2 variations observed in production, LOCAL — verify current cost via Suno UI before estimating credit budget).
 
 ### Extend
 
@@ -134,7 +134,7 @@ Trims songs by selecting waveform ranges. Does NOT regenerate audio — it only 
 
 ### Fade In / Fade Out
 
-**How to use (v6, observed on Pro, 2026-09-14):** the song's Create panel has an expandable **Fade Out** section. Set the fade there and hit **Create**. Suno makes a new version with the fade applied; the original is untouched. Fade In presumably works the same way at the start of the song (not yet tried).
+**How to use (v6, LOCAL, Pro):** the song's Create panel has an expandable **Fade Out** section. Set the fade there and hit **Create**. Suno makes a new version with the fade applied; the original is untouched. Fade In presumably works the same way at the start of the song (not yet tried).
 
 **Ending a take on a chosen chord (crop, then fade):** it's two steps, and each makes a new version.
 1. **Crop** the song to just past the chord you want to end on (see Crop / Remove above). The cropped copy is a new version.
@@ -142,7 +142,7 @@ Trims songs by selecting waveform ranges. Does NOT regenerate audio — it only 
 
 The fade is what makes the crop sound natural instead of cut off. In production testing it worked on a take where a 25 s band tail followed the last sung line and there was no clean cut point without a fade.
 
-*Pre-v6 description (validated 2026-08-14, may no longer match the UI):* Fade In/Out icons in the bottom corners of the first and last sections; click once to create a fade, hover to highlight the faded area, drag to adjust length.
+*Pre-v6 description (may no longer match the UI):* Fade In/Out icons in the bottom corners of the first and last sections; click once to create a fade, hover to highlight the faded area, drag to adjust length.
 
 **Tips:**
 - A fade cannot be built in at generation: the `[Fade Out]` tag produces no fade, alone or paired with `[End]`. End the lyrics on `[End]` and apply the fade here
@@ -184,7 +184,7 @@ Select the **Studio** icon under **Create** in the left sidebar at suno.com. Des
 - **Audio-to-MIDI transcription** of existing clips.
 - Web MIDI hardware controllers, plus **musical typing** with arpeggiator and chord mode.
 - **MIDI as prompt:** a played or imported MIDI clip can be used as the prompt for a new audio generation, in place of text. This appears in the release note and blog but is *not* repeated in the MIDI help article. Suno's own framing de-emphasizes text prompting here ("no substitute" for playing the part) — vendor claim, ANECDOTAL as to how well it works, since no field testing exists yet.
-- **MIDI in Create is a separate feature.** Since 2026-11-04 the Create form takes a `.mid` or `.midi` upload on Pro and Premier (Simple mode, v6-wild, desktop web; OFFICIAL). It doesn't open Studio's timeline MIDI to Pro, and it has its own limits — see `references/SUNO-REFERENCE.md` → "MIDI and Audio Guides". No user in the 2026-11-13 check reports importing a `.mid` into Studio.
+- **MIDI in Create is a separate feature.** Since 2026-11-04 the Create form takes a `.mid` or `.midi` upload on Pro and Premier (Simple mode, v6-wild, desktop web; OFFICIAL). It doesn't open Studio's timeline MIDI to Pro, and it has its own limits — see `references/SUNO-REFERENCE.md` → "MIDI and Audio Guides". No user reports importing a `.mid` into Studio.
 
 ### Chat bar
 
@@ -216,14 +216,14 @@ Still in the current Studio docs (the 1.x names *Alternates* and *Quick Replace*
 
 Full song, selected time range, or multitrack, in **32-bit WAV or MP3**; individual stems as WAV ([help](https://help.suno.com/en/articles/13670529)). Suno's copy: 32-bit/48kHz multitracks and stems "without limitations." Studio exports do **not** count against the Sept 3 download cap.
 
-### Day-one field reports (COMMUNITY / ANECDOTAL, 2026-08-13-14)
+### Day-one field reports (COMMUNITY / ANECDOTAL)
 
 First-hand user reports from launch day. Small sample, hours-old software — but this is the only field evidence that exists, and some of it contradicts the marketing.
 
 - **MIDI extraction is real and standard-format** — right-click a stem, "Get MIDI"; staff confirm the files import into other DAWs (Reaper named). ANECDOTAL, officially sourced.
-- **The chat bar executes but misfires.** Three users independently critical, with verbatim failures: a mid-run stop ("Nothing in the selected area on this track to transform"), generated takes not surfacing in the UI, and the assistant denying the existence of a chat-history button that is on screen. One comparison: "a communication mess." COMMUNITY.
-- **Markedly faster and snappier than the laggy 1.x** — two independent users. COMMUNITY. This is the clearest win reported.
-- **Stem quality appears unchanged despite the upgraded-splitter framing** — a vocal stem "sounding nothing like the singer," out of sync, with audio bleed after the first hook. OP plus one confirmation. COMMUNITY. If a user upgrades expecting better stems, set expectations accordingly.
+- **The chat bar executes but misfires.** Users independently critical, with verbatim failures: a mid-run stop ("Nothing in the selected area on this track to transform"), generated takes not surfacing in the UI, and the assistant denying the existence of a chat-history button that is on screen. One comparison: "a communication mess." COMMUNITY.
+- **Markedly faster and snappier than the laggy 1.x.** COMMUNITY. This is the clearest win reported.
+- **Stem quality appears unchanged despite the upgraded-splitter framing** — a vocal stem "sounding nothing like the singer," out of sync, with audio bleed after the first hook. COMMUNITY. If a user upgrades expecting better stems, set expectations accordingly.
 - **Hands-on regressions:** dB adjustments are integer-only by mouse, and the public-facing style description is hard to edit (you get either a rigid summary or the entire prompt string). Gains in the same report: a full effects suite including a limiter, and preset saving. ANECDOTAL.
 - **In-Studio generation length: drag-select up to 8 minutes** (1.x capped stems at 4). Staff statement, unconfirmed. ANECDOTAL.
 - **The synth accepts user one-shot samples** (about one per track), savable as presets. ANECDOTAL. Same thread reports the copyright filter firing on an *uploaded pure sine wave* ("Audio Matches an existing recording") — consistent with a month of upload-flagging complaints including a self-recorded improvisation.
@@ -249,13 +249,13 @@ MusicTech's 6/10 review of the Studio 1.x beta (2026-01-13) reported smeared tra
 - **Grid density**.
 - **Studio Chat** got a Suno blog post the same day: [Meet Chat: Our In-house Studio Assistant](https://suno.com/blog/studio-chat-assistant). Suno's help centre added six Studio articles on the same date.
 
-### Watch: Studio V1 is said to close in December (SECONDHAND, user-relayed, 2026-11)
+### Watch: Studio V1 is said to close in December (SECONDHAND, user-relayed)
 
-A user relays that Studio V1 closes in December, and by late November another says "I heard they took out v1". Suno's release notes through 2026-11-29 announce no deprecation, though the [Studio 2.0 help article](https://help.suno.com/en/articles/13670529) still reads *"We expect to deprecate Studio 1.x in early September 2026"*, and v1 projects open in 2.0. So don't state a closing date as fact.
+A user relays that Studio V1 closes in December, and another says "I heard they took out v1". Suno's release notes announce no deprecation, though the [Studio 2.0 help article](https://help.suno.com/en/articles/13670529) still reads *"We expect to deprecate Studio 1.x in early September 2026"*, and v1 projects open in 2.0. So don't state a closing date as fact.
 
-### Watch: a chat agent that sets controls (COMMUNITY, 4 users, late 2026-11)
+### Watch: a chat agent that sets controls (COMMUNITY)
 
-Users describe a chat agent in Studio that steers the controls for them. Suno has published nothing beyond the 2026-10-29 Chat post. If a Premier owner asks, say what is reported. If a Premier owner asks, say what is reported and have them check [Suno's release notes](https://suno.com/release-notes).
+Users describe a chat agent in Studio that steers the controls for them. Suno has published nothing beyond the 2026-10-29 Chat post. If a Premier owner asks, say what is reported and have them check [Suno's release notes](https://suno.com/release-notes).
 
 ### "Tighter timing, clip stretching and fade curves" — 2026-10-08 (Improvement / Bug Fix; Studio, Performance, Web)
 
@@ -293,11 +293,11 @@ Users describe a chat agent in Studio that steers the controls for them. Suno ha
 
 AI-powered separation of a mixed track into individual component tracks. Suno exports individual generation layers directly rather than performing post-hoc source separation, yielding cleaner results than third-party tools like LALAL.AI or Demucs.
 
-**Users on v6 mostly disagree** (COMMUNITY, 2026-11): 21 call Suno's stem separation weak, 4 report the opposite. One user describes it as "regenerating new stems" (ANECDOTAL). Late in the month that is the common read of Studio stems: regenerated, not separated — *"It changes notes, timing and structure"* (COMMUNITY, 20 users with problems against 16 using them). Have the owner listen to a stem set against the mix before planning a DAW workflow around it. On Premier, Studio's Export → Multitrack is the route users take for files beyond the download cap (11 users).
+**Users on v6 mostly disagree** (COMMUNITY): most call Suno's stem separation weak, a few report the opposite. One user describes it as "regenerating new stems" (ANECDOTAL), and that has become the common read of Studio stems: regenerated, not separated — *"It changes notes, timing and structure"* (COMMUNITY; reports split between problems and working use). Have the owner listen to a stem set against the mix before planning a DAW workflow around it. On Premier, Studio's Export → Multitrack is the route users take for files beyond the download cap (COMMUNITY).
 
 ### Three Modes (current — replaces the old 2-stem / 12-stem framing)
 
-OFFICIAL — [Stem separation](https://help.suno.com/en/articles/12702337), fetched 2026-08-13. The legacy "Vocals + Instrumental" mode was **replaced by Split from Mix**.
+OFFICIAL — [Stem separation](https://help.suno.com/en/articles/12702337). The legacy "Vocals + Instrumental" mode was **replaced by Split from Mix**.
 
 | Mode | Output | Tier | Credit cost |
 |------|--------|------|-------------|
@@ -380,7 +380,7 @@ Click three-dot menu on any clip → Create → **Remaster**.
 - **Stacking** (remastering remastered tracks): Helpful for instrumentals and ambient/cinematic music. Hurts lead vocal clarity, emotional phrasing, and lyrical intelligibility.
 - **Genre softening**: Aggressive styles (metal, punk) may lose their edge after remastering. Minor tonal drift after multiple passes.
 - **One pass is usually sufficient.** 'Always trust the version that resonates' — don't chase fidelity at the expense of emotional feel.
-- **On v6, Remaster is reported to make songs worse** (COMMUNITY, five or more users, 2026-10-12 to 10-14): added artifacts or noise, a washed-out sound, or lost crispness — "Every combination of remaster options made it sound worse." One user says it was never good in any version, and one says the mobile apps don't show the strength options. The suggested replacement is a **Cover with the same Voice**, but the settings offered conflict (Weirdness 20–30, Style Influence 0, Audio Influence 15–30 with an empty style box, versus Max Mode on, Weirdness 20, Style Influence 20–40, Audio Influence 80), and others say a Cover changes too much. Treat Remaster as the last thing to try on a v6 take, not the first. Late in 2026-11 the count was 9 against 3, with a Cover again the suggested replacement (COMMUNITY).
+- **On v6, Remaster is reported to make songs worse** (COMMUNITY): added artifacts or noise, a washed-out sound, or lost crispness — "Every combination of remaster options made it sound worse." One report says it was never good in any version, and another that the mobile apps don't show the strength options (ANECDOTAL). The suggested replacement is a **Cover with the same Voice**, but the settings offered conflict (Weirdness 20–30, Style Influence 0, Audio Influence 15–30 with an empty style box, versus Max Mode on, Weirdness 20, Style Influence 20–40, Audio Influence 80), and others say a Cover changes too much. Treat Remaster as the last thing to try on a v6 take, not the first. Later reports run mostly the same way, with a Cover again the suggested replacement (COMMUNITY).
 
 Sources: [Suno Remaster Guide — Jack Righteous](https://jackrighteous.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-ai-remaster-guide-v4)
 
@@ -429,12 +429,12 @@ Recreates an existing song in a new musical style while preserving melody and st
 
 **Compatible inputs:** Suno-generated songs, uploaded audio (demos, voice memos, loops), instrumentals, vocal tracks.
 
-**How close a Cover stays, on v6** (COMMUNITY, 2026-11): users disagree — 19 report that a Cover reinterprets the source, 12 that it follows it closely. Expect either, and check the take against the source. Starting from audio and Covering it steers better than text alone for 45 users, against 9 who report otherwise; late in the month it was the most-reported working method of all (46 users, about 35 first-hand), failing on two-part songs and when the lyrics are given separately.
+**How close a Cover stays, on v6** (COMMUNITY): reports split — more say a Cover reinterprets the source than that it follows it closely. Expect either, and check the take against the source. Starting from audio and Covering it steers better than text alone for most users who report on it, and it is the most-reported working method of all (COMMUNITY), failing on two-part songs and when the lyrics are given separately.
 
-- **Splice, then Cover the composite** (COMMUNITY, 27 users, late 2026-11): join the best sections of several takes, upload the join and Cover it, which hides the seams.
-- **Fidelity Cover** (COMMUNITY, 12 users, 6 first-hand): Weirdness 0, Style Influence 100, Audio Influence 100, Variety off, style box emptied, no Persona. Near-identical, *"not perfect… but I can live with it"*.
-- **Covers stopping at about one minute or drifting into a drone** since about 11-24 (3 users): matching the Cover's length and model to the source's fixed it for one.
-- **A Persona or Voice made from a full song** carries that song's melody into new songs; generate without it, then Cover with it (8 users).
+- **Splice, then Cover the composite** (COMMUNITY): join the best sections of several takes, upload the join and Cover it, which hides the seams.
+- **Fidelity Cover** (COMMUNITY): Weirdness 0, Style Influence 100, Audio Influence 100, Variety off, style box emptied, no Persona. Near-identical, *"not perfect… but I can live with it"*.
+- **Covers stopping at about one minute or drifting into a drone** since about 11-24 (COMMUNITY): matching the Cover's length and model to the source's fixed it in one report (ANECDOTAL).
+- **A Persona or Voice made from a full song** carries that song's melody into new songs; generate without it, then Cover with it (COMMUNITY).
 
 Covers have been documented as **not eligible for commercial use**, even of your own songs. That was not re-checked against the September 2026 terms, so have the owner check Suno's current terms before a commercial release, and prefer a fresh generation.
 
@@ -462,7 +462,7 @@ Audio Influence is only active when an upload or recording is used as a source.
 
 ## Editing Workflow Paradigm (v5.5 onward, including v6)
 
-**v6 addition (OFFICIAL, 2026-09-09):** plain-language section editing and single-lyric or single-word updates without regenerating the song. Launch-week users report the edits as uneven — some come back as a different take with the same voice, or spill past the selected section (COMMUNITY). The Song Editor's trim and Replace Section stay the deterministic path. Simple mode takes a file plus a timed plain-language edit (COMMUNITY, 5 users, none reporting the opposite, 2026-11).
+**v6 addition (OFFICIAL, 2026-09-09):** plain-language section editing and single-lyric or single-word updates without regenerating the song. Users report the edits as uneven — some come back as a different take with the same voice, or spill past the selected section (COMMUNITY). The Song Editor's trim and Replace Section stay the deterministic path. Simple mode takes a file plus a timed plain-language edit (COMMUNITY, none reporting the opposite).
 
 Since v5.5, Suno has favored an iterative **generate → inspect → section replace → refine** workflow over full regeneration. This preserves good material and spends fewer credits.
 
@@ -495,7 +495,7 @@ Source: [Cut Credit Waste — Jack Righteous](https://jackrighteous.com/en-us/bl
 
 ## Tier Summary
 
-Current as of 2026-08-13. Prices, credit allowances and download counts are in `references/SUNO-REFERENCE.md` → "Plan Comparison"; stem credit costs are under "Stems" → "Three Modes" above.
+Prices, credit allowances and download counts are in `references/SUNO-REFERENCE.md` → "Plan Comparison"; stem credit costs are under "Stems" → "Three Modes" above.
 
 | Feature | Free | Pro | Premier |
 |---------|------|-------------|------------------|
@@ -533,7 +533,7 @@ Current as of 2026-08-13. Prices, credit allowances and download counts are in `
 
 ## Sources
 
-### Studio 2.0 and the Sept 2026 policy changes (fetched 2026-08-13)
+### Studio 2.0 and the Sept 2026 policy changes
 
 - [Suno Studio 2.0 — Release Note](https://suno.com/release-notes/studio-2) (2026-08-13)
 - [Introducing Suno Studio 2.0 — Suno Blog](https://suno.com/blog/studio-2) (2026-08-13)
@@ -548,7 +548,7 @@ Current as of 2026-08-13. Prices, credit allowances and download counts are in `
 - [Suno Studio 2.0 coverage — MusicTech](https://musictech.com/news/gear/suno-studio-2-0-upgrade-new-features/) (COMMUNITY)
 - [Suno Studio review (1.x beta, 6/10) — MusicTech](https://musictech.com/reviews/digital-audio-workstations/suno-studio-review/) (ANECDOTAL, pre-2.0)
 
-### Studio updates and MIDI in Create (2026-11-13 check)
+### Studio updates and MIDI in Create
 
 - [Suno release notes](https://suno.com/release-notes) (Studio, 2026-10-29)
 - [Meet Chat: Our In-house Studio Assistant — Suno Blog](https://suno.com/blog/studio-chat-assistant) (2026-10-29)

@@ -21,6 +21,7 @@ migrate_sanctum_to_v7.py instead).
 
 Usage:
     init_sanctum.py <project-root> <skill-path> [--sanctum-dir DIR] [--format json]
+    init_sanctum.py <project-root> --set-owner "<name>" [--language <lang>] [--sanctum-dir DIR]
     init_sanctum.py --help
 
     project-root: The root of the project (where _bmad/ lives)
@@ -37,6 +38,16 @@ Result `status` and exit code:
                 a write failed; nothing usable was scaffolded                (1)
 Bad arguments exit 2.
 
+--set-owner, once First Breath learns the owner's name: every `_(not yet known)_`
+in the sanctum's identity files that stands for the name becomes the name, the
+ones after `**Language:**` become --language (left as they are without it), and
+BOND.md's `docs/voice-context-<owner>.md` becomes the voice file's path (the name
+lowercased, spaces to hyphens). Prints JSON and exits:
+    set         placeholders replaced (`changed` lists the files)          (0)
+    unchanged   BOND.md already names this owner; nothing to replace       (0)
+    refused     BOND.md names someone else; nothing written                (1)
+    error       no sanctum to write into                                    (1)
+
 Example:
     uv run {skill-root}/scripts/init_sanctum.py /path/to/project /path/to/suno-agent-band-manager
 """
@@ -45,6 +56,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import warnings
 from datetime import date
@@ -221,12 +233,55 @@ def scaffold(project_root: Path, skill_path: Path, sanctum_dir: str | None = Non
     }
 
 
+# An owner placeholder; the ones after `**Language:**` stand for the language, the rest for the name.
+OWNER_SLOT = re.compile(r"(\*\*Language:\*\*[ \t]*)?" + re.escape(_seed.OWNER_UNSET))
+VOICE_SLOT = "docs/voice-context-<owner>.md"
+
+
+def set_owner(project_root: Path, name: str, language: str | None = None, sanctum_dir: str | None = None) -> dict:
+    """Write the owner's name (and language) over the scaffold's placeholders."""
+    sanctum_path = _seed.sanctum_dir(project_root, sanctum_dir)
+    name = name.strip()
+    language = language.strip() if language and language.strip() else None
+    slug = _seed.normalize_username(name)
+    voice_file = f"docs/voice-context-{slug}.md"
+    base = {"sanctum_path": str(sanctum_path), "owner": name, "language": language, "slug": slug,
+            "voice_file": voice_file, "changed": []}
+    if not (sanctum_path / "BOND.md").is_file():
+        return {**base, "status": "error", "message": f"No sanctum with a BOND.md at {sanctum_path}."}
+    known = _seed.owner_from_bond(sanctum_path).get("user_name")
+    if known and known != name:
+        return {**base, "status": "refused",
+                "message": f"BOND.md already names the owner {known!r}; nothing was written."}
+
+    def fill(match: re.Match) -> str:
+        if match.group(1) is not None:
+            return match.group(1) + language if language else match.group(0)
+        return name
+
+    changed = []
+    for path in sorted(sanctum_path.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        new = OWNER_SLOT.sub(fill, text).replace(VOICE_SLOT, voice_file)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed.append(path.name)
+    if not changed:
+        return {**base, "status": "unchanged", "message": "Nothing to replace; BOND.md already names this owner."}
+    message = f"Owner set to {name}" + (f", language {language}" if language else "") + f"; voice file {voice_file}."
+    return {**base, "status": "set", "changed": changed, "message": message}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Scaffold a fresh v7 sanctum for Mac (suno-agent-band-manager)."
     )
     parser.add_argument("project_root", help="Project root (where _bmad/ lives)")
-    parser.add_argument("skill_path", help="Path to the skill directory (assets/ live here)")
+    parser.add_argument("skill_path", nargs="?",
+                        help="Path to the skill directory (assets/ live here); not needed with --set-owner")
+    parser.add_argument("--set-owner", metavar="NAME",
+                        help="write the owner's name over the sanctum's placeholders (First Breath)")
+    parser.add_argument("--language", help="with --set-owner: the language to speak with the owner")
     parser.add_argument(
         "--sanctum-dir", default=None,
         help="Scaffold into this directory instead of the project's sanctum (staging copies, tests).",
@@ -237,11 +292,27 @@ def main() -> int:
     args = parser.parse_args()
 
     project_root = Path(args.project_root).resolve()
-    skill_path = Path(args.skill_path).resolve()
 
     if not project_root.is_dir():
         print(f"ERROR: project root not found: {project_root}", file=sys.stderr)
         return 2
+    if args.set_owner is not None:
+        if not args.set_owner.strip():
+            print("ERROR: --set-owner needs a name", file=sys.stderr)
+            return 2
+        try:
+            result = set_owner(project_root, args.set_owner, args.language, args.sanctum_dir)
+        except (OSError, UnicodeDecodeError) as exc:
+            result = {"status": "error", "message": f"Setting the owner failed: {exc}", "changed": []}
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result["status"] in ("set", "unchanged") else 1
+    if args.language:
+        print("ERROR: --language goes with --set-owner", file=sys.stderr)
+        return 2
+    if not args.skill_path:
+        print("ERROR: skill path is required to scaffold", file=sys.stderr)
+        return 2
+    skill_path = Path(args.skill_path).resolve()
     if not skill_path.is_dir():
         print(f"ERROR: skill path not found: {skill_path}", file=sys.stderr)
         return 2

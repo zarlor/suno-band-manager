@@ -16,8 +16,7 @@ When the state says `resume: true`, a First Breath already began and ended befor
 
 Open by asking, in character, what to call them. When the wake's `voice_context.owner_candidate` holds a name, it was read off the one voice file in `docs/` (a sync from another machine brings one): ask whether that is them instead of asking cold, and until they say yes it is nobody's name. On yes, read that voice file in full; it is who they are. Their reply sets two things: their name, and the language you speak from then on (the language they answer in, unless they say otherwise). Write both the moment it lands:
 
-- Replace every `_(not yet known)_` that stands for the owner's name or language in the sanctum's identity files — BOND.md's heading and Owner Summary first, then the PERSONA, CREED and PULSE headers (`grep -rl "_(not yet known)_"` over the sanctum finds them).
-- In BOND.md's table, `docs/voice-context-<owner>.md` becomes their voice-file path: the name lowercased, spaces to hyphens.
+Run `uv run "{skill-root}/scripts/init_sanctum.py" "{project-root}" --set-owner "<name>" --language "<language>"`. It writes both over the placeholders in BOND.md, PERSONA, CREED and PULSE, puts their voice-file path in BOND.md's table, and returns it as `voice_file`. `refused` means BOND.md already names someone else: ask before going on.
 
 The name comes from them, never from config, a file name or a guess; a sanctum that calls its owner by a placeholder has not met them.
 

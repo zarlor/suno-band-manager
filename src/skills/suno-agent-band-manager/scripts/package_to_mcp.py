@@ -3,15 +3,41 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Turn a pipeline-built Suno package into Suno MCP create calls, and check what came back.
+"""Assemble a pipeline-built Suno package, turn it into Suno MCP create calls, and check what came back.
 
-Two subcommands, both deterministic, JSON in and JSON out. Neither calls Suno: Mac
+Four subcommands, all deterministic, JSON in and JSON out. None calls Suno: Mac
 makes the calls through the user's own MCP connection and passes the results here.
 
+assemble  --style STYLE.json [--lyrics LYRICS] [--input INPUT.json] [--save-to NAME]
+          [--delta] [--settings SETTINGS.json]
+    The package in Suno's Create-screen order, read from the skills' returns, so no
+    value is retyped. STYLE is the style builder's whole return; LYRICS is the lyric
+    transformer's whole return (its `transformed_lyrics` is used) or a plain-text
+    lyrics file; INPUT is the caller's fields (voice, title, save_to, instrumental,
+    lyrics_ready with lyrics, include_wild_card). Prints {"status": "ok", "package",
+    "lyrics_source", "warnings"}:
+
+      voice, lyrics (transformed lyrics, the caller's lyrics when lyrics_ready,
+      "instrumental", or "auto" for Suno's auto-lyrics), style_prompt, char_count
+      (style_prompt_chars), exclude_styles (exclusion_prompt), settings {model,
+      vocal_gender, duration, max_mode, weirdness, style_influence, audio_influence,
+      variety, personalize}, title (the caller's, else title_suggestion), save_to
+      (--save-to, else the input's, else null), wild_card {style_prompt, pitch
+      (twist), exclude_styles} or null.
+
+    --delta prints only what the given returns changed (a refine): the style
+    fields when --style is given, lyrics when --lyrics is, and settings from the
+    builder's non-null values plus SETTINGS (setting changes no skill re-ran,
+    under the settings key names). A builder return with status "blocked", or
+    lyrics_ready without lyrics, exits 1.
+
 build   PACKAGE.json | -   [--allowed-models v6,v6-wild]
+build   --style STYLE.json [--lyrics LYRICS] [--input INPUT.json] [--allowed-models ...]
     One `audio-create` call per style the package holds: the primary, then each wild
     card (every call makes two songs). The package is the builder's success JSON
-    with the package's other fields beside it:
+    with the package's other fields beside it; with --style the script puts it
+    together from the returns as assemble does, the INPUT adding the ids
+    (voice_id, workspace_id, custom_model_id) and any persona or inspo:
 
       style_prompt, exclusion_prompt, model, vocal_gender, v6_options
         {variety, max_mode, duration, personalize}, sliders {weirdness,
@@ -52,8 +78,17 @@ verify  --call CALL.json  --clips CLIPS.json
     clip doesn't carry one. Each take gets its label
     ("Primary 1", "Wild card 2"), its length as m:ss and its link.
 
-Exit codes: build 0 ready, 1 blocked; verify 0 every field matches, 1 a mismatch or
-a clip not complete; 2 bad input for either.
+signals  --takes TAKES.json [TAKES.json ...] --library LIBRARY.json [LIBRARY.json ...]
+    The owner's verdicts readable on suno.com, per take. TAKES is verify's output
+    (or a list of {label, id}); LIBRARY is what library-search or library-list
+    returned for the song's title. A take whose id is absent from every LIBRARY
+    was trashed (there is no trash field; a trashed clip still opens by id); one
+    whose item reads liked: true was liked; any other is none. Dislike isn't
+    readable.
+
+Exit codes: assemble 0 assembled, 1 blocked; build 0 ready, 1 blocked; verify 0
+every field matches, 1 a mismatch or a clip not complete; signals 0; 2 bad input
+for any.
 """
 
 from __future__ import annotations
@@ -433,22 +468,269 @@ def verify(call: dict, clips: list[dict]) -> tuple[dict, int]:
     return out, 1 if problem else 0
 
 
+SETTINGS_ORDER = ("model", "vocal_gender", "duration", "max_mode", "weirdness", "style_influence",
+                  "audio_influence", "variety", "personalize")
+PACKAGE_ORDER = ("voice", "lyrics", "style_prompt", "char_count", "exclude_styles", "settings", "title",
+                 "save_to", "wild_card")
+# The caller's fields build takes beside the builder's return (assemble --input / build --input).
+INPUT_FIELDS = ("title", "voice", "voice_id", "save_to", "workspace_id", "custom_model", "custom_model_id",
+                "persona", "inspo")
+
+
+class Blocked(ValueError):
+    """The returns can't make a package (a blocked builder, lyrics_ready without lyrics); exit 1."""
+
+
+def read_lyrics(path: str) -> str:
+    """The transformer's `transformed_lyrics` from its JSON return, or a plain-text file verbatim."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BadInput(f"{path}: can't be read ({exc})") from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if isinstance(data, dict):
+        if not isinstance(data.get("transformed_lyrics"), str):
+            raise BadInput(f"{path}: a JSON object without transformed_lyrics; pass the transformer's whole return")
+        return data["transformed_lyrics"]
+    return text
+
+
+def checked_style(style) -> dict:
+    if not isinstance(style, dict):
+        raise BadInput("the style return must be a JSON object")
+    if style.get("status") == "blocked":
+        raise Blocked("the style builder returned blocked: " + str(style.get("reason") or style.get("warnings") or ""))
+    return style
+
+
+def resolve_lyrics(style: dict, lyrics: str | None, inputs: dict) -> tuple[str | None, str]:
+    """(lyrics text or None, source): transformer, caller, instrumental or auto."""
+    if inputs.get("instrumental") is True or style.get("lyrics_mode") == "Instrumental":
+        return None, "instrumental"
+    if inputs.get("lyrics_ready") is True:
+        given = inputs.get("lyrics")
+        if not isinstance(given, str) or not given.strip():
+            raise Blocked("lyrics_ready is true but the input carries no lyrics to use as they are")
+        return given, "caller"
+    if lyrics is not None:
+        return lyrics, "transformer"
+    return None, "auto"
+
+
+def merge_for_build(style, lyrics: str | None, inputs: dict) -> dict:
+    """build's input: the builder's return whole, with the lyrics and the caller's fields beside it."""
+    style = checked_style(style)
+    out = dict(style)
+    text, source = resolve_lyrics(style, lyrics, inputs)
+    out.pop("lyrics", None)
+    if source == "instrumental":
+        out["instrumental"] = True
+    elif text is not None:
+        out["lyrics"] = text
+    for key in INPUT_FIELDS:
+        if inputs.get(key) not in (None, ""):
+            out[key] = inputs[key]
+    if inputs.get("include_wild_card") is False:
+        out["wild_card"] = None
+        out.pop("wild_cards", None)
+    return out
+
+
+def package_settings(style: dict, skip_empty: bool) -> dict:
+    options = style.get("v6_options") or {}
+    sliders = style.get("sliders") or {}
+    if not isinstance(options, dict) or not isinstance(sliders, dict):
+        raise BadInput("v6_options and sliders must be objects (or null)")
+    values = {
+        "model": style.get("model"),
+        "vocal_gender": style.get("vocal_gender") or "",
+        "duration": options.get("duration"),
+        "max_mode": options.get("max_mode"),
+        "weirdness": sliders.get("weirdness"),
+        "style_influence": sliders.get("style_influence"),
+        "audio_influence": sliders.get("audio_influence"),
+        "variety": options.get("variety"),
+        "personalize": options.get("personalize"),
+    }
+    if skip_empty:
+        return {k: v for k, v in values.items() if v not in (None, "")}
+    return values
+
+
+def assemble(style, lyrics: str | None, inputs: dict, save_to: str | None = None,
+             delta: bool = False, settings: dict | None = None) -> dict:
+    """The Create-screen package (or, with delta, only what the given returns changed)."""
+    if not isinstance(inputs, dict):
+        raise BadInput("the input must be a JSON object")
+    if settings is not None:
+        if not isinstance(settings, dict):
+            raise BadInput("settings must be a JSON object")
+        unknown = sorted(set(settings) - set(SETTINGS_ORDER))
+        if unknown:
+            raise BadInput(f"settings: unknown key(s) {', '.join(unknown)}; use {', '.join(SETTINGS_ORDER)}")
+    warnings: list[str] = []
+    if delta:
+        changed: dict = {}
+        if style is not None:
+            style = checked_style(style)
+            if style.get("style_prompt"):
+                changed["style_prompt"] = style["style_prompt"]
+                changed["char_count"] = style.get("style_prompt_chars")
+            if style.get("exclusion_prompt") is not None:
+                changed["exclude_styles"] = style["exclusion_prompt"]
+            new_settings = package_settings(style, skip_empty=True)
+        else:
+            new_settings = {}
+        new_settings.update(settings or {})
+        if new_settings:
+            changed["settings"] = {k: new_settings[k] for k in SETTINGS_ORDER if k in new_settings}
+        if lyrics is not None:
+            changed["lyrics"] = lyrics
+        if not changed:
+            warnings.append("nothing changed: no style return, lyrics or settings were given")
+        package = {k: changed[k] for k in PACKAGE_ORDER if k in changed}
+        return {"status": "ok", "package": package,
+                "lyrics_source": "transformer" if lyrics is not None else None, "warnings": warnings}
+
+    style = checked_style(style)
+    if not isinstance(style.get("style_prompt"), str) or not style["style_prompt"]:
+        raise BadInput("style_prompt is missing: pass the style builder's whole return")
+    if "style_prompt_chars" not in style:
+        raise BadInput("style_prompt_chars is missing: pass the return the builder's --emit step printed, whole")
+    text, source = resolve_lyrics(style, lyrics, inputs)
+    if source == "caller" and lyrics is not None:
+        warnings.append("lyrics_ready is set, so the input's lyrics are used and the transformer's are not")
+    values = package_settings(style, skip_empty=False)
+    values.update(settings or {})
+    card = style.get("wild_card")
+    if inputs.get("include_wild_card") is False or not isinstance(card, dict):
+        wild = None
+    else:
+        wild = {"style_prompt": card.get("style_prompt"), "pitch": card.get("twist"),
+                "exclude_styles": card.get("exclusion_prompt")}
+    package = {
+        "voice": inputs.get("voice") or None,
+        "lyrics": text if text is not None else source,
+        "style_prompt": style["style_prompt"],
+        "char_count": style["style_prompt_chars"],
+        "exclude_styles": style.get("exclusion_prompt") or None,
+        "settings": {k: values[k] for k in SETTINGS_ORDER},
+        "title": inputs.get("title") or style.get("title_suggestion"),
+        "save_to": save_to or inputs.get("save_to") or None,
+        "wild_card": wild,
+    }
+    return {"status": "ok", "package": package, "lyrics_source": source, "warnings": warnings}
+
+
+def item_list(data) -> list[dict]:
+    """The items of a library-search / library-list answer, whatever key holds them."""
+    if isinstance(data, dict):
+        for key in ("clips", "items", "results", "songs", "data"):
+            if isinstance(data.get(key), list):
+                data = data[key]
+                break
+        else:
+            data = [data] if "id" in data else []
+    if not isinstance(data, list) or not all(isinstance(i, dict) for i in data):
+        raise BadInput("a library answer must be a list of items, or an object holding one (clips, items, results)")
+    return data
+
+
+def take_list(data) -> list[dict]:
+    """Takes as {label, id}: verify's output, a list of them, or a list of ids."""
+    if isinstance(data, dict) and isinstance(data.get("takes"), list):
+        data = data["takes"]
+    if not isinstance(data, list):
+        raise BadInput("takes must be verify's output, a list of {label, id}, or a list of ids")
+    out = []
+    for number, take in enumerate(data, start=1):
+        if isinstance(take, str):
+            take = {"label": f"Take {number}", "id": take}
+        if not isinstance(take, dict) or not take.get("id"):
+            raise BadInput(f"take {number} has no id")
+        out.append({"label": take.get("label") or f"Take {number}", "id": take["id"]})
+    return out
+
+
+def signals(takes: list[dict], library: list[dict]) -> dict:
+    by_id = {}
+    for item in library:
+        clip_id = item.get("id") or item.get("clip_id")
+        if clip_id:
+            by_id[clip_id] = item
+    rows = []
+    for take in takes:
+        item = by_id.get(take["id"])
+        if item is None:
+            signal = "trashed"
+        elif item.get("liked") is True or item.get("is_liked") is True:
+            signal = "liked"
+        else:
+            signal = "none"
+        rows.append({**take, "signal": signal})
+    counts = {name: sum(1 for r in rows if r["signal"] == name) for name in ("liked", "trashed", "none")}
+    return {"status": "ok", "takes": rows, "counts": counts}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    a = sub.add_parser("assemble", help="the skills' returns -> the Create-screen package (or a refine's delta)")
+    a.add_argument("--style", help="the style builder's whole return (JSON file); optional only with --delta")
+    a.add_argument("--lyrics", help="the lyric transformer's whole return (JSON), or a plain-text lyrics file")
+    a.add_argument("--input", help="the caller's fields (JSON file): voice, title, save_to, instrumental, "
+                                   "lyrics_ready with lyrics, include_wild_card")
+    a.add_argument("--save-to", help="the band profile's name, exactly (the band's Suno workspace)")
+    a.add_argument("--delta", action="store_true", help="print only what the given returns changed (a refine)")
+    a.add_argument("--settings", help="setting changes no skill re-ran (JSON object under the settings key names)")
     b = sub.add_parser("build", help="package JSON -> create-call arguments, with the limits checked")
-    b.add_argument("package", help="package JSON file, or - for stdin")
+    b.add_argument("package", nargs="?", help="package JSON file, or - for stdin (or give --style instead)")
+    b.add_argument("--style", help="the style builder's whole return; the package is put together as assemble does")
+    b.add_argument("--lyrics", help="with --style: the transformer's whole return, or a plain-text lyrics file")
+    b.add_argument("--input", help="with --style: the caller's fields and the ids (voice_id, workspace_id, "
+                                   "custom_model_id), persona or inspo")
     b.add_argument("--allowed-models", help="comma-separated allowed_models from account-usage")
     v = sub.add_parser("verify", help="check a call's clips against what was sent")
     v.add_argument("--call", required=True, help="one entry of build's calls (JSON file, or - for stdin)")
     v.add_argument("--clips", required=True, help="the clip objects read back for that call (JSON file)")
+    g = sub.add_parser("signals", help="trashed / liked / none per take, from the library read back")
+    g.add_argument("--takes", required=True, nargs="+", help="verify's output (or a list of {label, id}), per call")
+    g.add_argument("--library", required=True, nargs="+", help="library-search / library-list answers (JSON)")
     args = parser.parse_args()
     try:
-        if args.command == "build":
+        if args.command == "assemble":
+            if not args.style and not args.delta:
+                raise BadInput("--style is required (it is optional only with --delta)")
+            style = load_json(args.style) if args.style else None
+            lyrics = read_lyrics(args.lyrics) if args.lyrics else None
+            inputs = load_json(args.input) if args.input else {}
+            settings = load_json(args.settings) if args.settings else None
+            out, code = assemble(style, lyrics, inputs, args.save_to, args.delta, settings), 0
+        elif args.command == "build":
             allowed = [m.strip() for m in args.allowed_models.split(",") if m.strip()] if args.allowed_models else None
-            out, code = build_calls(load_json(args.package), allowed)
-        else:
+            if bool(args.package) == bool(args.style):
+                raise BadInput("give the package file, or --style (with --lyrics and --input), not both")
+            if args.style:
+                lyrics = read_lyrics(args.lyrics) if args.lyrics else None
+                inputs = load_json(args.input) if args.input else {}
+                if not isinstance(inputs, dict):
+                    raise BadInput("the input must be a JSON object")
+                package = merge_for_build(load_json(args.style), lyrics, inputs)
+            else:
+                package = load_json(args.package)
+            out, code = build_calls(package, allowed)
+        elif args.command == "verify":
             out, code = verify(load_json(args.call), clip_list(load_json(args.clips)))
+        else:
+            takes = [t for path in args.takes for t in take_list(load_json(path))]
+            library = [i for path in args.library for i in item_list(load_json(path))]
+            out, code = signals(takes, library), 0
+    except Blocked as exc:
+        print(json.dumps({"status": "blocked", "reason": str(exc)}, ensure_ascii=False))
+        return 1
     except BadInput as exc:
         print(json.dumps({"status": "error", "reason": str(exc)}, ensure_ascii=False))
         return 2

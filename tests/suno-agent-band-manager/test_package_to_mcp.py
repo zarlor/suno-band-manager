@@ -260,6 +260,130 @@ class Verify(unittest.TestCase):
             mod.clip_list("nope")
 
 
+STYLE_RETURN = {
+    "status": "complete", "mode": "build", "tier": "pro", "lyrics_mode": "Manual",
+    "style_prompt": PACKAGE["style_prompt"], "style_prompt_chars": 60, "style_prompt_limit": 1000,
+    "exclusion_prompt": "screamed vocals, pop punk", "exclusion_rationale": [],
+    "model": "v6", "vocal_gender": "",
+    "v6_options": {"variety": "Exact style", "max_mode": True, "duration": "Auto", "personalize": False},
+    "sliders": {"weirdness": 45, "style_influence": 85, "audio_influence": 85, "audio_source": "voice",
+                "reasoning": {"weirdness": "w", "style_influence": "s", "audio_influence": "a"}},
+    "title_suggestion": "Ferry Lights",
+    "wild_card": {"style_prompt": "Dub-washed harbour blues, tape echo on the snare", "style_prompt_chars": 48,
+                  "twist": "subgenre shift: dub", "reasoning": "r", "model": "v6", "sliders": "same as primary",
+                  "exclusion_prompt": None},
+    "validation": {"status": "pass"}, "warnings": [], "decisions": [],
+}
+LYRICS_RETURN = {"status": "complete", "transformed_lyrics": LYRICS.rstrip("\n"), "changes": []}
+
+
+class Assemble(unittest.TestCase):
+    def style(self, **changes):
+        out = copy.deepcopy(STYLE_RETURN)
+        out.update(changes)
+        return out
+
+    def test_create_screen_order_and_field_mapping(self):
+        out = mod.assemble(self.style(), LYRICS_RETURN["transformed_lyrics"], {"voice": "Example Voice"},
+                           save_to="Tidewater Rail")
+        package = out["package"]
+        self.assertEqual(list(package), list(mod.PACKAGE_ORDER))
+        self.assertEqual(list(package["settings"]), list(mod.SETTINGS_ORDER))
+        self.assertEqual(package["lyrics"], LYRICS.rstrip("\n"))
+        self.assertEqual(out["lyrics_source"], "transformer")
+        self.assertEqual((package["char_count"], package["exclude_styles"]), (60, "screamed vocals, pop punk"))
+        self.assertEqual(package["settings"]["weirdness"], 45)
+        self.assertEqual(package["settings"]["variety"], "Exact style")
+        self.assertEqual((package["title"], package["save_to"], package["voice"]),
+                         ("Ferry Lights", "Tidewater Rail", "Example Voice"))
+        self.assertEqual(package["wild_card"], {"style_prompt": STYLE_RETURN["wild_card"]["style_prompt"],
+                                                "pitch": "subgenre shift: dub", "exclude_styles": None})
+        for absent in ("validation", "decisions", "reasoning", "exclusion_rationale"):
+            self.assertNotIn(absent, json.dumps(list(package)))
+
+    def test_lyrics_sources(self):
+        auto = mod.assemble(self.style(), None, {})
+        self.assertEqual((auto["package"]["lyrics"], auto["lyrics_source"]), ("auto", "auto"))
+        inst = mod.assemble(self.style(), None, {"instrumental": True})
+        self.assertEqual(inst["package"]["lyrics"], "instrumental")
+        ready = mod.assemble(self.style(), None, {"lyrics_ready": True, "lyrics": "  as written\n"})
+        self.assertEqual((ready["package"]["lyrics"], ready["lyrics_source"]), ("  as written\n", "caller"))
+        with self.assertRaises(mod.Blocked):
+            mod.assemble(self.style(), None, {"lyrics_ready": True})
+
+    def test_free_tier_and_wild_card_off(self):
+        out = mod.assemble(self.style(sliders=None, exclusion_prompt=None), None, {"include_wild_card": False})
+        settings = out["package"]["settings"]
+        self.assertEqual([settings[k] for k in ("weirdness", "style_influence", "audio_influence")], [None] * 3)
+        self.assertIsNone(out["package"]["exclude_styles"])
+        self.assertIsNone(out["package"]["wild_card"])
+        self.assertIsNone(out["package"]["save_to"])
+
+    def test_blocked_builder_and_missing_fields(self):
+        with self.assertRaises(mod.Blocked):
+            mod.assemble({"status": "blocked", "reason": "no genre"}, None, {})
+        with self.assertRaises(mod.BadInput):
+            mod.assemble(self.style(style_prompt=""), None, {})
+        no_chars = self.style()
+        del no_chars["style_prompt_chars"]
+        with self.assertRaises(mod.BadInput):
+            mod.assemble(no_chars, None, {})
+
+    def test_delta_carries_only_what_changed(self):
+        refine = {"status": "complete", "mode": "refine", "style_prompt": "New prompt", "style_prompt_chars": 10,
+                  "exclusion_prompt": None, "model": None, "vocal_gender": "", "v6_options": None,
+                  "sliders": {"weirdness": 40, "style_influence": None, "audio_influence": None}}
+        out = mod.assemble(refine, None, {}, delta=True, settings={"max_mode": False})
+        self.assertEqual(out["package"], {"style_prompt": "New prompt", "char_count": 10,
+                                          "settings": {"max_mode": False, "weirdness": 40}})
+        lyrics_only = mod.assemble(None, "new lyrics", {}, delta=True)
+        self.assertEqual(lyrics_only["package"], {"lyrics": "new lyrics"})
+        empty = mod.assemble(None, None, {}, delta=True)
+        self.assertEqual(empty["package"], {})
+        self.assertTrue(empty["warnings"])
+        with self.assertRaises(mod.BadInput):
+            mod.assemble(None, None, {}, delta=True, settings={"loudness": 3})
+
+
+class BuildFromReturns(unittest.TestCase):
+    def test_merged_returns_build_the_same_calls_as_a_hand_written_package(self):
+        inputs = {"title": "Ferry Lights", "voice": "Example Voice", "voice_id": "voice-123",
+                  "save_to": "Tidewater Rail", "workspace_id": "ws-9"}
+        merged = mod.merge_for_build(copy.deepcopy(STYLE_RETURN), LYRICS_RETURN["transformed_lyrics"], inputs)
+        out, code = mod.build_calls(merged)
+        hand, _ = mod.build_calls(pkg())
+        self.assertEqual(code, 0)
+        strip = lambda calls: [{k: v for k, v in c["arguments"].items() if k != "idempotency_key"} for c in calls]
+        self.assertEqual(strip(out["calls"]), strip(hand["calls"]))
+
+    def test_wild_card_off_and_instrumental(self):
+        merged = mod.merge_for_build(copy.deepcopy(STYLE_RETURN), "words", {"include_wild_card": False,
+                                                                            "instrumental": True})
+        self.assertIsNone(merged["wild_card"])
+        self.assertTrue(merged["instrumental"])
+        self.assertNotIn("lyrics", merged)
+
+
+class Signals(unittest.TestCase):
+    TAKES = {"takes": [{"label": "Primary 1", "id": "a"}, {"label": "Primary 2", "id": "b"},
+                       {"label": "Wild card 1", "id": "c"}]}
+
+    def test_absent_is_trashed_liked_is_liked(self):
+        library = mod.item_list({"clips": [{"id": "a", "liked": True}, {"id": "c", "liked": False}]})
+        out = mod.signals(mod.take_list(self.TAKES), library)
+        self.assertEqual([(t["label"], t["signal"]) for t in out["takes"]],
+                         [("Primary 1", "liked"), ("Primary 2", "trashed"), ("Wild card 1", "none")])
+        self.assertEqual(out["counts"], {"liked": 1, "trashed": 1, "none": 1})
+
+    def test_input_shapes(self):
+        self.assertEqual(mod.take_list(["x", "y"])[1], {"label": "Take 2", "id": "y"})
+        self.assertEqual(mod.item_list([{"id": "x"}]), [{"id": "x"}])
+        with self.assertRaises(mod.BadInput):
+            mod.take_list([{"label": "no id"}])
+        with self.assertRaises(mod.BadInput):
+            mod.item_list("nope")
+
+
 class Cli(unittest.TestCase):
     def run_script(self, *args, stdin=None):
         proc = subprocess.run([sys.executable, str(SCRIPT), *args], input=stdin, capture_output=True, text=True)
@@ -284,6 +408,32 @@ class Cli(unittest.TestCase):
         self.assertEqual((code, out["status"]), (2, "error"))
         code, out = self.run_script("build", "-", "--allowed-models", "v6-mini", stdin=json.dumps(PACKAGE))
         self.assertEqual(code, 1)
+
+    def test_assemble_build_and_signals_from_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "style.json").write_text(json.dumps(STYLE_RETURN), encoding="utf-8")
+            (tmp / "lyrics.json").write_text(json.dumps(LYRICS_RETURN), encoding="utf-8")
+            (tmp / "input.json").write_text(json.dumps({"voice": "Example Voice", "voice_id": "voice-123",
+                                                        "save_to": "Tidewater Rail", "workspace_id": "ws-9"}),
+                                            encoding="utf-8")
+            code, out = self.run_script("assemble", "--style", str(tmp / "style.json"), "--lyrics",
+                                        str(tmp / "lyrics.json"), "--save-to", "Tidewater Rail")
+            self.assertEqual((code, out["package"]["lyrics"]), (0, LYRICS_RETURN["transformed_lyrics"]))
+            code, out = self.run_script("build", "--style", str(tmp / "style.json"), "--lyrics",
+                                        str(tmp / "lyrics.json"), "--input", str(tmp / "input.json"))
+            self.assertEqual((code, out["status"], len(out["calls"])), (0, "ready", 2))
+            (tmp / "takes.json").write_text(json.dumps(Signals.TAKES), encoding="utf-8")
+            (tmp / "lib.json").write_text(json.dumps([{"id": "b", "liked": True}]), encoding="utf-8")
+            code, out = self.run_script("signals", "--takes", str(tmp / "takes.json"), "--library", str(tmp / "lib.json"))
+            self.assertEqual((code, out["counts"]), (0, {"liked": 1, "trashed": 2, "none": 0}))
+            code, out = self.run_script("assemble", "--lyrics", str(tmp / "lyrics.json"))
+            self.assertEqual((code, out["status"]), (2, "error"))
+            (tmp / "blocked.json").write_text(json.dumps({"status": "blocked", "reason": "x"}), encoding="utf-8")
+            code, out = self.run_script("assemble", "--style", str(tmp / "blocked.json"))
+            self.assertEqual((code, out["status"]), (1, "blocked"))
+            code, out = self.run_script("build", str(tmp / "style.json"), "--style", str(tmp / "style.json"))
+            self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

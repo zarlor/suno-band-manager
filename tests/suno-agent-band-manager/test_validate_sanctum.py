@@ -684,6 +684,26 @@ class SinceAndSkippedChecksTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("companion_untracked", [f["category"] for f in json.loads(out)["findings"]])
 
+    def test_since_defaults_to_the_last_tending_date(self):
+        _docs(self.tmp_path, "docs/voice-context-sam.md", VOICE_FILE.replace("{count}", "0"))
+        _docs(self.tmp_path, "docs/new-notes.md", "# new\n")
+        code, out, _ = _cli(str(self.tmp_path), "--format", "json")
+        stats = json.loads(out)["stats"]
+        self.assertEqual((stats["since"], stats["since_source"]), (None, None))
+        self.assertNotIn("companion_untracked", [f["category"] for f in json.loads(out)["findings"]])
+        stamp = self.tmp_path / "_bmad" / "memory" / "suno-agent-band-manager" / "memory" / ".tended"
+        stamp.parent.mkdir(parents=True)
+        stamp.write_text("2000-01-01\n", encoding="utf-8")
+        code, out, _ = _cli(str(self.tmp_path), "--format", "json")
+        payload = json.loads(out)
+        self.assertEqual((payload["stats"]["since"], payload["stats"]["since_source"]), ("2000-01-01", "tended"))
+        self.assertIn("companion_untracked", [f["category"] for f in payload["findings"]])
+        code, out, _ = _cli(str(self.tmp_path), "--format", "json", "--since", "2999-01-01")
+        self.assertEqual(json.loads(out)["stats"]["since_source"], "flag")
+        stamp.write_text("not a date\n", encoding="utf-8")
+        code, out, _ = _cli(str(self.tmp_path), "--format", "json")
+        self.assertIsNone(json.loads(out)["stats"]["since"])
+
     def test_absent_sanctum_files_are_named_as_skipped_checks(self):
         _write_song(self.tmp_path, "harbor-lights.md", PUBLISHED_SONG)
         findings, stats = mod.run_checks(self.tmp_path)

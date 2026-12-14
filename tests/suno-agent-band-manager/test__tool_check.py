@@ -188,6 +188,39 @@ class ToolCheckTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(report["outdated"], [])
         self.assertIsNone(mod.format_warning(report))
 
+    def test_fetch_pypi_version_reads_the_json_api_offline(self):
+        class Response:
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return self.body
+
+        seen = []
+
+        def fake_urlopen(req, timeout):
+            seen.append((req.full_url, timeout))
+            return Response(json.dumps({"info": {"version": "1.2.3"}}).encode("utf-8"))
+
+        with mock.patch.object(mod.urllib.request, "urlopen", fake_urlopen):
+            self.assertEqual(mod.fetch_pypi_version("librosa", timeout=1.0), "1.2.3")
+        self.assertEqual(seen, [("https://pypi.org/pypi/librosa/json", 1.0)])
+
+        def no_network(req, timeout):
+            raise mod.urllib.error.URLError("offline")
+
+        with mock.patch.object(mod.urllib.request, "urlopen", no_network):
+            self.assertIsNone(mod.fetch_pypi_version("librosa"))
+            self.assertEqual(mod.fetch_latest_versions(["librosa", "numpy"]), {})
+        with mock.patch.object(mod.urllib.request, "urlopen", lambda req, timeout: Response(b"not json")):
+            self.assertIsNone(mod.fetch_pypi_version("librosa"))
+
     def test_skip_env_var_short_circuits(self):
         with mock.patch.dict(os.environ, {"SUNO_SKIP_TOOL_CHECK": "1"}):
             report = mod.check_tool_updates(self.tmp_path, SKILL_DIR)

@@ -2,36 +2,13 @@
 
 When a song is published from a WIP fragments file (`docs/wip-*.md`), the file is marked COMPLETED and kept. It is never deleted: the fragments are the record of how the song came to be (the brainstorming that didn't make it, the direction changes, the cut images, the working titles), and the marker is what tells the next session, on this machine or on another after a portable sync, that the file is finished work and not something to pick up.
 
-`{songbook_folder}` is the wake's `config` value, a full path; write the songbook path in the marker relative to the project root.
-
 ## The marker
 
-The block goes at the top of the WIP, after the `#` title heading and any `## WIP —` date line, with a `---` rule above and below it and the original fragments unchanged beneath:
+Write it with the script: `scan_wip_status.py` and `validate_sanctum.py` parse the marker, so a hand-typed one that drifts from their format leaves the WIP listed as live work.
 
-```markdown
-# <Original WIP title>
-## WIP — <original dates>
+`uv run "{skill-root}/scripts/scan_wip_status.py" "{project-root}" --mark-completed <docs/wip-….md> --title "<Published Song Title>" --date <YYYY-MM-DD> --songbook <songbook entry, project-relative> --context "<one line: the session, the band, the musical direction>"`
 
----
-
-## STATUS: COMPLETED as "<Published Song Title>" — published <YYYY-MM-DD>
-
-This fragments file is preserved as historical record. The song was completed
-as **<Published Song Title>** on <YYYY-MM-DD> <brief context: what session,
-what band, what musical direction>. See the songbook entry at
-`<songbook folder>/<band>/<song-slug>.md` for the finished form, style prompt,
-exclude styles, settings, and the full generation log.
-
-**This WIP file is NOT active work — do not list it in pending/parked work.**
-
----
-
-<original fragments content continues here, unchanged>
-```
-
-`scan_wip_status.py` and `validate_sanctum.py` read the `## STATUS: COMPLETED` heading line (the title in double quotes after `as`, the date after `published`) and the backticked songbook path, so keep those as the template has them. The "not active work" line is for the next reader.
-
-Record the WIP's path as `source_wip:` in the songbook entry's frontmatter in the same write, so the scan can tie the two together even after a rename.
+It puts the COMPLETED block at the top of the WIP, under its title and date lines, with the fragments unchanged beneath, and records the WIP as `source_wip:` in the songbook entry's frontmatter, so the scan ties the two together even after a rename. `status: marked` is done; `unchanged` means the WIP was already marked. Exit 2 names what it couldn't do (a missing file, a date that isn't ISO, an entry whose `source_wip` names another WIP): fix that and run it again.
 
 ## Listing WIPs in `memory/work/parked.md`
 
@@ -41,6 +18,6 @@ A completed WIP kept in the list for reference goes under its own `### Resolved 
 
 ## An unmarked WIP for a published song
 
-The scan's `correlation_warning` (with `correlated_by: source_wip | title`) names an active WIP that looks like the source of a published song. Confirm the song is published by finding its songbook entry, tell the owner in a line ("`docs/wip-X.md` is for a song already published as Y — marking it COMPLETED so it isn't picked up next session"), then apply the block.
+The scan's `correlation_warning` (with `correlated_by: source_wip | title`) names an active WIP that looks like the source of a published song. Confirm the song is published by finding its songbook entry, tell the owner in a line ("`docs/wip-X.md` is for a song already published as Y — marking it COMPLETED so it isn't picked up next session"), then write the marker as above.
 
 When the match isn't certain, ask. The marker asserts that this WIP became that song, and on a WIP still in progress it would hide live work.

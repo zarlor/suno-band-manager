@@ -236,5 +236,67 @@ class ScanWipStatusTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(report["correlation_warnings"], 1)
 
 
+ACTIVE_WIP = "# Harbor Lights\n## WIP — 2026-05-01\n\nfragment one\n\nfragment two\n"
+
+
+class MarkCompletedTests(TempDirMixin, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.proj = _project(self.tmp_path)
+        self.wip = self.proj / "docs" / "wip-harbor-lights-fragments.md"
+        self.wip.write_text(ACTIVE_WIP, encoding="utf-8")
+        self.entry = self.proj / "docs" / "songbook" / "paper-lanterns" / "harbor-lights.md"
+        self.entry.parent.mkdir(parents=True)
+        self.entry.write_text(PUBLISHED_SONG, encoding="utf-8")
+
+    def run_main(self, *extra):
+        buf = io.StringIO()
+        argv = ["scan_wip_status.py", str(self.proj), "--mark-completed", "docs/wip-harbor-lights-fragments.md",
+                "--title", "Harbor Lights", "--date", "2026-06-10",
+                "--songbook", "docs/songbook/paper-lanterns/harbor-lights.md", *extra]
+        with mock.patch.object(sys, "argv", argv), redirect_stdout(buf):
+            rc = mod.main()
+        return rc, json.loads(buf.getvalue())
+
+    def test_marks_the_wip_and_the_scan_reads_it_back(self):
+        rc, out = self.run_main("--context", "A late session for the band.")
+        self.assertEqual((rc, out["status"], out["source_wip"]), (0, "marked", "added"))
+        text = self.wip.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Harbor Lights\n## WIP — 2026-05-01\n\n---\n\n## STATUS: COMPLETED"))
+        self.assertTrue(text.endswith("---\n\nfragment one\n\nfragment two\n"))
+        self.assertIn("A late session for the band.", text)
+        report = mod.build_report(self.proj)
+        f = report["files"][0]
+        self.assertEqual((f["status"], f["completed_as"], f["published_date"], f["songbook_ref"]),
+                         ("completed", "Harbor Lights", "2026-06-10", "docs/songbook/paper-lanterns/harbor-lights.md"))
+        entry = self.entry.read_text(encoding="utf-8")
+        self.assertIn("source_wip: docs/wip-harbor-lights-fragments.md\n---\n", entry)
+        self.assertTrue(entry.endswith("**Status: PUBLISHED — Published 2026-06-10.**\n"))
+
+    def test_second_run_changes_nothing(self):
+        self.run_main()
+        wip, entry = self.wip.read_text(encoding="utf-8"), self.entry.read_text(encoding="utf-8")
+        rc, out = self.run_main()
+        self.assertEqual((rc, out["status"], out["source_wip"]), (0, "unchanged", "present"))
+        self.assertEqual((self.wip.read_text(encoding="utf-8"), self.entry.read_text(encoding="utf-8")), (wip, entry))
+
+    def test_refusals_write_nothing(self):
+        self.entry.write_text(PUBLISHED_SONG.replace("status: published\n", "status: published\nsource_wip: docs/wip-other.md\n"),
+                              encoding="utf-8")
+        rc, out = self.run_main()
+        self.assertEqual((rc, out["status"]), (2, "error"))
+        self.assertIn("wip-other", out["reason"])
+        self.assertEqual(self.wip.read_text(encoding="utf-8"), ACTIVE_WIP)
+        for bad in (("--date", "June 10"), ("--songbook", "docs/songbook/missing.md")):
+            with self.subTest(bad=bad):
+                rc, out = self.run_main(*bad)
+                self.assertEqual(rc, 2)
+        buf = io.StringIO()
+        with mock.patch.object(sys, "argv", ["scan_wip_status.py", str(self.proj), "--mark-completed", "docs/x.md"]), \
+                redirect_stdout(buf):
+            self.assertEqual(mod.main(), 2)
+        self.assertIn("--title", json.loads(buf.getvalue())["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

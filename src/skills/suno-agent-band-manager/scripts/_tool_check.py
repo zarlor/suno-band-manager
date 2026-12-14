@@ -6,7 +6,10 @@
 """Fast, cached version check for `uv` and the audio-analysis script packages.
 
 Called during Mac's wake (`pre_activate.py`) to spot outdated tooling without
-ever downloading wheels or slowing down a waking:
+ever downloading wheels or slowing down a waking. It calls the network because
+the newest release of a package is known only to PyPI; the call is one small
+JSON read per package, at most once a day, and a wake without a network loses
+nothing but the notice:
 
   - Installed versions are read locally in a few milliseconds (`uv --version`,
     plus dist-info metadata from the most recently used `uv` script cache

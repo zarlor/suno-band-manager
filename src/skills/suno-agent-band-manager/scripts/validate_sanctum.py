@@ -35,8 +35,13 @@ Usage:
     uv run {skill-root}/scripts/validate_sanctum.py --format json
     uv run {skill-root}/scripts/validate_sanctum.py --warn-only  # exit 0 even with findings
     uv run {skill-root}/scripts/validate_sanctum.py --sanctum-dir PATH  # test a staging copy
-    uv run {skill-root}/scripts/validate_sanctum.py --since 2026-10-01  # + untracked companion files
-                                                    # (an ISO date; omit the flag on a first save)
+    uv run {skill-root}/scripts/validate_sanctum.py --since 2026-10-01  # untracked companion files
+                                                    # changed since this ISO date
+
+Without --since, the untracked-companion check runs from the date in the
+sanctum's memory/.tended (the last save); with no such date (a first save) it
+does not run. `stats.since` and `stats.since_source` (flag | tended | null) say
+which applied.
 
 Checks performed:
     1. Songbook internal consistency — frontmatter status/date vs. body status marker;
@@ -1387,6 +1392,19 @@ def format_text(findings: list[Finding], stats: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def tended_date(project_root: Path, sanctum_dir: str | None) -> str | None:
+    """The last-save date in the sanctum's memory/.tended, when it holds an ISO date."""
+    import datetime as _dt
+
+    stamp = resolve_sanctum_dir(project_root, sanctum_dir) / "memory" / ".tended"
+    try:
+        value = stamp.read_text(encoding="utf-8", errors="replace").strip()[:10]
+        _dt.date.fromisoformat(value)
+    except (OSError, ValueError):
+        return None
+    return value
+
+
 def iso_date(value: str) -> str:
     """argparse type for --since: an ISO date (or date-time), returned as given."""
     import datetime as _dt
@@ -1439,10 +1457,10 @@ def main() -> int:
         type=iso_date,
         metavar="YYYY-MM-DD",
         help=(
-            "Also list top-level docs/ files changed on or after this date that "
-            "no voice file's Companion Files table lists (e.g. the last save date). "
-            "Must be an ISO date; anything else is a usage error (exit 2). Omit the "
-            "flag when there is no last-save date (a first save)."
+            "List top-level docs/ files changed on or after this date that no "
+            "voice file's Companion Files table lists. Must be an ISO date; anything "
+            "else is a usage error (exit 2). Default: the date in the sanctum's "
+            "memory/.tended (the last save); none there, no check."
         ),
     )
     args = parser.parse_args()
@@ -1452,7 +1470,12 @@ def main() -> int:
         print(f"ERROR: project root not found: {project_root}", file=sys.stderr)
         return 2
 
-    findings, stats = run_checks(project_root, args.sanctum_dir, args.since)
+    since, since_source = args.since, "flag" if args.since else None
+    if since is None:
+        since = tended_date(project_root, args.sanctum_dir)
+        since_source = "tended" if since else None
+    findings, stats = run_checks(project_root, args.sanctum_dir, since)
+    stats["since"], stats["since_source"] = since, since_source
 
     if args.format == "json":
         payload: dict[str, Any] = {

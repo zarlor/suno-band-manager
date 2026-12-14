@@ -74,16 +74,14 @@ The result envelope from `references/headless.md`, with a `package` object in Su
 }
 ```
 
-The package is assembled, not retyped. Build it with a script (`jq`, or a few lines of Python run with `uv run`) that reads the two scratch files:
+The package is assembled from the two scratch files, not retyped. Write the run's input JSON to `input.json` and run:
 
-- `lyrics` ← `transformed_lyrics` from `lyrics.json` (the writer's spacing intact), the input's `lyrics` when `lyrics_ready`, or `auto` / `instrumental`.
-- `style_prompt`, `char_count`, `exclude_styles` ← `style_prompt`, `style_prompt_chars`, `exclusion_prompt` in `style.json`.
-- `settings` ← `model`, `vocal_gender`, `v6_options` and `sliders` in `style.json`. The sliders are `null` on Free.
-- `title` ← `title_suggestion`.
-- `wild_card` ← the builder's `wild_card`: `style_prompt`, `twist` as the `pitch`, `exclusion_prompt` as `exclude_styles`. It is `null` when `include_wild_card` is false.
-- `voice` ← the input's `voice`, or `null`.
-- `save_to` is the band's Suno workspace, which carries the band's name: copy the profile's `name` exactly, with no "workspace" suffix, or `null` with no band profile.
-- The `package` carries exactly the keys above, in that order. Anything else the builder returned (rationales, slider reasoning) stays out of it; pass a note on in `warnings` if the owner needs it.
+`uv run "{skill-root}/scripts/package_to_mcp.py" assemble --style style.json [--lyrics lyrics.json] --input input.json [--save-to "<profile name>"]`
+
+- Its `package` is the envelope's `package`, as printed. `--lyrics` goes in only when the transformer ran; the script then takes `lyrics` from `transformed_lyrics`, or the input's `lyrics` when `lyrics_ready`, or `auto` / `instrumental`, and drops the wild card when `include_wild_card` is false.
+- `--save-to` is the band profile's `name`, exactly (the band's Suno workspace carries it, with no "workspace" suffix); leave it off with no band profile.
+- Its `warnings` go in the envelope's `warnings`. Exit 1 (`blocked`) makes the run `blocked` with its `reason`; exit 2 means a scratch file is not the skill's whole return, so write it again from the return.
+- Anything else the builder returned (rationales, slider reasoning) stays out of the package; pass a note on in `warnings` if the owner needs it.
 - Figures in the envelope's `summary` (character counts, slider values) are read from `style.json` too.
 - When the transformer's `changes` include an added or split line, put its `changes`, as returned, in the envelope's `lyrics_changes`, so the caller sees every line that isn't the writer's.
 - `artifact_path` stays `null` unless `save_to_songbook` is true. Then write the songbook entry as `references/songbook-entry.md` describes, after the path check in `references/headless.md`; a denied path, or a song with no band profile to file it under, is skipped and reported in `warnings`.

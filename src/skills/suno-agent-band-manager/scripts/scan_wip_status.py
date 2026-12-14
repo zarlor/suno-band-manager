@@ -27,7 +27,17 @@ For each `docs/wip-*.md` file it emits:
                           working title matches (fallback), else null.
 
 The LLM keeps only the genuinely judgmental part: confirming the match and
-authorizing the marker write. This script does the scan + match + correlate.
+authorizing the marker write. This script does the scan + match + correlate,
+and, with --mark-completed, the write itself:
+
+  --mark-completed WIP --title T --date YYYY-MM-DD --songbook PATH [--context TEXT]
+      inserts the COMPLETED block after the WIP's `# ` title and any `## WIP —`
+      line, the fragments left unchanged beneath it, and records the WIP as
+      `source_wip:` in the songbook entry's frontmatter when that key is absent.
+      Prints JSON {status: marked | unchanged, wip, songbook, source_wip}. A WIP
+      already marked is left alone (unchanged). Exit 2 when the WIP or the songbook
+      entry is missing, the date is not ISO, or the entry already names another
+      source_wip.
 
 Songbook parsing reuses `validate_sanctum.py`'s helpers (load_all_songs / Song)
 so there is one songbook parser, not two.
@@ -38,6 +48,8 @@ default); `songbook_ref` and the correlation follow it.
 Usage:
     uv run {skill-root}/scripts/scan_wip_status.py [project_root]
     uv run {skill-root}/scripts/scan_wip_status.py --format json
+    uv run {skill-root}/scripts/scan_wip_status.py [project_root] --mark-completed docs/wip-x.md \
+        --title "Song" --date 2026-12-01 --songbook docs/songbook/band/song.md [--context "..."]
     uv run {skill-root}/scripts/scan_wip_status.py --help
 """
 
@@ -208,6 +220,95 @@ def build_report(project_root: Path) -> dict:
     }
 
 
+class MarkError(ValueError):
+    """The marker can't be written as asked; exit 2."""
+
+
+def completed_block(title: str, date: str, songbook: str, context: str | None) -> str:
+    """The COMPLETED block that references/completed-wip.md describes and COMPLETED_RE reads."""
+    about = f" {context.strip()}" if context and context.strip() else ""
+    return (
+        "---\n\n"
+        f'## STATUS: COMPLETED as "{title}" — published {date}\n\n'
+        f"This fragments file is preserved as historical record. The song was completed\n"
+        f"as **{title}** on {date}.{about} See the songbook entry at\n"
+        f"`{songbook}` for the finished form, style prompt,\n"
+        "exclude styles, settings, and the full generation log.\n\n"
+        "**This WIP file is NOT active work — do not list it in pending/parked work.**\n\n"
+        "---\n\n"
+    )
+
+
+def _header_end(text: str) -> int:
+    """Offset just past the WIP's `# ` title line, any `## WIP —` line, and the blank lines after them."""
+    pos = 0
+    lines = text.splitlines(keepends=True)
+    index = 0
+    if index < len(lines) and lines[index].startswith("# "):
+        pos += len(lines[index]); index += 1
+        while index < len(lines) and not lines[index].strip():
+            pos += len(lines[index]); index += 1
+        if index < len(lines) and re.match(r"^##\s*WIP\b", lines[index]):
+            pos += len(lines[index]); index += 1
+        while index < len(lines) and not lines[index].strip():
+            pos += len(lines[index]); index += 1
+    return pos
+
+
+def set_source_wip(entry: Path, wip_rel: str) -> str:
+    """Add `source_wip:` to the entry's frontmatter; 'added' or 'present'. MarkError on a conflict."""
+    text = entry.read_text(encoding="utf-8")
+    match = re.match(r"^---\r?\n(.*?)(\r?\n)---[ \t]*(\r?\n|$)", text, re.DOTALL)
+    if not match:
+        raise MarkError(f"{entry}: no YAML frontmatter to record source_wip in")
+    existing = re.search(r"^source_wip:[ \t]*(.*)$", match.group(1), re.MULTILINE)
+    if existing:
+        value = existing.group(1).strip().strip("\"'").lstrip("./")
+        if value and value != wip_rel:
+            raise MarkError(f"{entry}: source_wip already names {value}, not {wip_rel}")
+        if value:
+            return "present"
+        start, end = existing.span()
+        front = match.group(1)[:start] + f"source_wip: {wip_rel}" + match.group(1)[end:]
+    else:
+        front = match.group(1) + f"\nsource_wip: {wip_rel}"
+    newline = match.group(2)
+    entry.write_text(f"---{newline}{front}{newline}---{match.group(3)}" + text[match.end():], encoding="utf-8")
+    return "added"
+
+
+def mark_completed(project_root: Path, wip: str, title: str, date: str, songbook: str,
+                   context: str | None = None) -> dict:
+    import datetime as _dt
+
+    try:
+        _dt.date.fromisoformat(date)
+    except ValueError:
+        raise MarkError(f"--date {date!r} is not an ISO date (YYYY-MM-DD)") from None
+    if not title.strip() or '"' in title:
+        raise MarkError("--title must be the published title, without double quotes")
+    wip_path = (project_root / wip).resolve() if not Path(wip).is_absolute() else Path(wip)
+    entry = (project_root / songbook).resolve() if not Path(songbook).is_absolute() else Path(songbook)
+    if not wip_path.is_file():
+        raise MarkError(f"WIP not found: {wip}")
+    if not entry.is_file():
+        raise MarkError(f"songbook entry not found: {songbook}")
+    try:
+        wip_rel = wip_path.relative_to(project_root).as_posix()
+        entry_rel = entry.relative_to(project_root).as_posix()
+    except ValueError:
+        raise MarkError("the WIP and the songbook entry must sit under the project root") from None
+    text = wip_path.read_text(encoding="utf-8")
+    source = set_source_wip(entry, wip_rel)
+    if COMPLETED_RE.search(text):
+        return {"status": "unchanged", "wip": wip_rel, "songbook": entry_rel, "source_wip": source,
+                "reason": "the WIP already carries a STATUS: COMPLETED marker"}
+    cut = _header_end(text)
+    block = completed_block(title.strip(), date, entry_rel, context)
+    wip_path.write_text(text[:cut] + block + text[cut:], encoding="utf-8")
+    return {"status": "marked", "wip": wip_rel, "songbook": entry_rel, "source_wip": source}
+
+
 def format_text(report: dict) -> str:
     lines = [
         "WIP Status Scan",
@@ -254,12 +355,32 @@ def main() -> int:
         default="text",
         help="Output format (default: text)",
     )
+    parser.add_argument("--mark-completed", metavar="WIP",
+                        help="write the COMPLETED marker into this WIP (project-relative path)")
+    parser.add_argument("--title", help="with --mark-completed: the published song's title")
+    parser.add_argument("--date", help="with --mark-completed: the publish date, YYYY-MM-DD")
+    parser.add_argument("--songbook", help="with --mark-completed: the songbook entry, project-relative")
+    parser.add_argument("--context", help="with --mark-completed: one line on the session, band and direction")
     args = parser.parse_args()
 
     project_root = Path(args.project_root).resolve()
     if not project_root.is_dir():
         print(f"ERROR: project root not found: {project_root}", file=sys.stderr)
         return 2
+
+    if args.mark_completed:
+        missing = [flag for flag, value in (("--title", args.title), ("--date", args.date),
+                                            ("--songbook", args.songbook)) if not value]
+        try:
+            if missing:
+                raise MarkError("--mark-completed needs " + ", ".join(missing))
+            result = mark_completed(project_root, args.mark_completed, args.title, args.date,
+                                    args.songbook, args.context)
+        except (MarkError, OSError, UnicodeDecodeError) as exc:
+            print(json.dumps({"status": "error", "reason": str(exc)}))
+            return 2
+        print(json.dumps(result, indent=2))
+        return 0
 
     report = build_report(project_root)
     if args.format == "json":

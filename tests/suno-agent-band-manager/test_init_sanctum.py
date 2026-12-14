@@ -301,6 +301,48 @@ class InitSanctumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual((code, payload["status"]), (1, "error"))
         self.assertIn("read-only file system", payload["message"])
 
+    # --- --set-owner -------------------------------------------------------
+
+    def test_set_owner_fills_name_language_and_voice_file(self):
+        mod.scaffold(self.project, SKILL_DIR)
+        sanctum = sanctum_of(self.project)
+        code, captured = self.run_main(str(self.project), "--set-owner", "Mary Jane", "--language", "Spanish")
+        out = json.loads(captured.out)
+        self.assertEqual((code, out["status"], out["slug"]), (0, "set", "mary-jane"))
+        self.assertEqual(out["voice_file"], "docs/voice-context-mary-jane.md")
+        bond = (sanctum / "BOND.md").read_text(encoding="utf-8")
+        self.assertIn("- **Name:** Mary Jane", bond)
+        self.assertIn("- **Language:** Spanish", bond)
+        self.assertIn("docs/voice-context-mary-jane.md", bond)
+        self.assertNotIn("<owner>", bond)
+        self.assertEqual(mod._seed.owner_from_bond(sanctum), {"user_name": "Mary Jane", "communication_language": "Spanish"})
+        for name in ("PERSONA.md", "CREED.md", "PULSE.md", "BOND.md"):
+            self.assertNotIn(mod._seed.OWNER_UNSET, (sanctum / name).read_text(encoding="utf-8"), name)
+            self.assertIn(name, out["changed"])
+        # Run again: nothing left to replace.
+        code, captured = self.run_main(str(self.project), "--set-owner", "Mary Jane")
+        self.assertEqual((code, json.loads(captured.out)["status"]), (0, "unchanged"))
+
+    def test_set_owner_without_language_leaves_the_language_slots(self):
+        mod.scaffold(self.project, SKILL_DIR)
+        result = mod.set_owner(self.project, "Sam")
+        self.assertEqual(result["status"], "set")
+        bond = (sanctum_of(self.project) / "BOND.md").read_text(encoding="utf-8")
+        self.assertIn("- **Name:** Sam", bond)
+        self.assertIn(f"- **Language:** {mod._seed.OWNER_UNSET}", bond)
+
+    def test_set_owner_refuses_another_name_and_needs_a_sanctum(self):
+        code, captured = self.run_main(str(self.project), "--set-owner", "Sam")
+        self.assertEqual((code, json.loads(captured.out)["status"]), (1, "error"))
+        mod.scaffold(self.project, SKILL_DIR)
+        mod.set_owner(self.project, "Sam", "English")
+        before = snapshot(sanctum_of(self.project))
+        code, captured = self.run_main(str(self.project), "--set-owner", "Alex")
+        self.assertEqual((code, json.loads(captured.out)["status"]), (1, "refused"))
+        self.assertEqual(snapshot(sanctum_of(self.project)), before)
+        code, captured = self.run_main(str(self.project), str(self.skill), "--language", "English")
+        self.assertEqual(code, 2)
+
     # --- the shipped skill: shape only --------------------------------------
 
     def test_shipped_skill_scaffolds_a_complete_sanctum(self):

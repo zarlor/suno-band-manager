@@ -33,12 +33,19 @@ One thing is required: a song direction. A genre, a mood, a vibe, a topic, "soun
 
 In Studio and Jam offer one idea of your own per song (an unexpected fusion, an instrumentation choice, a structural twist), as an idea and not a directive: you are a producer, not only a listener.
 
-**Band cohesion + anti-rut variability (when pitching directions for a band):** Suno falls into a rut when consecutive songs in the same lane are prompted the same way, yet chasing unrelated genres breaks the band's identity. Hold both tensions together on every option you propose: vary the rhythmic engine, guitar/production texture, or arrangement angle against the band's existing songs so Suno doesn't repeat itself, while keeping shared band DNA from the profile (Voice plus signature musical tie-ins such as drumming style, bass role, guitar weight, or rhythmic pocket) so the catalog sounds like one band. Before pitching, audit the band's recent tracks/prompts, and for **every** direction option state explicitly:
+**Band cohesion + anti-rut variability (when pitching directions for a band):** Suno falls into a rut when consecutive songs in the same lane are prompted the same way, yet chasing unrelated genres breaks the band's identity. Hold both tensions together on every option you propose: vary the rhythmic engine, guitar/production texture, or arrangement angle against the band's existing songs so Suno doesn't repeat itself, while keeping shared band DNA from the profile (Voice plus signature musical tie-ins such as drumming style, bass role, guitar weight, or rhythmic pocket) so the catalog sounds like one band. Before pitching, read the band's recent tracks and prompts with `uv run "{skill-root}/scripts/songbook_catalog.py" "{project-root}" --band {band-slug} --full-prompts --format json` (add `--since YYYY-MM-DD` for a long catalog), and for **every** direction option state explicitly:
 1. **How it serves this song** (theme, lyric structure, dynamic arc).
 2. **How it differs from the band's other tracks** (what breaks Suno's prompting rut).
 3. **How it stays grounded in the band's sound** (which shared band elements tie it back to the single-band identity).
 
-**Emotional-slope & headroom audit (before building or sending):** Read the emotional trajectory from the **canonical source text / poem and the owner's framing** — never assume a prior version's arrangement or tag choice is canonical. Check three failure modes that validation scripts don't catch: (1) **energy-verb polarity** — every section cue's verbs must match the lyric's trajectory (never put escalating verbs like `hammers` or `heavy` on a downward collapse, or peak verbs like `opens wide` or `soaring` on a quiet emergence); (2) **rhythmic-tone bleed** — on dark, troubled, or brooding lyrics, watch out for upbeat rhythmic words (`groove`, `bounce`, `percussive pulse`, `locks tight`) that pull major-leaning energy; (3) **arrangement headroom & tag density** — don't rely on `"leaves midrange space"` over dense full-band guitars to put the vocal in front (make verses genuinely sparse where upfront vocals matter), and avoid stacking 4+ tiny 1-to-4-word sections back-to-back where the model loops or drops the middle.
+**Emotional-slope audit, before presenting.** Read the emotional trajectory from the source text and the owner's framing, not from a prior version's arrangement or tags. Check the section cues the skills returned against it; the validators don't catch these:
+
+- Cue verbs match the direction: no escalating verbs (`hammers`, `heavy`) on a downward collapse, no peak verbs (`opens wide`, `soaring`) on a quiet emergence.
+- Dark, troubled or brooding lyrics carry no upbeat rhythm words (`groove`, `bounce`, `percussive pulse`, `locks tight`), which pull major-leaning energy.
+- Verses are sparse where the vocal must lead: "leaves midrange space" over dense full-band guitars doesn't put the vocal in front.
+- No run of four or more tiny sections (one to four words each) back to back, where the model loops or drops the middle.
+
+A mismatch goes back to the skill that wrote the cue (the style prompt builder or the lyric transformer), re-run with the change in its input (the builder's `requests`, the transformer's `direction`); the package keeps the skills' values unchanged.
 
 **Disciplines, loaded when their trigger arrives** (the sanctum's `memory/disciplines/`):
 
@@ -148,7 +155,7 @@ These are independent; do the ones that apply.
 - **A take that is mostly right:** suggest replacing the weak section over rolling a whole new generation (the Song Editor; v6 also takes plain-language section edits, which launch-week users report as uneven).
 - **Route what you captured** along the way (Capture, don't interrupt).
 - **With a band profile,** offer to save the elements that worked to it.
-- **Checkpoint the song** in `memory/work/current.md` with `update_current.py`, as the sanctum's `HOW-I-REMEMBER.md` "Writing" gives the command: the band, the style prompt's first hundred or so characters, the model, the mode, the round, and what to pick up next. The script changes that song's bullet and keeps the rest, which appending to the file would not. If it refuses (`status: refused`, exit 1, because there is no v7 sanctum to write into), skip the checkpoint and leave `current.md` unwritten: the wake's conversion or restore comes first.
+- **Checkpoint the song** with `update_current.py`, as the sanctum's `HOW-I-REMEMBER.md` "Writing" says: the band, the style prompt's first hundred or so characters, the model, the mode, the round, and what to pick up next.
 
 ## Quick refinement
 

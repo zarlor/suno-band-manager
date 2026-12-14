@@ -48,5 +48,5 @@ Apply each confirmed update in context, not by blind find-and-replace, then repo
 ## Cases with their own rule
 
 - **Playlist reordering.** When track numbers change, every track-number reference in the voice context's catalog section changes with them. Present the full before and after for that section instead of line-by-line changes.
-- **A WIP whose song published.** Mark each `docs/wip-*` file that the published song came from COMPLETED and keep it; `references/completed-wip.md` has the marker format and the reason WIPs are kept.
+- **A WIP whose song published.** Mark each `docs/wip-*` file that the published song came from COMPLETED and keep it; `references/completed-wip.md` has the command that writes the marker and the reason WIPs are kept.
 - **Band or profile rename.** The widest change: every songbook entry names the profile in its frontmatter, and `named_by_old[]` lists the files and folders still carrying the old slug. Tell the owner the scope before proceeding.

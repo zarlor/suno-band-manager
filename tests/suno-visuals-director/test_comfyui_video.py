@@ -108,6 +108,16 @@ def test_preflight_ready_incomplete_and_unreachable():
     assert rep["missing_nodes"] == []
     assert rep["missing_models"] == []
     assert rep["warnings"] == []
+    assert rep["optional"]["depth"]["ready"] is False and "update ComfyUI" in rep["optional"]["depth"]["missing"]
+
+    with_extras = json.loads(json.dumps(full_object_info))
+    with_extras["LoadDA3Model"] = {"input": {"required": {"model_name": [[cv.DEPTH_MODEL]]}}}
+    with_extras["LoadBackgroundRemovalModel"] = {"input": {"required": {"bg_removal_name": [["other.safetensors"]]}}}
+    with mock.patch("requests.get", side_effect=[_FakeResp(stats_24g), _FakeResp(with_extras)]):
+        rep_x = cv.run_preflight("127.0.0.1:8188")
+    assert rep_x["status"] == "ready"  # optional models never block
+    assert rep_x["optional"]["depth"]["ready"] is True
+    assert rep_x["optional"]["matte"]["url"] == cv.MATTE_MODEL_URL
 
     # Low VRAM + missing low-noise UNET
     stats_12g = {

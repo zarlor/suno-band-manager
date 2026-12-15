@@ -38,7 +38,7 @@ Treat frame 0 and the last frame as the same frame, and choose the method that f
 
 Each of these came from a loop the owner sent back.
 
-- **Isolate the part before moving it.** Turning, warping or sliding a box of the still drags its background along and reads as a cut-out rectangle. Before moving a thing (a handset, a boat, a bulb), make a `clean_plate` with the image provider (the cover with that thing painted out) and move only the keyed part over it (`turns`, `spins`, `sprites` take one). A crop handed to Wan is the other way to keep the background still.
+- **Isolate the part before moving it.** Turning, warping or sliding a box of the still drags its background along and reads as a cut-out rectangle. Before moving a thing (a handset, a boat, a bulb), make a `clean_plate` (the cover with that thing painted out) and move only the keyed part over it (`turns`, `spins`, `chains`, `reveals` take one). "Parts and plates" below makes both. A crop handed to Wan is the other way to keep the background still.
 - **Paint out whatever the still has drawn of the motion.** Painted rain stays frozen, and painted steam slid sideways reads as a graphic sliding. Remove it from frame 0, then draw the real thing (`rain`, `steam`) or let Wan make it.
 - **Follow the scene's physics and its story.** Light comes from somewhere: a sun shadow comes in along the window's rays onto the sunlit patches only; a flicker dims everything its light reaches, spares what another light covers, and dims rather than greys. Motion also carries the song's meaning: when the owner says what a moving thing stands for, its direction follows that, not the wind. Check that what will move makes physical sense in the still: an error the still hid, such as a handset hanging from a loop of cord, shows the moment it moves; repaint it first.
 - **Warps stay small, and off faces and photographic detail.** A warp bends the picture: on photoreal foliage it reads as a funhouse lens, and a breathing warp over a face shrinks it. Keep `sync_warp` targets below the head and on painted or flat art.
@@ -67,6 +67,15 @@ Wan 2.2's spatial self-attention bleeds poses between similar figures in one fra
 - **Keep the region clips and spec until sign-off.** Fixing one detail then means re-rendering one crop and re-running `composite`, far cheaper than a full re-render.
 - **Drive mirrors and reflections from one displacement field.** Two diffusion renders always drift out of sync. For subtle living motion (breathing, weight shift, head sway, moss swaying), use `composite` with a `sync_warp` block in the spec (a target's `sway_scale` and `breath_scale` set its two axes apart, so a chest breathes without swaying; `cycles` sets whole sways per loop): one periodic field `sin(2π·i/N)` applied as `(+dx, +dy)` on the figure and `(+dx·scale, -dy·scale)` on an upside-down reflection (`(-dx·scale, +dy·scale)` for a left-right mirror). The loop is then frame-exact and periodic.
 
+## Parts and plates
+
+These still-image tools make what the effects below take. `depth` and `matte` run on the ComfyUI server and need their models (`references/comfyui-setup.md`, "Optional models"); the other two run anywhere.
+
+- **`matte`** cuts a part out with BiRefNet: `matte --image <cover> --box x,y,w,h -o <part-mask.png> [--cutout <part.png>]`. Box the part loosely; only the box is matted, so the rest of the picture can't leak in. The mask is the cover's size, white where the part is: give it as a key's `mask` (`"key": {"mask": "part-mask.png"}`) in place of the plate difference, as an `areas` mask, or to `cleanplate`. The cut-out is a sprite. BiRefNet looks for the main subject in the box, so on a busy box check the mask before using it.
+- **`cleanplate`** erases a part: `cleanplate --image <cover> --mask <part-mask.png> -o <plate.png>` (or `--boxes`/`--ellipses`). On its own it fills from the surroundings with OpenCV and matches their grain, which suits a small part on a plain or even ground (a handset on a wall). For a big part or busy ground, have the image provider paint the part out of the whole cover and pass that as `--fill`: only its masked area is used, so whatever else the provider changed never reaches the plate. Grow the mask a few px (`--dilate`, default 4) to take the part's rim and shadow.
+- **`depth`** makes a depth map of the cover with Depth Anything 3, near white: `depth --image <cover> -o <depth.png>`. Open it beside the cover: if the far wall is the bright part, rerun with `--invert`. Outdoors, `--sky-clip` keeps the sky from flattening everything else. A depth map is a picture too: the image provider can paint one ("a greyscale depth map of this image, near white, far black, soft edges") when the server isn't there, and a few flat greys painted by hand do for a stage-flat look.
+- **`normals`** turns a depth map into a normal map for `relight`: `normals --depth <depth.png> --image <cover> -o <normals.png>`. `--image` adds the cover's own relief, so brush strokes catch the light. `relight` derives the same from the spec's `depth` when no `normal_map` is given; save one to look at it, or to hand-edit it.
+
 ## Frame-exact effects, no render
 
 Some motion needs no Wan render at all. `composite` draws it from the still, periodic over the loop's `frames`, so the last frame runs straight into frame 0. Add these blocks to a spec, alone or beside `regions`. Areas are `{"polygon": [[x, y], ...]}` or `{"ellipse": [cx, cy, rx, ry]}` with a `feather` in px.
@@ -82,26 +91,34 @@ Some motion needs no Wan render at all. `composite` draws it from the still, per
 - **`rain`:** straight streaks drawn at the cover's resolution, falling whole `cycles` per loop at `angle` degrees from vertical (`count`, `length`, `opacity`, `seed`). Use it instead of prompting Wan for rain, which smears at render size, and paint frozen streaks out of frame 0 first.
 - **`hold`:** each frame shows `hold` times (`2` is stop-motion "on twos"). `frames` must be a multiple of it.
 
+The next blocks work in depth. Give the spec a `depth` map (near white, the cover's size; `depth_invert` flips one drawn far-white, `depth_blur` px softens its edges) and they place things in front of and behind each other.
+
+- **`chains`:** something hanging (a phone cord, a chain, a ribbon, a lantern's rope) swinging as a chain of `segments`, from the anchor at the first of its `points` to the last. Each joint bends a share of `degrees`, `lag` radians behind the one above, so the tip follows through after the anchor (`0.2` stiff, `0.6` whippy), whole `cycles` per loop. Whatever hangs past the last point (a handset, a weight) rides along with the last segment. It takes a `clean_plate` and a keyed part, as spins do, over `areas` that take in the whole swing, and moves pixels within `reach` px of the chain. A loop of cord the still hid shows the moment it swings: check the painted shape first.
+- **`particles`:** embers rising, dust drifting in light, or snow falling (`kind`), drawn in depth `layers` (`[0.25, 0.55, 0.85]`, far to near: nearer ones are bigger and pass faster). With a `depth` map each layer hides behind anything nearer than it (`use_depth: false` to stop that); `areas` keeps them to a part of the frame (dust only in a window's beam). The preset sets `count`, `color`, `size`, `opacity`, `sway`, `flicker` (embers glimmer), `glow` and `blend` (`add` glows, `over` covers); any of them can be given. `seed` changes the scatter; whole `cycles` per loop. Paint drawn sparks or flakes out of the still first, as for rain.
+- **`relight`:** lights moving over flat art, which turns a painting into a lit scene: a lamp swinging over a table, a passing car's beam, firelight. Each of `lights` has a place (`orbit: [cx, cy, rx, ry]`, `sway: [[x0, y0], [x1, y1]]`, a closed `path`, or a fixed `position`), `height` above the picture in px (low rakes across the surface, high lights it flat), `radius` for its fall-off, `color` and `intensity`, and takes `hum`/`events`/`random_events` as `lights` do. The frame is multiplied by `ambient` (`0.75–0.88`: lower crushes the dark paint) plus each light, shaded by a `normal_map` or one derived from `depth` (`strength` the depth relief, `detail: false` to leave out the paint's own). `areas` confines it. A light already painted into the art reads best moving a little about where it is drawn.
+- **`parallax`:** a camera drifting over the depth map, so near things move more than far ones: the oldest way to make a still breathe. `motion` is `orbit` (a small circle, default), `sway` (back and forth along `amount`'s line) or `dolly` (a slow push in and out); `amount: [x, y]` is the px the nearest things travel, whole `cycles` per loop, and `zoom` adds a push to the others. `focus` is the depth that holds still: `0` pins the far wall, `0.5` pivots on the middle so far things move the other way. The frame is cropped in by the largest move (`overscan` to set it) so edges never smear in. It moves the whole composed frame, so everything drawn before it stays locked to the scene. Keep `amount` to `4–12` px on a 1024 cover: more tears round near edges, which `depth_blur` softens.
+- **`film`:** a texture over the finished loop. `gate_weave` px of seeded jitter, `grain` (noise in levels, `3–6` reads as film), `halation` (`0.1–0.4`, a warm glow bleeding from highlights above `halation_threshold`), and `lut`, a `.cube` grade file beside the spec at `lut_strength`. Weave and grain step with `hold`, so on twos they step on twos.
+
 Any `areas` entry may be a `polygon`, an `ellipse`, or a `mask` image the cover's size (white where the effect goes, beside the spec), with `feather`. A mask picks out what a polygon can't follow: open water between boats, stilts and lily pads, keyed by its colour.
 
-Order: turns, spins and reveals, then video regions, then ripples, then sprites, then lights (so a flicker also dims animated regions in its areas), then shadows, then steam, then rain, then hold. The `audit` and contact-sheet gates below still apply.
+Order: turns, spins and reveals, then video regions, then chains, then ripples, then sprites, then lights (so a flicker also dims animated regions in its areas), then relight, then shadows, then steam, then rain, then particles, then parallax (so everything above moves with the camera), then hold, then film. The review gate below still applies.
 
-## Three review gates before the user sees it
+## Review gate before the user sees it
 
-Stage renders locally and copy one to the user's preview folder only after all three gates pass:
+Stage renders locally and copy one to the user's preview folder only after the loop passes a fresh reviewer, as `references/loop-qa.md` lays out:
 
 ```bash
-uv run "{skill-root}/scripts/comfyui_video.py" audit <video.mp4> [--regions-json regions.json]
-uv run "{skill-root}/scripts/comfyui_video.py" frames <video.mp4> --out-dir <dir> --count 12
-uv run "{skill-root}/scripts/comfyui_video.py" motion <video.mp4> --output <dir>/motion.png
+uv run "{skill-root}/scripts/comfyui_video.py" review <video.mp4> --out-dir <dir>/review
 ```
 
-- `audit` catches what stills hide: a frozen background behind one bright flash (`adj_median` near `0` while `peak` is high), a two-speed split (`half2_to_half1_ratio` outside `0.70–1.40`), and a region that freezes mid-clip (`per_second_chunks` collapsing).
-- The 12-frame contact sheet catches what numbers hide: pose bleed, brief head turns, camera drift, crossfade ghosting, mask seams, and loop closure (frame 0 against the last frame).
-- The motion map paints in red where the loop moves. Red must sit on the parts meant to move and nowhere else: red around a swinging handset or a rocking boat, a red box edge, or red across a face that should hold still is a rectangle moved with its background or a warp bending the picture. Read it at thumbnail size too: motion meant to show must show there.
+`review` builds the evidence folder: the 12-frame contact sheet, the same frames at thumbnail size, the motion map, 2x crops of the moving parts, the last frame beside the first, and the `audit`. Read it yourself first, then hand it to the fresh reviewer.
+
+- `audit` catches what stills hide: a frozen background behind one bright flash (`adj_median` near `0` while `peak` is high), a two-speed split (`half2_to_half1_ratio` outside `0.70–1.40`), and a region that freezes mid-clip (`per_second_chunks` collapsing). Run it alone (`audit <video.mp4> [--regions-json regions.json]`) to check named regions.
+- The contact sheet catches what numbers hide: pose bleed, brief head turns, camera drift, crossfade ghosting, mask seams, and loop closure.
+- The motion map paints in red where the loop moves. Red must sit on the parts meant to move and nowhere else: red around a swinging handset or a rocking boat, a red box edge, or red across a face that should hold still is a rectangle moved with its background or a warp bending the picture. Its thumbnail shows whether the motion survives at the size the cover plays.
 
 ## Attach
 
 Attach the approved loop as `references/cover-art.md` ("Attach") describes: an animated cover goes on a song through Suno's web cover picker, and playlists take static images only.
 
-Done when the loop has passed all three gates, the user has approved it, and its local MP4 path is in their hands.
+Done when the loop has passed the fresh reviewer, the user has approved it, and its local MP4 path is in their hands.

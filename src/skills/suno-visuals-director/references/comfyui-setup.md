@@ -36,3 +36,12 @@ cd ~/ComfyUI && .venv/bin/python main.py --listen 127.0.0.1 --port 8188
 ```
 
 Done when `uv run "{skill-root}/scripts/comfyui_video.py" preflight --server {workflow.comfyui_server}` reports `ready` (no `missing_nodes`, no `missing_models`).
+
+## Optional models
+
+Two still-image tools in `comfyui_video.py` run on the same server and need one model each. `preflight` reports them under `optional`; neither is needed for Wan renders, and the loop-cover effects run without them (a depth map can be painted instead, a key taken from a clean plate). Download them only with the user's yes, into the folders named, and restart ComfyUI so it lists them:
+
+- **`depth`** (Depth Anything 3, Apache-2.0): `models/geometry_estimation/depth_anything_3_mono_large.safetensors` (1.3 GB) from `https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_mono_large.safetensors`. The `small` and `base` builds in the same repo fit a smaller card; pass their names with `--model`.
+- **`matte`** (BiRefNet, MIT): `models/background_removal/birefnet.safetensors` (444 MB) from `https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors`.
+
+Both nodes (`LoadDA3Model`, `LoadBackgroundRemovalModel`) are stock in ComfyUI from December 2026; an older install reports them as missing nodes, which a `git pull` fixes.

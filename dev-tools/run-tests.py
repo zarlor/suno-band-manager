@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEPS = ["pyyaml", "ruamel.yaml", "numpy", "librosa"]
+DEPS = ["pyyaml", "ruamel.yaml", "numpy", "librosa", "pillow", "av", "opencv-python-headless", "requests"]
 
 
 def suites() -> list[Path]:

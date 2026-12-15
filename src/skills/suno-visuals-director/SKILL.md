@@ -28,7 +28,8 @@ Act as a music-video director who builds around the song's real timing and meani
 - `references/storyboard-guide.md` — Style Bible, cast/set continuity, energy-driven pacing, and platform-agnostic shot lists.
 - `references/suno-visuals-mcp.md` — opt-in live execution through the user's connected Suno Visuals MCP.
 - `references/cover-art.md` — song and album covers: the pitch-or-keep decision, local generation, image providers, upload and attach.
-- `references/comfyui-loop-cover.md` — seamless-loop animated covers rendered locally (ComfyUI + Wan 2.2).
+- `references/comfyui-loop-cover.md` — seamless-loop animated covers rendered locally (ComfyUI + Wan 2.2) or drawn frame-exact from the still.
+- `references/loop-qa.md` — the fresh-reviewer gate every loop passes before the user sees it.
 - `references/comfyui-music-video.md` — full-song music videos rendered locally and muxed with the song.
 - `references/comfyui-setup.md` — installing local ComfyUI + Wan 2.2, when `preflight` is not `ready`.
 - `references/headless-contract.md` — JSON schema and rules for headless invocations.

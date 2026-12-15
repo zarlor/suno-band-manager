@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["av", "numpy", "pillow", "requests", "scipy", "websocket-client"]
+# dependencies = ["av", "numpy", "opencv-python-headless", "pillow", "requests", "scipy", "websocket-client"]
 # ///
 """Headless local ComfyUI + Wan 2.2 I2V-14B CLI toolkit for suno-visuals-director.
 
@@ -20,7 +20,10 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
                  `sprites` (a cut-out crossing the frame, rolling and bouncing),
                  `ripples` (reflections on water wobbling in travelling waves),
                  `lights` (a light and everything it lights flickering on one curve),
-                 `shadows` (a soft shadow crossing the frame), `rain` and `hold` (stop-motion)
+                 `shadows` (a soft shadow crossing the frame), `rain` and `hold` (stop-motion);
+                 and the 2.5D blocks in `loop_fx.py`: `parallax` (a camera drifting over a depth
+                 map), `chains` (a cord or chain swinging over a clean plate), `particles` (embers,
+                 dust, snow in depth layers), `relight` (lights moving over flat art) and `film`
   - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
                  full-song H.264 + AAC MP4 using PyAV (no system `ffmpeg` required)
   - `batch`:     render every shot of `plan.json` in order (hero shots in quality mode,
@@ -30,6 +33,12 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
   - `flash-extract`: lift a flash layer as max(0, original - clean) inside a strike box
   - `crop`:      cut a Wan-valid (multiple-of-16) region from a cover and stub its composite spec
   - `audit`:     velocity/seam audit of a loop
+  - `review`:    the review folder a fresh reviewer grades: frames, thumbnails, motion map,
+                 2x crops of the moving parts, loop closure and the audit
+  - `depth`:     a depth map of a still (Depth Anything 3 on the ComfyUI server)
+  - `matte`:     a part's mask and cut-out (BiRefNet background removal on the ComfyUI server)
+  - `normals`:   a normal map from a depth map, for `relight`
+  - `cleanplate`: erase a masked part (OpenCV fill, or an image provider's repaint confined to the mask)
 
 Network: talks only to the local ComfyUI daemon given by `--server`; it renders there.
 JSON results go to stdout; render progress goes to stderr.
@@ -47,6 +56,9 @@ import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import loop_fx as fx  # noqa: E402  (the 2.5D effects and still-image tools beside this script)
 
 DEFAULT_MODELS = {
     "clip": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
@@ -289,7 +301,10 @@ def _extract_combo_choices(node_info: dict[str, Any], node_name: str, field: str
 
 
 def run_preflight(server: str, models: dict[str, str] | None = None) -> dict[str, Any]:
-    """Probe a running ComfyUI server for GPU/VRAM, required stock nodes, and Wan 2.2 weights."""
+    """Probe a running ComfyUI server for GPU/VRAM, required stock nodes, and Wan 2.2 weights.
+
+    `optional` says whether the `depth` and `matte` subcommands can run; they never block `ready`.
+    """
     import requests
 
     m = {**DEFAULT_MODELS, **(models or {})}
@@ -348,6 +363,18 @@ def run_preflight(server: str, models: dict[str, str] | None = None) -> dict[str
                 missing_models.append({"node": node_name, "field": field, "expected": expected})
     report["missing_models"] = missing_models
     report["status"] = "ready" if (not missing_nodes and not missing_models) else "incomplete"
+    optional = {}
+    for tool, node, field, name, folder, url in (
+        ("depth", "LoadDA3Model", "model_name", DEPTH_MODEL, "geometry_estimation", DEPTH_MODEL_URL),
+        ("matte", "LoadBackgroundRemovalModel", "bg_removal_name", MATTE_MODEL, "background_removal", MATTE_MODEL_URL),
+    ):
+        if node not in info:
+            optional[tool] = {"ready": False, "missing": f"node {node} (update ComfyUI)"}
+        elif name not in _extract_combo_choices(info, node, field):
+            optional[tool] = {"ready": False, "missing": f"{COMFY_MODELS_HINT}/{folder}/{name}", "url": url}
+        else:
+            optional[tool] = {"ready": True}
+    report["optional"] = optional
     return report
 
 
@@ -366,7 +393,11 @@ def upload_image(server: str, image_path: Path) -> str:
     return r.json()["name"]
 
 
-def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout: int = 600) -> dict[str, Any]:
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".gif")
+
+
+def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout: int = 600,
+                     exts: tuple[str, ...] = VIDEO_EXTS) -> dict[str, Any]:
     import requests
     import websocket
 
@@ -411,7 +442,7 @@ def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout
     for out in outputs.values():
         for key in ("videos", "gifs", "images"):
             for cand in out.get(key) or []:
-                if str(cand.get("filename", "")).lower().endswith((".mp4", ".webm", ".mkv", ".gif")):
+                if str(cand.get("filename", "")).lower().endswith(exts):
                     video_info = cand
                     break
             if video_info:
@@ -419,7 +450,7 @@ def execute_workflow(server: str, wf: dict[str, Any], out_path: Path, ws_timeout
         if video_info:
             break
     if not video_info:
-        raise RuntimeError(f"No video output found in ComfyUI history: {json.dumps(outputs)[:600]}")
+        raise RuntimeError(f"No {'/'.join(exts)} output found in ComfyUI history: {json.dumps(outputs)[:600]}")
 
     params = urllib.parse.urlencode(
         {
@@ -508,7 +539,7 @@ def write_video_frames(
     return out_path
 
 
-def motion_map(video_path: Path, out_path: Path, threshold: float = 4.0) -> dict[str, Any]:
+def motion_map(video_path: Path, out_path: Path, threshold: float = 4.0, frames: list[Any] | None = None) -> dict[str, Any]:
     """Where the loop moves: each pixel's spread over the loop, painted red over a dimmed frame 0.
 
     Motion outside the thing meant to move (the wall behind a swinging handset, the water around
@@ -518,7 +549,8 @@ def motion_map(video_path: Path, out_path: Path, threshold: float = 4.0) -> dict
     import numpy as np
     from PIL import Image
 
-    frames, _ = read_video_frames(video_path)
+    if frames is None:
+        frames, _ = read_video_frames(video_path)
     stack = np.stack([np.asarray(f, dtype=np.float32) for f in frames])
     spread = stack.std(axis=0).mean(axis=-1)
     level = np.clip(spread / max(float(np.percentile(spread, 99.5)), 1e-6), 0.0, 1.0)[..., None]
@@ -1123,15 +1155,19 @@ def plate_key(still: Any, plate: Any, cfg: dict[str, Any]) -> Any:
     """Soft mask of what the still has and the clean plate lacks: the part that was painted out.
 
     `threshold` (largest channel difference, default 40) and `softness` (default 20) set the edge;
-    `grow` px (default 2) widens it to take in the part's antialiased rim.
+    `grow` px (default 2) widens it to take in the part's antialiased rim. A `mask` image (the
+    part's matte) is used as the key instead of the difference.
     """
     import numpy as np
     from scipy.ndimage import gaussian_filter, grey_dilation
 
-    diff = np.abs(still - plate).max(axis=-1)
-    thr = float(cfg.get("threshold", 40.0))
-    soft = max(float(cfg.get("softness", 20.0)), 1.0)
-    key = np.clip((diff - thr) / soft, 0.0, 1.0)
+    if cfg.get("mask"):  # the part's own mask (from `matte`), white where the part is
+        key = fx.load_gray(Path(cfg["mask"]), (still.shape[1], still.shape[0]), "Key mask")
+    else:
+        diff = np.abs(still - plate).max(axis=-1)
+        thr = float(cfg.get("threshold", 40.0))
+        soft = max(float(cfg.get("softness", 20.0)), 1.0)
+        key = np.clip((diff - thr) / soft, 0.0, 1.0)
     grow = int(cfg.get("grow", 2))
     if grow > 0:
         key = grey_dilation(key, size=(2 * grow + 1, 2 * grow + 1))
@@ -1527,6 +1563,61 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     shadow_areas = [union_mask(size, cfg["areas"]) if cfg.get("areas") else None for cfg in shadows]
     steams = list(spec.get("steam", []))
 
+    def spec_file(value: str) -> Path:
+        path = Path(value)
+        return path if path.is_absolute() else (spec_path.parent / path).resolve()
+
+    def spec_rgb(value: str, label: str) -> Any:
+        im = Image.open(spec_file(value)).convert("RGB")
+        if im.size != size:
+            raise ValueError(f"{label} {Path(value).name} is {im.size[0]}x{im.size[1]}; the cover is {size[0]}x{size[1]}.")
+        return np.asarray(im, dtype=np.float32)
+
+    depth = None
+    if spec.get("depth"):
+        depth = fx.load_depth(spec_file(spec["depth"]), size, invert=bool(spec.get("depth_invert", False)),
+                              blur=float(spec.get("depth_blur", 0.0)))
+    parallax = spec.get("parallax")
+    if parallax:
+        if depth is None:
+            raise ValueError("`parallax` needs the spec's `depth` map (the `depth` subcommand makes one).")
+        fx.parallax_offsets(parallax, 0, total_frames)  # check the motion before rendering anything
+    chains = []
+    for cfg in spec.get("chains", []):
+        plate = spec_rgb(cfg["clean_plate"], "`clean_plate`")
+        rest = fx.resample_polyline(cfg["points"], int(cfg.get("segments", 12)))
+        fx.chain_pose(rest, cfg, 0, total_frames)
+        chains.append((cfg, plate, union_mask(size, cfg["areas"]) * plate_key(base_arr, plate, cfg.get("key", {})), rest))
+    particle_sets = []
+    for cfg in spec.get("particles", []):
+        field = fx.particle_field(size, cfg)
+        pdepth = depth if cfg.get("use_depth", True) else None
+        particle_sets.append((field, pdepth, union_mask(size, cfg["areas"]) if cfg.get("areas") else None))
+    relight = spec.get("relight")
+    relight_state = None
+    if relight:
+        if relight.get("normal_map"):
+            normals = fx.normals_from_image(spec_rgb(relight["normal_map"], "`normal_map`"),
+                                            green_up=bool(relight.get("normal_green_up", True)))
+        elif depth is not None:
+            lum = base_arr.mean(axis=-1) / 255.0
+            normals = fx.normals_from_depth(depth, strength=float(relight.get("strength", 2.4)),
+                                            detail=lum if relight.get("detail", True) else None)
+        else:
+            raise ValueError("`relight` needs a `normal_map` or the spec's `depth` map.")
+        if not relight.get("lights"):
+            raise ValueError("`relight` needs at least one entry in `lights`.")
+        levels = []
+        for light in relight["lights"]:
+            fx.light_position(light, 0, total_frames)
+            levels.append(light_curve({"base": 1.0, **light}, total_frames))
+        rarea = union_mask(size, relight["areas"]) if relight.get("areas") else None
+        relight_state = (normals, levels, rarea)
+    film = spec.get("film")
+    film_lut = None
+    if film and film.get("lut"):
+        film_lut = fx.parse_cube(spec_file(film["lut"]).read_text(encoding="utf-8"))
+
     out_frames = []
     for i in range(total_frames):
         canvas = apply_sync_warp(base_arr, sync_warp, i, total_frames) if sync_warp else base_arr.copy()
@@ -1535,6 +1626,8 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
             canvas = apply_turn(canvas, still if source is None else source, cfg, tmask, i, total_frames, plate, tkey)
         for cfg, plate, smask_ in spins:
             canvas = apply_spin(canvas, still, plate, smask_, cfg, i, total_frames)
+        for cfg, plate, ckey, rest in chains:
+            canvas = fx.apply_chain(canvas, still, plate, ckey, rest, cfg, i, total_frames)
         for cfg, plate, rkey in reveals:
             v = reveal_level(cfg, rkey, i, total_frames)
             canvas = canvas * (1.0 - rkey) + (plate * (1.0 - v) + still * v) * rkey
@@ -1554,6 +1647,9 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
                 canvas = canvas * (1.0 - lmask * (1.0 - v))
             else:
                 canvas = canvas * (1.0 - lmask * v) + lit * (lmask * v)
+        if relight_state is not None:
+            normals, levels, rarea = relight_state
+            canvas = fx.apply_relight(canvas, normals, relight, levels, i, total_frames, rarea)
         for cfg, sarea in zip(shadows, shadow_areas):
             smask = shadow_mask(size, cfg, i, total_frames)
             if smask is not None:
@@ -1568,8 +1664,15 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
             alpha = rain_layer(size, cfg, i, total_frames) * float(cfg.get("opacity", 0.35))
             colour = np.asarray(cfg.get("color", [215, 220, 225]), dtype=np.float32)
             canvas = canvas * (1.0 - alpha) + colour * alpha
+        for field, pdepth, parea in particle_sets:
+            canvas = fx.apply_particles(canvas, field, i, total_frames, pdepth, parea)
+        if parallax:
+            canvas = fx.apply_parallax(canvas, depth, parallax, i, total_frames)
         out_frames.append(canvas)
-    out_frames = hold_frames(out_frames, int(spec.get("hold", 1)))
+    hold = int(spec.get("hold", 1))
+    out_frames = hold_frames(out_frames, hold)
+    if film:
+        out_frames = [fx.apply_film(f, film, k // max(hold, 1), film_lut) for k, f in enumerate(out_frames)]
 
     write_video_frames(out_frames, out_path, fps=fps, crf=int(spec.get("crf", 17)))
     return {
@@ -1588,7 +1691,12 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         "sprites": len(sprites),
         "ripples": len(ripples),
         "rain": len(rains),
-        "hold": int(spec.get("hold", 1)),
+        "chains": len(chains),
+        "particles": len(particle_sets),
+        "relight": len(relight["lights"]) if relight else 0,
+        "parallax": bool(parallax),
+        "film": bool(film),
+        "hold": hold,
     }
 
 
@@ -1939,6 +2047,258 @@ def crop_region(
     }
 
 
+COMFY_MODELS_HINT = "~/ComfyUI/models"
+DEPTH_MODEL = "depth_anything_3_mono_large.safetensors"
+DEPTH_MODEL_URL = "https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/" + DEPTH_MODEL
+MATTE_MODEL = "birefnet.safetensors"
+MATTE_MODEL_URL = "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/" + MATTE_MODEL
+
+
+def require_comfy_model(server: str, node: str, field: str, name: str, folder: str, url: str) -> None:
+    """Fail early, with the download that fixes it, when a ComfyUI node or its model file is missing."""
+    import requests
+
+    info = requests.get(f"http://{server}/object_info/{node}", timeout=15).json()
+    if node not in info:
+        raise RuntimeError(f"ComfyUI has no `{node}` node; update ComfyUI (it ships in core since 2026-12).")
+    if name not in _extract_combo_choices(info, node, field):
+        raise RuntimeError(
+            f"Model {name} is not in {COMFY_MODELS_HINT}/{folder}/. Download it (with the owner's yes) from {url} "
+            f"into that folder, then run again."
+        )
+
+
+def build_depth_workflow(image_name: str, model: str = DEPTH_MODEL, resolution: int = 1008,
+                         sky_clip: bool = False) -> dict[str, Any]:
+    """Stock ComfyUI Depth Anything 3 graph: one still in, a greyscale depth PNG out."""
+    if resolution % 14 or not 140 <= resolution <= 2520:
+        raise ValueError("Depth `resolution` is a multiple of 14 between 140 and 2520.")
+    return {
+        "1": {"class_type": "LoadImage", "inputs": {"image": image_name}},
+        "2": {"class_type": "LoadDA3Model", "inputs": {"model_name": model, "weight_dtype": "default"}},
+        "3": {"class_type": "DA3Inference", "inputs": {
+            "da3_model": ["2", 0], "image": ["1", 0], "resolution": resolution,
+            "resize_method": "upper_bound_resize", "mode": "mono"}},
+        "4": {"class_type": "DA3Render", "inputs": {
+            "da3_geometry": ["3", 0], "output": "depth",
+            "output.normalization": "min_max", "output.apply_sky_clip": sky_clip}},
+        "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": "suno-visuals/depth"}},
+    }
+
+
+def build_matte_workflow(image_name: str, model: str = MATTE_MODEL, resolution: int = 1024) -> dict[str, Any]:
+    """Stock ComfyUI background removal graph: one image in, its foreground mask out as a PNG."""
+    if resolution % 32 or not 256 <= resolution <= 4096:
+        raise ValueError("Matte `resolution` is a multiple of 32 between 256 and 4096.")
+    return {
+        "1": {"class_type": "LoadImage", "inputs": {"image": image_name}},
+        "2": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": model}},
+        "3": {"class_type": "RemoveBackground", "inputs": {
+            "bg_removal_model": ["2", 0], "image": ["1", 0], "resolution": resolution}},
+        "4": {"class_type": "MaskToImage", "inputs": {"mask": ["3", 0]}},
+        "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": "suno-visuals/matte"}},
+    }
+
+
+def run_depth(server: str, image: Path, out_path: Path, model: str = DEPTH_MODEL, resolution: int = 1008,
+              invert: bool = False, sky_clip: bool = False) -> dict[str, Any]:
+    import tempfile
+
+    import numpy as np
+    from PIL import Image
+
+    wf = build_depth_workflow("", model, resolution, sky_clip)
+    require_comfy_model(server, "LoadDA3Model", "model_name", model, "geometry_estimation", DEPTH_MODEL_URL)
+    wf["1"]["inputs"]["image"] = upload_image(server, image)
+    src = Image.open(image)
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / "depth.png"
+        res = execute_workflow(server, wf, raw, exts=(".png",))
+        d = Image.open(raw).convert("L").resize(src.size, Image.Resampling.BICUBIC)
+    arr = np.asarray(d, dtype=np.uint8)
+    if invert:
+        arr = 255 - arr
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr).save(out_path)
+    return {"status": "pass", "output": str(out_path), "size": list(src.size), "model": model,
+            "inverted": invert, "elapsed_s": res["elapsed_s"],
+            "check": "near must be white: open it beside the cover; if the far wall is white, rerun with --invert"}
+
+
+def run_matte(server: str, image: Path, out_path: Path, box: tuple[int, int, int, int] | None = None,
+              cutout: Path | None = None, model: str = MATTE_MODEL, resolution: int = 1024,
+              grow: int = 0) -> dict[str, Any]:
+    import tempfile
+
+    import numpy as np
+    from PIL import Image
+    from scipy.ndimage import grey_dilation
+
+    wf = build_matte_workflow("", model, resolution)
+    require_comfy_model(server, "LoadBackgroundRemovalModel", "bg_removal_name", model, "background_removal", MATTE_MODEL_URL)
+    src = Image.open(image).convert("RGB")
+    x, y, w, h = box if box else (0, 0, src.width, src.height)
+    if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > src.width or y + h > src.height:
+        raise ValueError(f"Box {x},{y},{w},{h} is not inside the {src.width}x{src.height} image.")
+    with tempfile.TemporaryDirectory() as tmp:
+        part = Path(tmp) / f"{image.stem}-matte-in.png"
+        src.crop((x, y, x + w, y + h)).save(part)
+        wf["1"]["inputs"]["image"] = upload_image(server, part)
+        raw = Path(tmp) / "matte.png"
+        res = execute_workflow(server, wf, raw, exts=(".png",))
+        crop_mask = Image.open(raw).convert("L").resize((w, h), Image.Resampling.BICUBIC)
+    full = np.zeros((src.height, src.width), dtype=np.uint8)
+    full[y : y + h, x : x + w] = np.asarray(crop_mask, dtype=np.uint8)
+    if grow > 0:
+        full = grey_dilation(full, size=(2 * grow + 1, 2 * grow + 1))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(full).save(out_path)
+    result = {"status": "pass", "mask": str(out_path), "box": [x, y, w, h], "model": model,
+              "coverage": round(float((full > 127).mean()), 4), "elapsed_s": res["elapsed_s"]}
+    if cutout:
+        rgba = np.dstack([np.asarray(src, dtype=np.uint8), full])
+        cutout.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(rgba, "RGBA").save(cutout)
+        result["cutout"] = str(cutout)
+    return result
+
+
+def parse_shapes(boxes: str = "", ellipses: str = "") -> list[dict[str, Any]]:
+    """`x,y,w,h;...` boxes and `cx,cy,rx,ry;...` ellipses as hard-edged spec areas."""
+    areas: list[dict[str, Any]] = []
+    for item in filter(None, (b.strip() for b in boxes.split(";"))):
+        x, y, w, h = parse_box(item)
+        areas.append({"polygon": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], "feather": 0})
+    for item in filter(None, (e.strip() for e in ellipses.split(";"))):
+        vals = [float(v) for v in item.split(",")]
+        if len(vals) != 4:
+            raise ValueError(f"Ellipse `{item}` needs cx,cy,rx,ry.")
+        areas.append({"ellipse": vals, "feather": 0})
+    return areas
+
+
+def run_cleanplate(image: Path, out_path: Path, mask: Path | None = None, boxes: str = "", ellipses: str = "",
+                   fill: Path | None = None, method: str = "telea", radius: float = 6.0, dilate: int = 4,
+                   feather: float = 5.0, grain: bool = True) -> dict[str, Any]:
+    import numpy as np
+    from PIL import Image
+    from scipy.ndimage import binary_dilation
+
+    src = Image.open(image).convert("RGB")
+    size = src.size
+    hard = np.zeros((size[1], size[0]), dtype=bool)
+    if mask:
+        hard |= fx.load_gray(mask, size, "Mask") > 0.5
+    shapes = parse_shapes(boxes, ellipses)
+    if shapes:
+        hard |= union_mask(size, shapes)[..., 0] > 0.5
+    if not hard.any():
+        raise ValueError("Nothing to erase: give a --mask, --boxes or --ellipses that covers the part.")
+    if dilate > 0:
+        hard = binary_dilation(hard, iterations=dilate)
+    fill_arr = None
+    if fill:
+        fim = Image.open(fill).convert("RGB")
+        if fim.size != size:
+            fim = fim.resize(size, Image.Resampling.LANCZOS)
+        fill_arr = np.asarray(fim, dtype=np.float32)
+    plate = fx.inpaint(np.asarray(src, dtype=np.float32), hard.astype(np.float32), method=method, radius=radius,
+                       fill=fill_arr, feather=feather, grain=grain)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(plate.astype(np.uint8)).save(out_path)
+    return {"status": "pass", "output": str(out_path), "erased_share": round(float(hard.mean()), 4),
+            "source": "fill" if fill else f"opencv-{method}", "feather_px": feather}
+
+
+def motion_boxes(frames: list[Any], max_boxes: int = 4, pad: int = 16, threshold: float = 4.0) -> list[tuple[int, int, int, int]]:
+    """Boxes round the largest moving areas of a loop (per-pixel spread over `threshold`), padded."""
+    import numpy as np
+    from scipy import ndimage
+
+    stack = np.stack(frames)
+    moving = stack.std(axis=0).mean(axis=-1) > threshold
+    moving = ndimage.binary_closing(moving, iterations=3)
+    labels, n = ndimage.label(moving)
+    if not n:
+        return []
+    sizes = ndimage.sum(moving, labels, range(1, n + 1))
+    h, w = moving.shape
+    boxes = []
+    for idx in np.argsort(sizes)[::-1][:max_boxes]:
+        sl = ndimage.find_objects((labels == idx + 1).astype(int))[0]
+        y0, y1 = max(0, sl[0].start - pad), min(h, sl[0].stop + pad)
+        x0, x1 = max(0, sl[1].start - pad), min(w, sl[1].stop + pad)
+        boxes.append((x0, y0, x1 - x0, y1 - y0))
+    return boxes
+
+
+def review_loop(video: Path, out_dir: Path, count: int = 12, thumb: int = 160,
+                boxes: list[tuple[int, int, int, int]] | None = None, upscale: float = 2.0,
+                crop_frames: int = 6) -> dict[str, Any]:
+    """Build the folder a fresh reviewer grades a loop from (see `references/loop-qa.md`).
+
+    `wide/` full frames and `contact_sheet.jpg`; `thumbs.jpg` the same frames at the size the cover
+    plays; `motion.png` and `motion-thumb.png`; `crops/` the moving parts at `upscale` (no longer
+    side past 1024 px), at
+    `crop_frames` points; `closure/` the last frame beside frame 0 for each crop; `review.json`
+    with the audit and every file's path.
+    """
+    import numpy as np
+    from PIL import Image
+
+    frames, fps = read_video_frames(video)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sheet = extract_contact_sheet(video, out_dir / "wide", count=count)
+    sheet_path = out_dir / "contact_sheet.jpg"
+    Path(sheet["contact_sheet"]).replace(sheet_path)
+    n = len(frames)
+    picks = [round(k * (n - 1) / max(1, count - 1)) for k in range(count)]
+    h, w = frames[0].shape[:2]
+    tw = thumb
+    th = max(1, round(h * thumb / w))
+    cols = min(6, count)
+    rows = -(-count // cols)
+    strip = Image.new("RGB", (cols * (tw + 4), rows * (th + 4)), (20, 20, 20))
+    for k, idx in enumerate(picks):
+        im = Image.fromarray(np.clip(frames[idx], 0, 255).astype(np.uint8)).resize((tw, th), Image.Resampling.LANCZOS)
+        r, c = divmod(k, cols)
+        strip.paste(im, (c * (tw + 4) + 2, r * (th + 4) + 2))
+    strip.save(out_dir / "thumbs.jpg", quality=92)
+    mm = motion_map(video, out_dir / "motion.png", frames=frames)
+    Image.open(out_dir / "motion.png").resize((tw, th), Image.Resampling.LANCZOS).save(out_dir / "motion-thumb.png")
+    boxes = boxes if boxes is not None else motion_boxes(frames)
+    crop_dir, closure_dir = out_dir / "crops", out_dir / "closure"
+    crop_dir.mkdir(exist_ok=True)
+    closure_dir.mkdir(exist_ok=True)
+    crops, closures = [], []
+    cpicks = [round(k * (n - 1) / max(1, crop_frames - 1)) for k in range(crop_frames)]
+    for b, (x, y, bw, bh) in enumerate(boxes):
+        scale = max(1.0, min(upscale, 1024.0 / max(bw, bh)))  # a frame-wide box gains nothing at 2x
+        size = (max(1, round(bw * scale)), max(1, round(bh * scale)))
+        for idx in cpicks:
+            im = Image.fromarray(np.clip(frames[idx][y : y + bh, x : x + bw], 0, 255).astype(np.uint8))
+            fp = crop_dir / f"box{b}_f{idx:03d}.jpg"
+            im.resize(size, Image.Resampling.LANCZOS).save(fp, quality=94)
+            crops.append(str(fp))
+        pair = Image.new("RGB", (size[0] * 2 + 6, size[1]), (255, 0, 255))
+        for j, idx in enumerate((n - 1, 0)):
+            im = Image.fromarray(np.clip(frames[idx][y : y + bh, x : x + bw], 0, 255).astype(np.uint8))
+            pair.paste(im.resize(size, Image.Resampling.LANCZOS), (j * (size[0] + 6), 0))
+        fp = closure_dir / f"box{b}_last-then-first.jpg"
+        pair.save(fp, quality=94)
+        closures.append(str(fp))
+    audit = audit_loop_motion(frames, fps=fps)
+    report = {
+        "video": str(video), "frames": n, "fps": round(fps, 2), "size": [w, h],
+        "contact_sheet": str(sheet_path), "wide": sheet["frames"], "thumbs": str(out_dir / "thumbs.jpg"),
+        "thumb_size": [tw, th], "motion_map": mm["motion_map"], "motion_thumb": str(out_dir / "motion-thumb.png"),
+        "moving_share": mm["moving_share"], "boxes": [list(b) for b in boxes], "crops": crops,
+        "closure": closures, "audit": audit,
+    }
+    (out_dir / "review.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Headless ComfyUI + Wan 2.2 local video CLI toolkit.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1977,7 +2337,7 @@ def main(argv: list[str] | None = None) -> int:
     p_mm.add_argument("--output", type=Path, required=True)
     p_mm.add_argument("--threshold", type=float, default=4.0)
 
-    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, spins, reveals, ripples, sprites, lights, shadows, steam, rain, hold) onto a full-res still cover.")
+    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, spins, chains, reveals, ripples, sprites, lights, relight, shadows, steam, rain, particles, parallax, hold, film) onto a full-res still cover.")
     p_comp.add_argument("--spec", type=Path, required=True)
     p_comp.add_argument("--output", type=Path, required=True)
 
@@ -2049,6 +2409,53 @@ def main(argv: list[str] | None = None) -> int:
     p_crop.add_argument("--out-dir", type=Path, required=True)
     p_crop.add_argument("--spec", type=Path, default=None, help="Composite spec to create or extend (default: <out-dir>/composite-spec.json).")
     p_crop.add_argument("--feather", type=float, default=6.0, help="Mask feather written into the spec, px.")
+
+    p_rev = sub.add_parser("review", help="Build the folder a fresh reviewer grades a loop from: frames, thumbnails, motion map, 2x crops, loop closure, audit.")
+    p_rev.add_argument("video", type=Path)
+    p_rev.add_argument("--out-dir", type=Path, required=True)
+    p_rev.add_argument("--count", type=int, default=12, help="Frames in the contact sheet and thumbnail strip.")
+    p_rev.add_argument("--thumb", type=int, default=160, help="Thumbnail width in px: about the size a cover plays.")
+    p_rev.add_argument("--crops", default=None, help="Boxes x,y,w,h;... to inspect at 2x (default: round the largest moving areas).")
+    p_rev.add_argument("--upscale", type=float, default=2.0)
+
+    p_dep = sub.add_parser("depth", help="Depth map of a still (near = white) with Depth Anything 3 on the ComfyUI server.")
+    p_dep.add_argument("--image", type=Path, required=True)
+    p_dep.add_argument("-o", "--output", type=Path, required=True)
+    p_dep.add_argument("--server", default="127.0.0.1:8188")
+    p_dep.add_argument("--model", default=DEPTH_MODEL)
+    p_dep.add_argument("--resolution", type=int, default=1008, help="Model's working size, longest side, a multiple of 14.")
+    p_dep.add_argument("--invert", action="store_true", help="Flip the map when far came out white.")
+    p_dep.add_argument("--sky-clip", action="store_true", help="Keep a sky from stretching the depth range (outdoor scenes).")
+
+    p_mat = sub.add_parser("matte", help="A part's mask (white = the part) and optional RGBA cut-out, with BiRefNet on the ComfyUI server.")
+    p_mat.add_argument("--image", type=Path, required=True)
+    p_mat.add_argument("-o", "--output", type=Path, required=True, help="Mask PNG, the image's size.")
+    p_mat.add_argument("--box", default=None, help="x,y,w,h round the part; only it is matted (default: the whole image).")
+    p_mat.add_argument("--cutout", type=Path, default=None, help="Also write the image with the mask as alpha.")
+    p_mat.add_argument("--grow", type=int, default=0, help="Widen the mask by px.")
+    p_mat.add_argument("--server", default="127.0.0.1:8188")
+    p_mat.add_argument("--model", default=MATTE_MODEL)
+    p_mat.add_argument("--resolution", type=int, default=1024)
+
+    p_nrm = sub.add_parser("normals", help="Normal map (OpenGL convention, green up) from a depth map, for composite `relight`.")
+    p_nrm.add_argument("--depth", type=Path, required=True)
+    p_nrm.add_argument("-o", "--output", type=Path, required=True)
+    p_nrm.add_argument("--image", type=Path, default=None, help="The cover, to add its fine relief.")
+    p_nrm.add_argument("--strength", type=float, default=2.4)
+    p_nrm.add_argument("--blur", type=float, default=2.0)
+
+    p_cp = sub.add_parser("cleanplate", help="Erase a masked part: OpenCV fill, or an image provider's repaint confined to the mask.")
+    p_cp.add_argument("--image", type=Path, required=True)
+    p_cp.add_argument("-o", "--output", type=Path, required=True)
+    p_cp.add_argument("--mask", type=Path, default=None, help="White where to erase (a `matte` mask works).")
+    p_cp.add_argument("--boxes", default="", help="x,y,w,h;... to erase.")
+    p_cp.add_argument("--ellipses", default="", help="cx,cy,rx,ry;... to erase.")
+    p_cp.add_argument("--fill", type=Path, default=None, help="The image provider's repaint; only its masked area is used.")
+    p_cp.add_argument("--method", choices=("telea", "ns"), default="telea")
+    p_cp.add_argument("--radius", type=float, default=6.0)
+    p_cp.add_argument("--dilate", type=int, default=4, help="Grow the mask by px first, to take the part's rim.")
+    p_cp.add_argument("--feather", type=float, default=5.0)
+    p_cp.add_argument("--no-grain", action="store_true", help="Leave the OpenCV fill smooth.")
 
     args = ap.parse_args(argv)
 
@@ -2237,6 +2644,59 @@ def main(argv: list[str] | None = None) -> int:
         rep = audit_loop_motion(frames, fps=rfps, regions=regions, min_median_motion=args.min_median)
         print(json.dumps(rep, indent=2))
         return 0 if rep["status"] == "pass" else 1
+
+    if args.cmd == "review":
+        try:
+            boxes = [parse_box(b) for b in args.crops.split(";") if b.strip()] if args.crops else None
+            rep = review_loop(args.video, args.out_dir, count=args.count, thumb=args.thumb, boxes=boxes, upscale=args.upscale)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
+        print(json.dumps({"status": "pass", "review": str(args.out_dir / "review.json"), "audit": rep["audit"]["status"],
+                          "boxes": rep["boxes"], "next_step": "hand the folder and references/loop-qa.md to a fresh reviewer"}, indent=2))
+        return 0
+
+    if args.cmd in ("depth", "matte"):
+        try:
+            if args.cmd == "depth":
+                res = run_depth(args.server, args.image, args.output, args.model, args.resolution, args.invert, args.sky_clip)
+            else:
+                res = run_matte(args.server, args.image, args.output, parse_box(args.box) if args.box else None,
+                                args.cutout, args.model, args.resolution, args.grow)
+        except Exception as exc:  # unreachable server, missing model, rejected graph: say which, as JSON
+            print(json.dumps({"status": "fail", "error": f"{type(exc).__name__}: {exc}"}, indent=2))
+            return 1
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "normals":
+        import numpy as np
+        from PIL import Image
+
+        try:
+            dim = Image.open(args.depth).convert("L")
+            d = np.asarray(dim, dtype=np.float32) / 255.0
+            detail = None
+            if args.image:
+                detail = fx.load_gray(args.image, dim.size, "Cover")
+            n = fx.normals_from_depth(d, strength=args.strength, blur=args.blur, detail=detail)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(fx.normals_to_image(n)).save(args.output)
+        print(json.dumps({"status": "pass", "output": str(args.output), "convention": "OpenGL, green up"}, indent=2))
+        return 0
+
+    if args.cmd == "cleanplate":
+        try:
+            res = run_cleanplate(args.image, args.output, args.mask, args.boxes, args.ellipses, args.fill,
+                                 args.method, args.radius, args.dilate, args.feather, not args.no_grain)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"status": "fail", "error": str(exc)}, indent=2))
+            return 1
+        print(json.dumps(res, indent=2))
+        return 0
 
     return 2
 

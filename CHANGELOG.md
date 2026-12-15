@@ -4,6 +4,16 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.4] - 2026-12-15
+
+### Added
+
+- **Two more frame-exact loop effects** (`comfyui_video.py composite`; `comfyui-loop-cover.md`):
+  - `spins`: a part of the still turning about a vertical axis, seen side-on (a weathervane on its pole), over a clean plate with that part painted out. It swings out and back or makes whole turns per loop. Wan tends to tilt such a part on flat art instead of turning it.
+  - `rain`: straight rain streaks drawn at the cover's resolution, falling whole cycles per loop, in place of Wan rain, which smears at render size.
+
+---
+
 ## [5.3.3] - 2026-12-15
 
 ### Added

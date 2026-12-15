@@ -15,8 +15,9 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
                  feathered polygon masks, Frame-0 color matching, tail-wrap looping,
                  and optional mathematically synchronized mirror/reflection warps; plus
                  render-free, frame-exact loop effects: `turns` (a masked area turning or
-                 swaying), `lights` (a light and everything it lights flickering on one
-                 curve), `shadows` (a soft shadow crossing the frame) and `hold` (stop-motion)
+                 swaying), `spins` (a part turning about a vertical axis over a clean plate),
+                 `lights` (a light and everything it lights flickering on one curve),
+                 `shadows` (a soft shadow crossing the frame), `rain` and `hold` (stop-motion)
   - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
                  full-song H.264 + AAC MP4 using PyAV (no system `ffmpeg` required)
   - `batch`:     render every shot of `plan.json` in order (hero shots in quality mode,
@@ -978,6 +979,81 @@ def hold_frames(frames: list[Any], hold: int) -> list[Any]:
     return [frames[(i // hold) * hold] for i in range(len(frames))]
 
 
+def spin_scale(cfg: dict[str, Any], frame_idx: int, total_frames: int) -> float:
+    """Horizontal scale of a layer turning about a vertical axis, seen side-on: cos of its angle.
+
+    `motion: "swing"` (default) goes out to `degrees` and back on a cosine ease (180 flips the
+    layer to face the other way at mid-loop); `motion: "spin"` makes `turns` whole turns per loop.
+    """
+    t = frame_idx / float(total_frames)
+    if cfg.get("motion", "swing") == "spin":
+        turns = int(cfg.get("turns", 1))
+        if turns < 1:
+            raise ValueError("A spin's `turns` is a whole number of turns per loop, 1 or more.")
+        angle = 360.0 * turns * t
+    else:
+        angle = float(cfg.get("degrees", 180.0)) * 0.5 * (1.0 - math.cos(2 * math.pi * t))
+    return math.cos(math.radians(angle))
+
+
+def apply_spin(canvas: Any, still: Any, plate: Any, mask: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Turn the masked part of the still about the vertical line x = `axis_x`, over a clean plate.
+
+    The plate is the cover with the turning part painted out; it shows wherever the narrowed or
+    mirrored layer no longer covers. Shade darkens the layer as it turns edge-on (`shade`, 0..1).
+    """
+    import numpy as np
+    from scipy.ndimage import map_coordinates
+
+    h, w, _ = still.shape
+    ax = float(cfg["axis_x"])
+    k = spin_scale(cfg, frame_idx, total_frames)
+    base = canvas * (1.0 - mask) + plate * mask
+    if abs(k) < 1e-3:
+        return base
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    sx = np.clip(ax + (xx - ax) / k, -1, w)
+    coords = [yy, sx]
+    layer = np.stack([map_coordinates(still[..., c], coords, order=1, mode="constant", cval=0.0) for c in range(3)], axis=-1)
+    lmask = map_coordinates(mask[..., 0], coords, order=1, mode="constant", cval=0.0)[..., None]
+    shade = 1.0 - float(cfg.get("shade", 0.25)) * (1.0 - abs(k))
+    return base * (1.0 - lmask) + layer * shade * lmask
+
+
+def rain_layer(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Straight rain streaks, drawn at the cover's resolution, periodic over the loop.
+
+    Each streak falls `cycles` whole frame-heights per loop along `angle` degrees from vertical,
+    so the last frame runs into frame 0. Returns a 0..1 alpha mask.
+    """
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    w, h = size
+    cycles = int(cfg.get("cycles", 6))
+    if cycles < 1:
+        raise ValueError("Rain `cycles` is whole falls per loop, 1 or more.")
+    count = int(cfg.get("count", 300))
+    length = float(cfg.get("length", 28.0))
+    slant = math.tan(math.radians(float(cfg.get("angle", 12.0))))
+    width = int(cfg.get("width", 1))
+    rng = random.Random(int(cfg.get("seed", 3)))
+    span = h + length
+    t = frame_idx / float(total_frames)
+    img = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(img)
+    for _ in range(count):
+        x0, y0 = rng.uniform(-slant * span, w), rng.uniform(0, span)
+        lvl = int(255 * rng.uniform(0.5, 1.0))
+        y = (y0 + cycles * span * t) % span - length
+        x = x0 + slant * y
+        draw.line([(x, y), (x + slant * length, y + length)], fill=lvl, width=width)
+    blur = float(cfg.get("blur", 0.6))
+    if blur > 0:
+        img = img.filter(ImageFilter.GaussianBlur(radius=blur))
+    return (np.asarray(img, dtype=np.float32) / 255.0)[..., None]
+
+
 def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     """Composite isolated regional-crop MP4 clips onto a native-res cover per JSON spec."""
     import numpy as np
@@ -1037,6 +1113,20 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
                 raise ValueError(f"`lit_image` {lit_path.name} is {lit_im.size[0]}x{lit_im.size[1]}; the cover is {size[0]}x{size[1]}.")
             lit = np.asarray(lit_im, dtype=np.float32)
         lights.append((union_mask(size, cfg["areas"]), light_curve(cfg, total_frames), lit))
+    spins = []
+    for cfg in spec.get("spins", []):
+        plate_path = Path(cfg["clean_plate"])
+        if not plate_path.is_absolute():
+            plate_path = (spec_path.parent / plate_path).resolve()
+        plate_im = Image.open(plate_path).convert("RGB")
+        if plate_im.size != base_im.size:
+            raise ValueError(f"`clean_plate` {plate_path.name} is {plate_im.size[0]}x{plate_im.size[1]}; the cover is {size[0]}x{size[1]}.")
+        spin_scale(cfg, 0, total_frames)  # check the motion before rendering anything
+        spins.append((cfg, np.asarray(plate_im, dtype=np.float32), union_mask(size, cfg["areas"])))
+    rains = list(spec.get("rain", []))
+    for cfg in rains:
+        if int(cfg.get("cycles", 6)) < 1:
+            raise ValueError("Rain `cycles` is whole falls per loop, 1 or more.")
     shadows = list(spec.get("shadows", []))
     for cfg in shadows:
         shadow_mask(size, cfg, 0, total_frames)  # check the path before rendering anything
@@ -1047,6 +1137,8 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         still = canvas.copy()
         for cfg, tmask in turns:
             canvas = apply_turn(canvas, still, cfg, tmask, i, total_frames)
+        for cfg, plate, smask_ in spins:
+            canvas = apply_spin(canvas, still, plate, smask_, cfg, i, total_frames)
         for x0, y0, cw, ch, mask, ref_crop, s_m, r_m, gain, rframes in loaded_regions:
             rf = (rframes[i % len(rframes)] - s_m) * gain + r_m
             bg = canvas[y0 : y0 + ch, x0 : x0 + cw] if (sync_warp or turns) else ref_crop
@@ -1061,6 +1153,10 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
             smask = shadow_mask(size, cfg, i, total_frames)
             if smask is not None:
                 canvas = canvas * (1.0 - smask * float(cfg.get("strength", 0.35)))
+        for cfg in rains:
+            alpha = rain_layer(size, cfg, i, total_frames) * float(cfg.get("opacity", 0.35))
+            colour = np.asarray(cfg.get("color", [215, 220, 225]), dtype=np.float32)
+            canvas = canvas * (1.0 - alpha) + colour * alpha
         out_frames.append(canvas)
     out_frames = hold_frames(out_frames, int(spec.get("hold", 1)))
 
@@ -1075,6 +1171,8 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         "turns": len(turns),
         "lights": len(lights),
         "shadows": len(shadows),
+        "spins": len(spins),
+        "rain": len(rains),
         "hold": int(spec.get("hold", 1)),
     }
 
@@ -1459,7 +1557,7 @@ def main(argv: list[str] | None = None) -> int:
     p_fr.add_argument("--out-dir", type=Path, required=True)
     p_fr.add_argument("--count", type=int, default=6)
 
-    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, lights, shadows, hold) onto a full-res still cover.")
+    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, spins, lights, shadows, rain, hold) onto a full-res still cover.")
     p_comp.add_argument("--spec", type=Path, required=True)
     p_comp.add_argument("--output", type=Path, required=True)
 

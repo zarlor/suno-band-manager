@@ -436,6 +436,51 @@ def test_composite_lit_image_blends_toward_the_lit_still_and_hold_applies(tmp_pa
     assert cv.main(["composite", "--spec", str(spec_path), "--output", str(tmp_path / "x.mp4")]) == 1
 
 
+def test_spin_scale_swings_out_and_back_and_whole_spins_close():
+    assert cv.spin_scale({"degrees": 180}, 0, 16) == 1.0
+    assert abs(cv.spin_scale({"degrees": 180}, 8, 16) + 1.0) < 1e-9  # mid-loop: facing the other way
+    assert abs(cv.spin_scale({"motion": "spin", "turns": 1}, 4, 16)) < 1e-9  # a quarter turn: edge-on
+    assert abs(cv.spin_scale({"motion": "spin", "turns": 2}, 16, 16) - 1.0) < 1e-9
+    with pytest.raises(ValueError, match="turns"):
+        cv.spin_scale({"motion": "spin", "turns": 0}, 1, 16)
+
+
+def test_composite_spin_mirrors_the_part_over_its_plate_and_rain_loops(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    from PIL import Image
+
+    still = np.full((64, 64, 3), 100, dtype=np.uint8)
+    still[20:24, 32:56] = [250, 0, 0]  # an arrow pointing right of the axis at x=32
+    Image.fromarray(still).save(tmp_path / "vane.png")
+    Image.new("RGB", (64, 64), (100, 100, 100)).save(tmp_path / "plate.png")
+    spec = {
+        "base_image": "vane.png", "frames": 16,
+        "spins": [{"clean_plate": "plate.png", "axis_x": 32, "degrees": 180, "shade": 0.0,
+                   "areas": [{"polygon": [[32, 18], [58, 18], [58, 26], [32, 26]], "feather": 0}]}],
+        "rain": [{"count": 40, "cycles": 2, "opacity": 0.5, "seed": 5}],
+    }
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        res = cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    assert res["spins"] == 1 and res["rain"] == 1
+    no_rain = dict(spec, rain=[])
+    spec_path.write_text(json.dumps(no_rain), encoding="utf-8")
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(dry=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    dry = captured["dry"]
+    assert dry[0][22, 44, 0] > 240 and dry[0][22, 20, 0] < 120  # frame 0: pointing right
+    assert dry[8][22, 20, 0] > 200 and dry[8][22, 44, 0] < 120  # mid-loop: mirrored to the left, plate behind
+    a0 = cv.rain_layer((64, 64), spec["rain"][0], 0, 16)
+    assert np.allclose(a0, cv.rain_layer((64, 64), spec["rain"][0], 16, 16))  # a whole loop on: the same streaks
+    assert not np.allclose(a0, cv.rain_layer((64, 64), spec["rain"][0], 3, 16))
+    bad = dict(spec, spins=[dict(spec["spins"][0], clean_plate="missing.png")])
+    spec_path.write_text(json.dumps(bad), encoding="utf-8")
+    assert cv.main(["composite", "--spec", str(spec_path), "--output", str(tmp_path / "x.mp4")]) == 1
+
+
 pytest.as_unittest(globals(), "ComfyUIVideoTest")
 
 

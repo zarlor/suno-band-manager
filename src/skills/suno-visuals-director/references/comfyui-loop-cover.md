@@ -26,7 +26,7 @@ Treat frame 0 and the last frame as the same frame, and choose the method that f
 ## Start-frame hygiene, prompt physics and flashes
 
 - **Clean frame 0 first.** Wan 2.2 treats high-contrast details in the start frame as permanent scenery: a frozen splash crown, a painted lightning bolt or static rain streaks never leave. Remove them from a working copy of the cover so transient events can fire mid-loop and vanish back to frame 0.
-- **Fine rain is lost at low resolution.** Wan 2.2 rain rendered at `640×640` read as compression artifacts; a straight-down procedural rain layer composited over the loop at the cover's native resolution showed. A Veo web render from the same still ignored a `1:1` framing request and did no better (LOCAL, n=1, 2026-12-12).
+- **Fine rain is lost at low resolution.** Wan 2.2 rain rendered at `640×640` read as compression artifacts; a straight-down procedural rain layer composited over the loop at the cover's native resolution showed (`composite`'s `rain`). A Veo web render from the same still ignored a `1:1` framing request and did no better (LOCAL, n=1, 2026-12-12).
 - **Add flashes after rendering, not in the prompt.** Video diffusion stretches a prompted lightning strike, muzzle flash or strobe into a 2–3 s slow-motion ribbon that bends with the clouds. Instead:
   - render the scene with no flash in the prompt (`97` frames, then `loop-cut`);
   - lift the painted flash from the original cover: `flash-extract --original <cover> --clean <cleaned-cover> --box x,y,w,h -o flash.png` (the strike zone; or author a clean RGB flash PNG);
@@ -50,11 +50,13 @@ Wan 2.2's spatial self-attention bleeds poses between similar figures in one fra
 Some motion needs no Wan render at all. `composite` draws it from the still, periodic over the loop's `frames`, so the last frame runs straight into frame 0. Add these blocks to a spec, alone or beside `regions`. Areas are `{"polygon": [[x, y], ...]}` or `{"ellipse": [cx, cy, rx, ry]}` with a `feather` in px.
 
 - **`turns`:** an area of the still turning about `center`. `"motion": "turn"` (default) turns `degrees` per loop and dissolves back to its start angle, so it keeps turning one way. A turn by the subject's own symmetry (180 for a two-armed spiral) takes `"dissolve": false`. `"motion": "sway"` swings `±degrees` instead.
+- **`spins`:** a part of the still turning about the vertical line `axis_x`, seen side-on, such as a weathervane on its pole. It narrows toward the axis and opens out mirrored, which Wan rarely manages on flat art (it tilts the part instead). It needs a `clean_plate`: the cover with that part painted out, made with the image provider, which shows where the turning part no longer covers. `"motion": "swing"` (default) goes out to `degrees` and back (`180` faces the other way at mid-loop); `"motion": "spin"` makes whole `turns` per loop. `shade` darkens it edge-on.
 - **`lights`:** one level curve over every area a light reaches: the bulb or tube, its glow, its pool on the ground, its reflections in glass. They then flicker as one; a light that flickers alone looks pasted on. `hum` wobbles the level between `base` and `base - depth` (`0.10–0.15` for a neon hum), using whole `cycles` per loop. `events` and `random_events` set the level outright for a few frames (a dip, a sputter). Without `lit_image` the areas are multiplied by the level. With `lit_image` (the same cover with that light on) they blend toward it, which lights a dark tube: set `base: 0` and let the events sputter it.
 - **`shadows`:** a soft ellipse (`size`, `softness`, `strength`) crossing along `path` during `window`, such as a cloud passing the sun. Both path ends must leave it wholly off frame; the script refuses one that would pop in.
+- **`rain`:** straight streaks drawn at the cover's resolution, falling whole `cycles` per loop at `angle` degrees from vertical (`count`, `length`, `opacity`, `seed`). Use it instead of prompting Wan for rain, which smears at render size, and paint frozen streaks out of frame 0 first.
 - **`hold`:** each frame shows `hold` times (`2` is stop-motion "on twos"). `frames` must be a multiple of it.
 
-Order: turns, then video regions, then lights (so a flicker also dims animated regions in its areas), then shadows, then hold. The `audit` and contact-sheet gates below still apply.
+Order: turns and spins, then video regions, then lights (so a flicker also dims animated regions in its areas), then shadows, then rain, then hold. The `audit` and contact-sheet gates below still apply.
 
 ## Two review gates before the user sees it
 

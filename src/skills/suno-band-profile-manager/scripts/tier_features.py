@@ -14,7 +14,9 @@ consequences of each tier live in references/profile-schema.md "Tier gates".
 
 Last validated against Suno: 2026-09-12 (v6 family launched 2026-09-09 and
 retired every earlier model; v6 Controls panel; Studio 2.0; download caps
-and ToS effective 2026-09-03; three-mode stem separation).
+and ToS effective 2026-09-03; three-mode stem separation). Model lists
+updated 2026-12-14: v6.1 and v6.1-wild on the paid plans (Suno's help and
+pricing pages); Suno names no default, so default_model stays v6.
 """
 
 import argparse
@@ -140,7 +142,7 @@ TIER_FEATURES = {
             f"7 total lifetime trial downloads, personal and non-commercial (from {DOWNLOAD_LIMITS_EFFECTIVE})",
         ],
         "unavailable": [
-            "v6 and v6-wild (Pro/Premier)",
+            "v6, v6-wild, v6.1 and v6.1-wild (Pro/Premier)",
             "Commercial use",
             "Personas (consistent style reuse)",
             "Voices (clone creation and use in generation)",
@@ -193,7 +195,7 @@ TIER_FEATURES = {
     },
     "pro": {
         "available": [
-            "v6 and v6-wild, plus v6-mini (every pre-v6 model retired 2026-09-09)",
+            "v6.1 and v6.1-wild (2026-12-14), v6 and v6-wild, plus v6-mini (every pre-v6 model retired 2026-09-09)",
             "2,500 credits/month (~500 songs)",
             "Commercial use — for outputs obtained as a permitted download",
             "Personas (still supported; they live inside the Voices menu)",
@@ -228,7 +230,7 @@ TIER_FEATURES = {
             "Advanced Split stems (~100 instruments)",
             "Unlimited Studio downloads (Studio exports are exempt from the monthly cap)",
         ],
-        "models": ["v6", "v6-wild", "v6-mini"],
+        "models": ["v6", "v6-wild", "v6.1", "v6.1-wild", "v6-mini"],
         "default_model": "v6",
         "legacy_models": [],
         "retired_models": RETIRED_MODELS_LIST,
@@ -268,7 +270,7 @@ TIER_FEATURES = {
     },
     "premier": {
         "available": [
-            "v6 and v6-wild, plus v6-mini (every pre-v6 model retired 2026-09-09)",
+            "v6.1 and v6.1-wild (2026-12-14), v6 and v6-wild, plus v6-mini (every pre-v6 model retired 2026-09-09)",
             "10,000 credits/month (~2,000 songs)",
             "Commercial use — for outputs obtained as a permitted download",
             "Personas (still supported; they live inside the Voices menu)",
@@ -302,7 +304,7 @@ TIER_FEATURES = {
             f"60 downloads per month (from {DOWNLOAD_LIMITS_EFFECTIVE}), plus unlimited Studio exports",
         ],
         "unavailable": [],
-        "models": ["v6", "v6-wild", "v6-mini"],
+        "models": ["v6", "v6-wild", "v6.1", "v6.1-wild", "v6-mini"],
         "default_model": "v6",
         "legacy_models": [],
         "retired_models": RETIRED_MODELS_LIST,

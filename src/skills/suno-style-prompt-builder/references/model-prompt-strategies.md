@@ -446,7 +446,7 @@ This is the core counter-genre problem. Default Weirdness (50-55) quietly normal
 
 ### One Shared Audio Influence on Covers and Extends With a Voice (LOCAL, v6)
 
-`audio-covers-create` and `audio-extensions-create` expose one `audio_influence` slider that governs both the source track's fidelity and the `voice_id` likeness. Raising it holds the Voice tighter and pulls the source vocal's character (its rasp or grit) tighter too; lowering it loosens both, with likeness drifting below about 70% and turning robotic below about 40%. Keep it at the Voice's v6 standard (about 85%) rather than lowering it for a cleaner Voice: steer softer delivery with Style Influence (75–80%) and non-raspy metatags, or cover an instrumental stem with `voice_id` at 85% (or cut fresh) to decouple the source vocal.
+`audio-covers-create` and `audio-extensions-create` expose one `audio_influence` slider that governs both the source track's fidelity and the `voice_id` likeness. Raising it holds the Voice tighter and pulls the source vocal's character (its rasp or grit) tighter too; lowering it loosens both, with likeness drifting below about 70% and turning robotic below about 40%. Keep it at the Voice's v6 standard (about 85%) rather than lowering it for a cleaner Voice: steer softer delivery with Style Influence (75–80%) and non-raspy metatags, or cover an instrumental stem with `voice_id` at 85% (or cut fresh) to decouple the source vocal. Low Audio Influence can also cost the lyrics: a Voice Extend at 55% sang only wordless "ooooohs", with or without `vocal` tokens in Exclude, and sang its lyrics at 85% (LOCAL, n=1, 2026-12-11).
 
 ### Multi-Act Extend Chains (LOCAL, v6)
 
@@ -455,6 +455,7 @@ When one pass resists a 2× tempo change or a sharp palette swap (brass acts aga
 - **Cut `continue_at` right after the final sung word ends,** never deep inside an instrumental outro tail: extending inside a tail dropped all the lyrics.
 - **Start a new vocal movement with `duration` on Auto and the full lyrical mass:** a short `duration` (45–50 s) with six lines or fewer right after a vocal climax came back as an outro vamp of wordless "ooooohs".
 - **Run the free `audio-full-song` after every link** to check each seam before building the next act.
+- **Expect a ritardando at the end of a tempo-link Extend:** one slowed into its last bars on both takes (LOCAL, n=1, 2026-12-11). Plan the next act around it; with both takes alike, prompting against it looked like fighting Suno.
 
 Replace Section repairs a vocal artifact inside a steady groove but fails across 2× tempo jumps or hard Extend seams (LOCAL). A finished chain's seams can be welded with a high-influence self-Cover ("Cover Feature").
 

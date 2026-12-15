@@ -26,6 +26,7 @@ Treat frame 0 and the last frame as the same frame, and choose the method that f
 ## Start-frame hygiene, prompt physics and flashes
 
 - **Clean frame 0 first.** Wan 2.2 treats high-contrast details in the start frame as permanent scenery: a frozen splash crown, a painted lightning bolt or static rain streaks never leave. Remove them from a working copy of the cover so transient events can fire mid-loop and vanish back to frame 0.
+- **Fine rain is lost at low resolution.** Wan 2.2 rain rendered at `640×640` read as compression artifacts; a straight-down procedural rain layer composited over the loop at the cover's native resolution showed. A Veo web render from the same still ignored a `1:1` framing request and did no better (LOCAL, n=1, 2026-12-12).
 - **Add flashes after rendering, not in the prompt.** Video diffusion stretches a prompted lightning strike, muzzle flash or strobe into a 2–3 s slow-motion ribbon that bends with the clouds. Instead:
   - render the scene with no flash in the prompt (`97` frames, then `loop-cut`);
   - lift the painted flash from the original cover: `flash-extract --original <cover> --clean <cleaned-cover> --box x,y,w,h -o flash.png` (the strike zone; or author a clean RGB flash PNG);

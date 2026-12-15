@@ -12,13 +12,15 @@ When Suno adds a new model or changes limits, update HERE ONLY.
 # model the same day: a retired model can no longer generate, but songs made on
 # it stay playable, and older profiles, songbook entries, and feedback records
 # still name it — so retired names stay VALID (recognized), just not CURRENT.
-CURRENT_MODELS = frozenset({"v6", "v6-wild", "v6-mini"})
+# v6.1 and v6.1-wild joined on 2026-12-14 beside the v6 three (Suno's help and
+# pricing pages); the MCP's account-usage listed both labels that day.
+CURRENT_MODELS = frozenset({"v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"})
 RETIRED_MODELS = frozenset({
     "v4.5-all", "v4 Pro", "v4.5 Pro", "v4.5+ Pro", "v5 Pro", "v5.5 Pro"
 })
 MODEL_RETIREMENT_DATE = "2026-09-09"
 VALID_MODELS = CURRENT_MODELS | RETIRED_MODELS
-DEFAULT_MODEL = "v6"  # Pro/Premier default; v6-wild is the exploratory sibling
+DEFAULT_MODEL = "v6"  # Pro/Premier default; v6-wild is the exploratory sibling. Suno names no default since v6.1 (2026-12-14).
 
 # Tier definitions
 VALID_TIERS = frozenset({"free", "pro", "premier"})
@@ -27,11 +29,14 @@ FREE_TIER_MODEL = "v6-mini"
 
 # Style prompt character limits per model. The v6 family keeps the 1,000-char
 # style field (day-one vendor testing, 2026-09-09) — like every figure here,
-# community-attested rather than documented by Suno.
+# community-attested rather than documented by Suno. v6.1 and v6.1-wild are
+# assumed to keep it (unverified, 2026-12-14).
 STYLE_PROMPT_LIMITS = {
     "v6": 1000,
     "v6-wild": 1000,
     "v6-mini": 1000,
+    "v6.1": 1000,
+    "v6.1-wild": 1000,
     # retired models (still recognized for older records)
     "v4 Pro": 200,
     "v4.5-all": 1000,

@@ -72,7 +72,7 @@ class TestSunoConstants(unittest.TestCase):
         self.assertIn("v5.5 Pro", RETIRED_MODELS)
 
     def test_v6_family_is_current(self):
-        self.assertEqual(CURRENT_MODELS, frozenset({"v6", "v6-wild", "v6-mini"}))
+        self.assertEqual(CURRENT_MODELS, frozenset({"v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"}))
         self.assertEqual(MODEL_RETIREMENT_DATE, "2026-09-09")
 
     def test_current_and_retired_are_disjoint(self):
@@ -95,6 +95,8 @@ class TestPlatformLimitValues(unittest.TestCase):
             "v6": 1000,
             "v6-wild": 1000,
             "v6-mini": 1000,
+            "v6.1": 1000,
+            "v6.1-wild": 1000,
             "v4 Pro": 200,
             "v4.5-all": 1000,
             "v4.5 Pro": 1000,
@@ -104,7 +106,7 @@ class TestPlatformLimitValues(unittest.TestCase):
         })
 
     def test_current_models_take_a_1000_character_style_prompt(self):
-        for model in ("v6", "v6-wild", "v6-mini"):
+        for model in ("v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"):
             with self.subTest(model=model):
                 self.assertEqual(STYLE_PROMPT_LIMITS[model], 1000)
         self.assertEqual(STYLE_PROMPT_LIMITS[DEFAULT_MODEL], 1000)

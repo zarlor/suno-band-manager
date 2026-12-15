@@ -74,10 +74,10 @@ except ImportError as exc:
 
 # Exclude Styles works best at 2-3 items; above this the notice fires.
 EXCLUSION_ITEM_NOTICE = 3
-# Repeating 'vocal'/'vocals' 4+ times across Exclude Styles suppresses articulated
-# singing into wordless vocalizations ('ooooohs') on v6, especially on Extends
-# (LOCAL, n=4 takes, 2026-12-11). Threshold 4 avoids colliding with the 3-phrase
-# CHOIR_FAMILY group ('backing vocals, gang vocals, layered vocals').
+# Advisory only: 4+ 'vocal'/'vocals' tokens in Exclude Styles have no proven effect.
+# A v6 Voice Extend that sang only 'ooooohs' still sang none with every token removed
+# at Audio Influence 55, and sang its lyrics at 85 (LOCAL, n=1, 2026-12-11). Threshold 4
+# avoids colliding with the 3-phrase CHOIR_FAMILY group ('backing vocals, gang vocals, layered vocals').
 VOCAL_EXCLUDE_TOKEN_RE = re.compile(r"\bvocals?\b", re.IGNORECASE)
 VOCAL_EXCLUDE_SPAM_THRESHOLD = 4
 
@@ -695,13 +695,15 @@ def validate_exclusion_prompt(text: str) -> list[dict]:
     vocal_token_hits = VOCAL_EXCLUDE_TOKEN_RE.findall(text)
     if len(vocal_token_hits) >= VOCAL_EXCLUDE_SPAM_THRESHOLD:
         findings.append({
-            "severity": "medium",
+            "severity": "low",
             "category": "trigger",
             "issue": (f"Exclude Styles repeats 'vocal'/'vocals' {len(vocal_token_hits)} times. "
-                      "Stacking 4+ vocal-token excludes suppresses articulated singing into wordless "
-                      "vocalizations ('ooooohs') on v6, especially on Extends."),
-            "fix": ("Replace vocal-token phrasing with non-vocal-token excludes (e.g. "
-                    "'harmonies, choir, harsh screaming, tinny distortion' instead of repeating 'vocal'/'vocals')."),
+                      "Whether that costs sung lyrics is unproven: on a v6 Voice Extend that sang only "
+                      "wordless 'ooooohs', removing the tokens didn't help and raising Audio Influence "
+                      "from 55 to 85 did (n=1)."),
+            "fix": ("If an Extend with a Voice sings no lyrics, raise Audio Influence toward the Voice's "
+                    "v6 standard (about 85) first. Non-vocal-token excludes ('harmonies, choir, harsh "
+                    "screaming, tinny distortion') remain the cautious wording."),
             "data": {"vocal_token_count": len(vocal_token_hits), "threshold": VOCAL_EXCLUDE_SPAM_THRESHOLD},
         })
 

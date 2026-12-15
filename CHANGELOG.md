@@ -4,11 +4,11 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
-## [5.3.0] — Unreleased (draft)
+## [5.3.0] - 2026-12-14
 
 BMad v7.2 alignment, from a Smithy review of the module, its agent and its six skills. The skills now follow the v7.2 layout and standards. Mac's sanctum holds only what he learns, and five cuts that might have dropped behaviour were measured before they were made. Standalone use without BMad stays supported, as a recorded exception.
 
-It also carries the Suno v6.1 research sweep (2026-12-14): what v6.1 changes, checked against official sources and the community, and a general check of the module's prompting guidance.
+It also carries the Suno v6.1 research sweep (2026-12-14): what v6.1 changes, checked against official sources and the community, the module's first v6.1 tests, and v6 findings from earlier sessions that had not been written down. Every v6.1 verdict here is first-day and preliminary.
 
 ### Added
 
@@ -62,7 +62,18 @@ It also carries the Suno v6.1 research sweep (2026-12-14): what v6.1 changes, ch
 
 ### Suno v6.1 — research
 
-- *(In progress: the 2026-12-14 sweep's findings and any reference changes land here.)*
+- **Suno MCP playlists** (`suno-agent-band-manager`, `references/SUNO-REFERENCE.md` → Suno MCP → Playlists): the connector reads a playlist in its order but always adds a song at the end and can't move one, so a song goes to a set slot by rebuilding the playlist (save the order, remove from the slot down, add the song, re-add the rest, read it back). Sources graded; unknowns stated.
+- **v6.1 and v6.1-wild** (`SUNO-REFERENCE.md` → "Platform Changes — 2026-12-14"): what Suno says changed (fidelity, late-song quality, stems, adherence to longer prompts, bracketed "production cues", MIDI); five models on Pro, Premier and Platinum, with Free on v6-mini; no default model named; what Suno doesn't state (slider changes, Voice and Cover support, character limits). Staff call it a fine-tune of v6 and advise starting with shorter prompts. The community's first day is graded and split on every point that matters. "There's no v6.1" is marked superseded, and the model table gains both rows.
+- **The validators, tier features and MCP builder accept `v6.1` and `v6.1-wild`;** the package default stays `v6`. Mac keeps a band on v6 until the owner's own tests are in, and offers v6.1 as a second option.
+- **First local v6.1 results** (LOCAL, one Pro account, n=1 each): Covers resent with only the model changed sounded crisper and more dynamic, with a little more echo on the vocals; a Voice made from the user's own singing still sounded like them. Bracketed diction cues that never closed a held word's final consonant on v6 did so faintly on one of two v6.1 takes.
+- **v6 findings from earlier sessions that had not been written down,** each LOCAL, n=1:
+  - Tags (`metatag-reference.md`): `[Silence]` reads as a breath for the singer and doesn't stop the band, and a "drums stop" break kept the drums; "acapella" and "soft" vocal tags can slide into a whisper; excluding a delivery overshoots into its opposite, and `[Whispered]` added repeats.
+  - Suno's lyric filter rejected a bare repeated common word in Extend lyrics, hyphen and space variants included; a phonetic respelling passed.
+  - Style wording: removing an instrument's mention tucked it better than "tucked" wording did.
+  - Covers: a Cover of a take whose sung lines differ from its lyric sheet garbled its ending. Check the source's sung lines by ear or by transcription first.
+  - Editing: a second ending-trim case, where a trim on a joined clip added a repeat; tempo-link Extends slowed at their end.
+  - Suno MCP: no read tool returns a caption (`metadata.description` is the edit prompt), but `audio-edit` writes one.
+  - Visuals: an animated cover made in Suno's app can't be downloaded and is lost when the song is replaced; try fresh prompts before editing a near-miss cover; rain rendered at low resolution is lost to compression, so composite it at native size. Visuals sit under Workspaces in the web UI.
 
 ### Removed
 
@@ -72,6 +83,7 @@ It also carries the Suno v6.1 research sweep (2026-12-14): what v6.1 changes, ch
 
 ### Fixed
 
+- **A Voice Extend that sings no lyrics:** the likelier cause is low Audio Influence on the Voice (lyrics came back at 85), not "vocal" in Exclude Styles, which is unproven (LOCAL, n=1). The style builder's check on a "vocal" exclude is now advisory (`low`), and its message points to Audio Influence first.
 - `loudness.py` returns no integrated loudness for clips shorter than the meter's block, instead of raising.
 - `verify_audio_files.py` reports an unreadable playlist as a finding.
 - `upgrade_sanctum.py` declares pyyaml, so it runs on its own.

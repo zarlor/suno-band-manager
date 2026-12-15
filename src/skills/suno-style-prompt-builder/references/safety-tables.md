@@ -83,6 +83,7 @@ Words Suno interprets literally or associates with unintended instruments/genres
 | `lone clean electric guitar arpeggio`, `sparse clean guitar decay`, `bare and unhurried`, `austere` (in metal) | Injects Ambient / New Age spaciness into metal (LOCAL, v6) | Use dry palm-muted low chords + muted bass to keep rock/metal grit in quiet passages; exclude `ambient, new age, clean guitar arpeggios` when a heavy prompt risks the pull |
 | `jazzy` (even `jazzy drum fills` beside `prog-metal`) | Modern jazz / jazz-fusion / clean New Age arpeggios, not NOLA trad jazz, NOLA funk or melodic metal tom rolls (LOCAL, v6) | Use concrete craft (`melodic tom-led fills`, `dry low-gain crunch power chords`); exclude `jazz, jazz fusion` when a prog or heavy prompt risks the pull |
 | bare `accordion` | Heavy mix dominance (LOCAL, v5.5) | Demote late in prompt to `subtle accordion accents` or `occasional accordion jabs` |
+| `tucked` (or similar) on an instrument already too strong | Stays too strong: the mention keeps it present (LOCAL, v6, n=1, 2026-12-12) | Remove the instrument's mention from the style, with no exclude: that tucked it where the softer wording didn't. Exclude it only when it must go |
 | `Rhodes` + `trumpet` + `congas` + `tropical rock` | Jazz drift (LOCAL, v5.5) | Separate the jazz-associated combo or reinforce rock rhythm instruments |
 | `swamp rock` + `clavinet` + `brass` | '70s funk/soul drift (LOCAL, v5.5) | Keep guitars dominant and demote clavinet/brass to subtle accents |
 

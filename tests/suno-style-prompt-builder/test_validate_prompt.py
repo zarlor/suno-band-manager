@@ -138,7 +138,7 @@ class TestValidateStylePrompt(unittest.TestCase):
                           if "no obvious genre keyword" in f["issue"].lower()])
 
     def test_current_models_limit_is_1000_at_the_boundary(self):
-        for model in ("v6", "v6-wild", "v6-mini"):
+        for model in ("v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"):
             at = validate_prompt.validate_style_prompt("rock " + "x" * 995, model=model)
             over = validate_prompt.validate_style_prompt("rock " + "x" * 996, model=model)
             self.assertFalse([f for f in at if f["severity"] == "critical"], model)
@@ -1151,7 +1151,7 @@ class TestModelCheck(unittest.TestCase):
         return [f for f in report["findings"] if f["category"] == "model"]
 
     def test_current_model_passes(self):
-        for model in ("v6", "v6-wild", "v6-mini"):
+        for model in ("v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"):
             report = validate_prompt.validate_package({"model": model, "style_prompt": "indie rock, warm vocal"})
             self.assertFalse(self._models(report))
 
@@ -1363,14 +1363,16 @@ class TestDynamicPianoTrigger(unittest.TestCase):
 
 
 class TestVocalExcludeSpam(unittest.TestCase):
-    """Stacking 4+ 'vocal'/'vocals' tokens in Exclude Styles suppresses sung lyrics on v6."""
+    """4+ 'vocal'/'vocals' tokens in Exclude Styles get an advisory note; the lyric-loss cause is unproven."""
 
-    def test_four_or_more_vocal_tokens_flagged_medium(self):
+    def test_four_or_more_vocal_tokens_flagged_low_advisory(self):
         excl = "vocal harmonies, backing vocals, layered vocals, distorted vocals, lo-fi vocal, screaming vocals"
         findings = validate_prompt.validate_exclusion_prompt(excl)
         found = [f for f in findings if f["category"] == "trigger" and "repeats 'vocal'/'vocals'" in f["issue"]]
         self.assertEqual(len(found), 1)
-        self.assertEqual(found[0]["severity"], "medium")
+        self.assertEqual(found[0]["severity"], "low")
+        self.assertIn("unproven", found[0]["issue"])
+        self.assertIn("Audio Influence", found[0]["fix"])
         self.assertEqual(found[0]["data"]["vocal_token_count"], 6)
 
     def test_choir_family_three_vocal_tokens_not_flagged(self):

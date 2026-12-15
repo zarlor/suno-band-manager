@@ -166,6 +166,16 @@ class Build(unittest.TestCase):
         self.assertEqual(mod.build_calls(pkg(model="v6-wild"), ["v6-mini"])[1], 1)
         self.assertEqual(mod.build_calls(pkg(), ["v6-mini", "v6", "v6-wild"])[1], 0)
 
+    def test_v61_labels_go_out_as_named(self):
+        # account-usage's allowed_models on a Pro account, 2026-12-14
+        allowed = ["v6-mini", "v6", "v6-wild", "v6.1", "v6.1-wild"]
+        for model in ("v6.1", "v6.1-wild"):
+            with self.subTest(model=model):
+                out, code = mod.build_calls(pkg(model=model), allowed)
+                self.assertEqual(code, 0)
+                self.assertEqual(out["calls"][0]["arguments"]["model"], model)
+        self.assertEqual(mod.build_calls(pkg(model="v6.1"), ["v6-mini", "v6", "v6-wild"])[1], 1)
+
     def test_limits_at_and_over(self):
         at = "a" * 1000
         out, code = mod.build_calls(pkg(style_prompt=at))

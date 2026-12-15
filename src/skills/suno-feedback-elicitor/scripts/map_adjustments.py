@@ -725,7 +725,7 @@ Input JSON schema:
     tier (string) - User's Suno tier (free, pro, premier) — affects slider recommendations;
                     when absent, slider moves come back as tier-conditional (sliders.tier = "unknown")
     original_style_prompt (string) - Current style prompt; enables model-specific overflow validation
-    model (string) - Suno model (v6, v6-wild, v6-mini; retired names keep their old limits) for overflow validation
+    model (string) - Suno model (v6, v6-wild, v6.1, v6.1-wild, v6-mini; retired names keep their old limits) for overflow validation
 
   (CLI flags --style-prompt / --model override the JSON keys above.)
 
@@ -784,7 +784,7 @@ Example:
     )
     parser.add_argument(
         "--model",
-        help="Suno model (v6, v6-wild, v6-mini; retired names still recognized) — sets the style-prompt char "
+        help="Suno model (v6, v6-wild, v6.1, v6.1-wild, v6-mini; retired names still recognized) — sets the style-prompt char "
         "limit for overflow validation (overrides 'model' in the input JSON)",
     )
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output to stderr")

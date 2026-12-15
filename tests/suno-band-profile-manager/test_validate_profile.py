@@ -671,7 +671,7 @@ class TestDocsDirAndModels(TmpPathTestCase):
 
     def test_v6_family_profiles_are_clean(self):
         tmp_path = self.tmp_path
-        for model in ("v6", "v6-wild", "v6-mini"):
+        for model in ("v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"):
             data = {**VALID_PROFILE, "tier": "pro", "model_preference": model}
             result = validate_profile(write_profile(tmp_path, data))
             self.assertFalse(any(f.get("location", {}).get("field") == "model_preference"

@@ -46,6 +46,8 @@ class TestTierFeatures(unittest.TestCase):
         self.assertIs(result["studio_available"], False)
         self.assertIn("v6", result["models"])
         self.assertIn("v6-wild", result["models"])
+        self.assertIn("v6.1", result["models"])
+        self.assertIn("v6.1-wild", result["models"])
         self.assertEqual(result["default_model"], "v6")
         self.assertGreaterEqual(len(result["unavailable"]), 1)  # Studio and related
 
@@ -55,6 +57,8 @@ class TestTierFeatures(unittest.TestCase):
         self.assertIs(result["sliders_available"], True)
         self.assertIs(result["studio_available"], True)
         self.assertEqual(len(result["unavailable"]), 0)  # Everything available
+        self.assertIn("v6.1", result["models"])
+        self.assertIn("v6.1-wild", result["models"])
 
     def test_studio_is_premier_only(self):
         """Studio 2.0 did not move any capability down to Pro."""

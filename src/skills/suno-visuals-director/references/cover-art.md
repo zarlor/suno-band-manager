@@ -7,7 +7,7 @@ A cover is generated locally, approved by the user, then uploaded to Suno for `0
 Read the whole lyric (songbook entry in `{songbook_folder}`) and the band's visual DNA (profile in `{band_profiles_folder}`) first; titles alone invert themes.
 
 - **New song:** pitch 3–4 distinct concepts in varied artistic styles, each grounded in the lyric's meaning, and wait for the user's pick.
-- **Re-cut or Cover replacement:** ask whether to keep the existing art or see 3–4 fresh concepts. Keep inherited art only when the user says so.
+- **Re-cut or Cover replacement:** ask whether to keep the existing art or see 3–4 fresh concepts. Keep inherited art only when the user says so. Before the replacement, warn when the song has an animated cover made in Suno's app: it can't be downloaded and `visuals-library` doesn't list it, so the replacement loses it (LOCAL, 2026-12-12).
 - **Bulk batch the user asked for:** skip pitching for those songs only; later songs get the pitch again.
 - **Same poem across bands:** make each band's cover visibly distinct, so listeners and the artist can tell the versions apart at a glance.
 - **User likes two forms:** make both.
@@ -21,6 +21,8 @@ uv run "{skill-root}/scripts/external_frames.py" cover --title "<title>" --promp
 ```
 
 Suno's own `image-1`/`image-2`/`image-4` are the alternative when the user asks for them; those cost Visuals credits, so show the cost first. Show the saved file path (and the image when the host can) and wait for the user's approval before uploading anything to Suno.
+
+When a generated cover misses, try two fresh prompts before editing the near miss, then make small edits on the fresh pick; the user may still choose edit or fresh per image (LOCAL, n=1, 2026-12-10).
 
 ## 3. Image providers: who pays, and how each host gets an image
 

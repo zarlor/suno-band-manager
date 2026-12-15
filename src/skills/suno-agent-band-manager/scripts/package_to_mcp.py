@@ -31,7 +31,7 @@ assemble  --style STYLE.json [--lyrics LYRICS] [--input INPUT.json] [--save-to N
     under the settings key names). A builder return with status "blocked", or
     lyrics_ready without lyrics, exits 1.
 
-build   PACKAGE.json | -   [--allowed-models v6,v6-wild]
+build   PACKAGE.json | -   [--allowed-models v6,v6-wild,v6.1,v6.1-wild]
 build   --style STYLE.json [--lyrics LYRICS] [--input INPUT.json] [--allowed-models ...]
     One `audio-create` call per style the package holds: the primary, then each wild
     card (every call makes two songs). The package is the builder's success JSON

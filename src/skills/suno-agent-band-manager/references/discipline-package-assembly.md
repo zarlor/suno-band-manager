@@ -12,6 +12,8 @@ The core rule — the pipeline skills build every package, the why, the Create-s
 
 **Shared `audio_influence` slider on `v6` Cover + Voice (`audio-covers-create` / `audio-extensions-create` + `voice_id`).** Suno exposes only ONE `audio_influence` slider governing **both** source-track fidelity and `voice_id` likeness simultaneously. Cranking it up holds the Voice clone tighter *and* pulls original vocal grit/phrasing from the covered track tighter; dropping it down loosens the source vocal *and* simultaneously loosens Voice likeness (drift below ~70%, robotic below ~40%). Never recommend dropping `audio_influence` to get a cleaner Voice on a Cover — keep `audio_influence` anchored at the Voice's v6 standard (`~85%`), steer softer delivery via `Style Influence` (`70–80%`) and clean non-raspy metatags, or cover the source's **instrumental stem** with `voice_id` at `85%` (or generate fresh) to decouple source vocal bleed cleanly.
 
+**A Cover's lyrics are the lines the source sang.** A Cover sent with a sheet one line short of what its source take sang garbled its ending (LOCAL, n=1, v6, 2026-12-12). Before sending a Cover, compare the take's sung lines with its sheet and send the lines as sung. Suno's free `audio-lyrics-alignment` forces the sheet onto the audio, so an extra sung line shows only as a misplaced timing; the owner's ear or the suno-feedback-elicitor's Whisper transcription reads what was sung.
+
 **Signs the pipeline was skipped** — any of these in a draft means rebuilding from the skills' output, not patching the draft:
 
 - No Title field. The skills' contracts include it; hand-built packages forget it.

@@ -63,6 +63,7 @@ Usage:
     uv run external_frames.py generate --plan plan.json --provider manual
     uv run external_frames.py generate --plan plan.json --provider gemini --shots shot-01,shot-11
     uv run external_frames.py cover --title "Harbor Lights" --prompt "..." --out-dir docs/covers/my-band
+    uv run external_frames.py cover --title "..." --prompt "..." --reference face.jpg --provider agy
     uv run external_frames.py scan --plan plan.json --frames-dir frames/
     uv run external_frames.py scan --cover docs/covers/my-band/harbor-lights-cover.png --song-ids <uuid>
 
@@ -92,7 +93,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_NAME = "external-frames"
-VERSION = "1.1.0"
+VERSION = "1.3.0"
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # Suno visuals-upload-create image cap (10 MB)
 DEFAULT_TIMEOUT_SECONDS = 120
@@ -155,6 +156,27 @@ def _load_json(path: Path, label: str) -> dict[str, Any]:
     if "shots" not in data and isinstance(data.get("metrics"), dict):
         return data["metrics"]
     return data
+
+
+def windows_path(path: Path) -> str | None:
+    r"""The path a Windows user opens a file at, when this runs inside WSL; else None.
+
+    Asks `wslpath -w`, which knows the real distro name: a hand-typed
+    `\\wsl.localhost\<distro>\` prefix with the wrong name doesn't open.
+    """
+    if not os.environ.get("WSL_DISTRO_NAME"):
+        return None
+    wslpath = shutil.which("wslpath")
+    if not wslpath:
+        return None
+    try:
+        out = subprocess.run(
+            [wslpath, "-w", str(Path(path).resolve())],
+            capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out or None
 
 
 def _slugify(name: str) -> str:
@@ -229,17 +251,26 @@ def generate_via_agy(
     model: str | None = None,
     timeout: int = 600,
     agy_bin: str | None = None,
+    ref_images: list[Path] | None = None,
 ) -> tuple[bytes, str]:
     """Draw one image with Antigravity's image generation, driving `agy -p`
     headless in an empty folder (so no project instructions load), and return
-    its bytes. Raises RuntimeError when agy is missing, fails or saves nothing."""
+    its bytes. Reference images are named by absolute path for agy to open.
+    Raises RuntimeError when agy is missing, fails or saves nothing."""
     exe = agy_bin or os.environ.get("SUNO_AGY_BIN") or shutil.which("agy")
     if not exe:
         raise RuntimeError("`agy` (Antigravity CLI) not found on PATH.")
     with tempfile.TemporaryDirectory(prefix="suno-agy-image-") as work:
         target = Path(work) / "image.png"
+        refs = [str(Path(r).resolve()) for r in (ref_images or [])]
+        ref_note = (
+            "Give your image generation tool these reference images as input, and follow them "
+            "for the likeness and look the prompt asks to match: " + ", ".join(refs) + " .\n\n"
+            if refs else ""
+        )
         ask = (
-            "Use your image generation tool to create exactly one image and save it to "
+            ref_note
+            + "Use your image generation tool to create exactly one image and save it to "
             f"{target} . Aspect ratio {aspect}. Image prompt:\n\n{prompt}\n\n"
             "Do nothing else. Reply with only the saved path."
         )
@@ -501,12 +532,14 @@ def generate_via_gemini(
         return _extract_gemini_image_bytes(resp)
 
     if chosen.startswith("imagen-"):
+        if ref_images:
+            raise RuntimeError(f"`{chosen}` can't take reference images; choose a Gemini image model with `--model`.")
         return _call_imagen_predict(chosen), chosen
 
     try:
         return _call_generate_content(chosen), chosen
     except RuntimeError as primary_err:
-        if not fallback:
+        if not fallback or ref_images:
             raise
         try:
             return _call_imagen_predict(fallback), fallback
@@ -857,11 +890,14 @@ def _run_provider_image(
     base_url: str | None,
     api_key_env: str,
     timeout: int,
+    ref_images: list[Path] | None = None,
 ) -> tuple[bytes, str]:
+    if ref_images and provider not in ("agy", "gemini"):
+        raise RuntimeError(f"`--reference` works with `--provider agy` or `gemini`; `{provider}` can't take reference images.")
     if provider == "agy":
-        return generate_via_agy(prompt, aspect=aspect, model=model, timeout=max(timeout, 600))
+        return generate_via_agy(prompt, aspect=aspect, model=model, timeout=max(timeout, 600), ref_images=ref_images)
     if provider == "gemini":
-        return generate_via_gemini(prompt, aspect=aspect, model=model, timeout=timeout)
+        return generate_via_gemini(prompt, aspect=aspect, model=model, timeout=timeout, ref_images=ref_images)
     if provider == "openai":
         return generate_via_openai(prompt, aspect=aspect, model=model, quality=quality, timeout=timeout)
     if provider == "xai":
@@ -944,6 +980,7 @@ def build_parser() -> argparse.ArgumentParser:
     cv.add_argument("--aspect", choices=("1:1", "16:9", "9:16"), default="1:1", help="Cover aspect ratio (default: 1:1).")
     cv.add_argument("--out-dir", default="docs/covers", help="Local directory where the cover is saved for review.")
     cv.add_argument("--song-ids", default=None, help="Optional comma-separated Suno song clip UUIDs to attach via `audio-edit` after approval.")
+    cv.add_argument("--reference", action="append", default=[], metavar="IMAGE", help="Reference image the cover follows (a face to caricature, a look to match); repeatable. agy and gemini only. Crop a group photo to the one subject first.")
     cv.add_argument(
         "--provider",
         choices=("auto", "agy", "gemini", "openai", "xai", "openai-compat", "manual"),
@@ -996,6 +1033,14 @@ def main(argv: list[str] | None = None) -> None:
             avoid=args.avoid,
         )
         song_ids = [s.strip() for s in (args.song_ids or "").split(",") if s.strip()]
+        references: list[Path] = []
+        for ref in args.reference:
+            rp = Path(ref).expanduser()
+            if not rp.is_file():
+                fail(f"Reference image not found: {ref}")
+            if not detect_image_mime(rp.read_bytes()):
+                fail(f"Reference is not a PNG, JPEG, WebP or BMP image: {ref}")
+            references.append(rp.resolve())
 
         if provider == "manual" or (provider == "agy" and inside_agy()):
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -1008,6 +1053,7 @@ def main(argv: list[str] | None = None) -> None:
                         f"# Cover Art Prompt — {args.title} ({args.kind})",
                         f"- **Aspect:** `{args.aspect}` · **Save for review as:** `{suggested}`",
                         f"- **Provider mode:** `{provider}` (`0` Suno Visuals credits)",
+                        *([f"- **Reference images (give these to the image tool with the prompt):** " + ", ".join(f"`{r}`" for r in references)] if references else []),
                         "",
                         "```text",
                         full_prompt,
@@ -1029,6 +1075,7 @@ def main(argv: list[str] | None = None) -> None:
                         "prompt": full_prompt,
                         "suggested_path": str(suggested),
                         "song_ids": song_ids,
+                        "references": [str(r) for r in references],
                         "review_required": True,
                     },
                     indent=2,
@@ -1056,6 +1103,9 @@ def main(argv: list[str] | None = None) -> None:
                 "visuals_credits_cost": 0,
                 "next_step": next_step,
             }
+            win = windows_path(card_path)
+            if win:
+                envelope["windows_path"] = win
             out_text = (
                 f"Prepared {args.kind} cover brief for {args.title} ({provider})\n- Prompt card: {card_path}\n- Next: {next_step}"
                 if args.format == "text"
@@ -1082,6 +1132,7 @@ def main(argv: list[str] | None = None) -> None:
                     base_url=args.base_url,
                     api_key_env=args.api_key_env,
                     timeout=args.timeout,
+                    ref_images=references,
                 )
                 saved_path, mime = _save_image_bytes(out_dir, stem, raw)
                 size_bytes = len(raw)
@@ -1103,12 +1154,16 @@ def main(argv: list[str] | None = None) -> None:
             "content_type": mime,
             "bytes": size_bytes,
             "song_ids": song_ids,
+            "references": [str(r) for r in references],
             "review_required": True,
             "visuals_credits_cost": 0,
             "next_step": f"Review `{saved_path}` locally first. Once approved, run `external_frames.py scan --cover \"{saved_path}\"` to prepare the 0-credit Suno upload.",
         }
+        win = windows_path(saved_path)
+        if win:
+            envelope["windows_path"] = win
         out_text = (
-            f"Saved {args.kind} cover locally for review ({gen_status}): {saved_path}\n- Provider: {provider} ({used_model}) · Suno Visuals credits: 0\n- Next: {envelope['next_step']}"
+            f"Saved {args.kind} cover locally for review ({gen_status}): {saved_path}\n" + (f"- Open from Windows: {envelope['windows_path']}\n" if "windows_path" in envelope else "") + f"- Provider: {provider} ({used_model}) · Suno Visuals credits: 0\n- Next: {envelope['next_step']}"
             if args.format == "text"
             else json.dumps(envelope, indent=2)
         )

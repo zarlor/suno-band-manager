@@ -4,6 +4,15 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.2] - 2026-12-15
+
+### Added
+
+- **Reference images for covers** (`external_frames.py cover --reference <image>`, repeatable; script 1.3.0): a cover can follow a reference photo, such as a face for a caricature or a look to match. `agy` gets the image paths with its request, and `gemini` sends them inline. Any other provider refuses with a plain message, and Gemini neither uses nor falls back to an Imagen model when references are given. Prompt cards and manifests list the references. `cover-art.md` adds when to use one: a real person's likeness goes in only at that person's request, and a group photo is cropped to the one subject first.
+- **Windows paths from WSL** (`external_frames.py`, `windows_path`): inside WSL, the cover result carries the path Windows opens the file at, from `wslpath -w`, so the distro name is never guessed. `cover-art.md` says to give that path, and `INSTALLATION.md` (Troubleshooting) covers opening WSL files from Windows, including links that break where the terminal wraps them.
+
+---
+
 ## [5.3.1] - 2026-12-15
 
 ### Fixed

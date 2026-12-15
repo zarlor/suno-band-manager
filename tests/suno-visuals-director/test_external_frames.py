@@ -436,6 +436,92 @@ def test_cover_manual_and_scan_cover_with_song_ids(tmp_path: Path) -> None:
 
 
 
+def test_windows_path_none_outside_wsl(tmp_path: Path) -> None:
+    with mock.patch.dict(os.environ, {}, clear=False):
+        os.environ.pop("WSL_DISTRO_NAME", None)
+        assert ef.windows_path(tmp_path) is None
+
+
+def test_windows_path_asks_wslpath_inside_wsl(tmp_path: Path) -> None:
+    done = subprocess.CompletedProcess(args=[], returncode=0, stdout="\\\\wsl.localhost\\RealDistro\\x\\a.png\n", stderr="")
+    with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "RealDistro"}), \
+         mock.patch.object(ef.shutil, "which", return_value="/usr/bin/wslpath"), \
+         mock.patch.object(ef.subprocess, "run", return_value=done) as run:
+        assert ef.windows_path(tmp_path / "a.png") == "\\\\wsl.localhost\\RealDistro\\x\\a.png"
+        assert run.call_args[0][0][:2] == ["/usr/bin/wslpath", "-w"]
+
+
+def test_windows_path_none_when_wslpath_missing_or_fails(tmp_path: Path) -> None:
+    with mock.patch.dict(os.environ, {"WSL_DISTRO_NAME": "RealDistro"}):
+        with mock.patch.object(ef.shutil, "which", return_value=None):
+            assert ef.windows_path(tmp_path) is None
+        with mock.patch.object(ef.shutil, "which", return_value="/usr/bin/wslpath"), \
+             mock.patch.object(ef.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "wslpath")):
+            assert ef.windows_path(tmp_path) is None
+
+
+def test_cover_manual_reports_windows_path_only_inside_wsl(tmp_path: Path) -> None:
+    out = _run("cover", "--title", "T", "--prompt", "p", "--provider", "manual", "--out-dir", str(tmp_path / "a"), env={"WSL_DISTRO_NAME": ""})
+    assert out.returncode == 0, out.stderr
+    assert "windows_path" not in json.loads(out.stdout)
+
+
+def test_generate_via_agy_names_reference_images_in_its_ask(tmp_path: Path) -> None:
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 16).decode()
+    ref = tmp_path / "face.png"
+    ref.write_bytes(PNG_BYTES)
+    seen = tmp_path / "ask.txt"
+    exe = _fake_agy(tmp_path, f"import base64\nopen({str(seen)!r}, 'w').write(ask)\nopen(target, 'wb').write(base64.b64decode('{png}'))\n")
+    ef.generate_via_agy("a clay figure", aspect="1:1", agy_bin=exe, timeout=30, ref_images=[ref])
+    assert str(ref.resolve()) in seen.read_text()
+
+
+def test_gemini_sends_references_inline_and_never_falls_back_to_imagen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gem-key")
+    ref = tmp_path / "face.jpg"
+    ref.write_bytes(JPG_BYTES)
+    b64_png = base64.b64encode(PNG_BYTES).decode("ascii")
+    ok = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": b64_png}}]}}]}
+    with mock.patch.object(ef, "_http_post_json", return_value=ok) as m_post:
+        ef.generate_via_gemini("p", aspect="1:1", model="gemini-custom", ref_images=[ref])
+        parts = m_post.call_args[0][1]["contents"][0]["parts"]
+        assert parts[0]["inlineData"]["mimeType"] == "image/jpeg" and parts[-1] == {"text": "p"}
+    with mock.patch.object(ef, "_http_get_json", return_value=GEMINI_LISTING), \
+         mock.patch.object(ef, "_http_post_json", side_effect=RuntimeError("HTTP 404")) as m_post:
+        with pytest.raises(RuntimeError, match="HTTP 404"):
+            ef.generate_via_gemini("p", aspect="1:1", ref_images=[ref])
+        assert m_post.call_count == 1
+    with pytest.raises(RuntimeError, match="reference"):
+        ef.generate_via_gemini("p", aspect="1:1", model="imagen-4", ref_images=[ref])
+
+
+def test_reference_refused_by_providers_that_cant_take_one(tmp_path: Path) -> None:
+    ref = tmp_path / "face.png"
+    ref.write_bytes(PNG_BYTES)
+    with pytest.raises(RuntimeError, match="--reference"):
+        ef._run_provider_image("openai", "p", aspect="1:1", model=None, quality=None, base_url=None,
+                               api_key_env="OPENAI_API_KEY", timeout=5, ref_images=[ref])
+
+
+def test_cover_reference_must_be_an_image_and_shows_on_the_card(tmp_path: Path) -> None:
+    missing = _run("cover", "--title", "T", "--prompt", "p", "--provider", "manual", "--out-dir", str(tmp_path / "a"),
+                   "--reference", str(tmp_path / "nope.png"))
+    assert missing.returncode == 1 and "not found" in (missing.stdout + missing.stderr)
+    bad = tmp_path / "notes.txt"
+    bad.write_text("hello")
+    not_image = _run("cover", "--title", "T", "--prompt", "p", "--provider", "manual", "--out-dir", str(tmp_path / "b"),
+                     "--reference", str(bad))
+    assert not_image.returncode == 1
+    ref = tmp_path / "face.png"
+    ref.write_bytes(PNG_BYTES)
+    out = _run("cover", "--title", "T", "--prompt", "p", "--provider", "manual", "--out-dir", str(tmp_path / "c"),
+               "--reference", str(ref))
+    assert out.returncode == 0, out.stderr
+    data = json.loads(out.stdout)
+    assert str(ref.resolve()) in Path(data["prompt_card"]).read_text()
+    assert json.loads(Path(data["manifest"]).read_text())["references"] == [str(ref.resolve())]
+
+
 pytest.as_unittest(globals(), "ExternalFramesTest")
 
 

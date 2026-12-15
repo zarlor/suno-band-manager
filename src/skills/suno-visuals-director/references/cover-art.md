@@ -20,7 +20,11 @@ Done when the user has picked a concept or chosen to keep the existing art.
 uv run "{skill-root}/scripts/external_frames.py" cover --title "<title>" --prompt "<chosen concept>" --kind <song|album> --out-dir "{workflow.cover_output_path}" --provider {workflow.external_image_provider}
 ```
 
-Suno's own `image-1`/`image-2`/`image-4` are the alternative when the user asks for them; those cost Visuals credits, so show the cost first. Show the saved file path (and the image when the host can) and wait for the user's approval before uploading anything to Suno.
+A cover that has to look like a real person, or match a given image, takes `--reference <image>` (repeatable; `agy` and `gemini` only). Put a real person's likeness in only when that person asked for it. Crop a group photo to the one subject first: given several faces, the model picks its own. Describe the person in the prompt as well, so a reference the model reads loosely still lands.
+
+Suno's own `image-1`/`image-2`/`image-4` are the alternative when the user asks for them; those cost Visuals credits, so show the cost first.
+
+Show the saved file path (and the image when the host can) and wait for the user's approval before uploading anything to Suno. Inside WSL, give the `windows_path` the script reports, which comes from `wslpath -w`: a `\\wsl.localhost\<distro>\` path typed by hand with the wrong distro name doesn't open. When a terminal wraps a long path and breaks the link, copy the file to a short folder on the Windows drive and give that path.
 
 When a generated cover misses, try two fresh prompts before editing the near miss, then make small edits on the fresh pick; the user may still choose edit or fresh per image (LOCAL, n=1, 2026-12-10).
 

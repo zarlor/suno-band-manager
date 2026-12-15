@@ -450,6 +450,8 @@ Without `uv` and without these deps, the audio scripts return JSON with install 
 
 **A `suno-setup` skill still shows up:** it was retired in 4.0.0. Rerun `./link-skills.sh` to drop the dangling link, and let `bmad setup suno` delete any installed copy.
 
+**Files from WSL won't open in Windows:** a file inside WSL opens from Windows at `\\wsl.localhost\<distro>\...`, and the distro name has to be exact: `wslpath -w <file>` prints the right path (the cover script reports it as `windows_path`). A long `file://` link can break where the terminal wraps it; copy the file to a short folder on `C:` and open it there.
+
 **Symlinks not working (Windows):** Run `link-skills.ps1` from an elevated PowerShell, or enable Developer Mode (Settings → Update & Security → For developers → Developer Mode) and re-run from a normal PowerShell. As a last resort, copy the `src/skills/suno-*` and `src/skills/bmod-suno` directories into `.agents/skills/` manually — but you'll need to re-copy after every `git pull`.
 
 ---

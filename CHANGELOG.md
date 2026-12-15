@@ -4,6 +4,14 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.1] - 2026-12-15
+
+### Fixed
+
+- **v6.1 credit cost** (`SUNO-REFERENCE.md`, Suno MCP → Spends): a v6.1 Cover with Max Mode costs 20 credits a call (two takes), the same as a v6 Max Mode Create. Measured on six calls; Suno has not published a v6.1 price. The v6.1 section's "doesn't state the credit cost" note now points to the measurement.
+
+---
+
 ## [5.3.0] - 2026-12-14
 
 BMad v7.2 alignment, from a Smithy review of the module, its agent and its six skills. The skills now follow the v7.2 layout and standards. Mac's sanctum holds only what he learns, and five cuts that might have dropped behaviour were measured before they were made. Standalone use without BMad stays supported, as a recorded exception.

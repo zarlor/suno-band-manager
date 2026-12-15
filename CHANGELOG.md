@@ -8,6 +8,8 @@ All notable changes to the Suno Band Manager module are documented here.
 
 BMad v7.2 alignment, from a Smithy review of the module, its agent and its six skills. The skills now follow the v7.2 layout and standards. Mac's sanctum holds only what he learns, and five cuts that might have dropped behaviour were measured before they were made. Standalone use without BMad stays supported, as a recorded exception.
 
+It also carries the Suno v6.1 research sweep (2026-12-14): what v6.1 changes, checked against official sources and the community, and a general check of the module's prompting guidance.
+
 ### Added
 
 - **Suno Reference Rule** (`pipeline_guard.py`, `configure_guard.py`, CREED core, root CLAUDE.md/AGENTS.md/GEMINI.md): any answer about how Suno works comes from the module's references, opened in the same turn, with the section named. On Claude Code and Antigravity the Stop hook blocks a Suno capability answer from a turn that opened no reference, and a prompt hook reminds on Suno questions. The reminder skips task notifications and relayed messages.
@@ -57,6 +59,10 @@ BMad v7.2 alignment, from a Smithy review of the module, its agent and its six s
 - **Model ids are no longer hardcoded** (`gemini_listen.py`, `external_frames.py`): they come from `--model`, then a setting, then the provider's live model list.
 - **Research history** (vote tallies, sweep dates, provenance) moves to `dev-docs/research-sources/<skill>-evidence.md`; each rule keeps its grade.
 - **Measured cuts:** the style builder's legacy rules leave the v6 routes, the sequencer's Thematic Verification is stated once, the elicitor's late-song block keeps current counts only, and the lyric v6 section loses its tallies. Mac's creed cores were measured and kept: the cut lost pipeline-skill invocation. See `dev-docs/decision-logs/module-v7.2-alignment.md`.
+
+### Suno v6.1 — research
+
+- *(In progress: the 2026-12-14 sweep's findings and any reference changes land here.)*
 
 ### Removed
 

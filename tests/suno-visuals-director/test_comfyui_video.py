@@ -451,13 +451,14 @@ def test_composite_spin_mirrors_the_part_over_its_plate_and_rain_loops(tmp_path:
     from PIL import Image
 
     still = np.full((64, 64, 3), 100, dtype=np.uint8)
-    still[20:24, 32:56] = [250, 0, 0]  # an arrow pointing right of the axis at x=32
+    still[20:24, 32:56] = [250, 0, 0]
+    still[30, 10:30] = [100, 100, 100]  # an arrow pointing right of the axis at x=32
     Image.fromarray(still).save(tmp_path / "vane.png")
     Image.new("RGB", (64, 64), (100, 100, 100)).save(tmp_path / "plate.png")
     spec = {
         "base_image": "vane.png", "frames": 16,
         "spins": [{"clean_plate": "plate.png", "axis_x": 32, "degrees": 180, "shade": 0.0,
-                   "areas": [{"polygon": [[32, 18], [58, 18], [58, 26], [32, 26]], "feather": 0}]}],
+                   "areas": [{"polygon": [[32, 12], [62, 12], [62, 34], [32, 34]], "feather": 0}]}],
         "rain": [{"count": 40, "cycles": 2, "opacity": 0.5, "seed": 5}],
     }
     spec_path = tmp_path / "spec.json"
@@ -473,12 +474,344 @@ def test_composite_spin_mirrors_the_part_over_its_plate_and_rain_loops(tmp_path:
     dry = captured["dry"]
     assert dry[0][22, 44, 0] > 240 and dry[0][22, 20, 0] < 120  # frame 0: pointing right
     assert dry[8][22, 20, 0] > 200 and dry[8][22, 44, 0] < 120  # mid-loop: mirrored to the left, plate behind
+    # the key takes only the arrow: background inside the loose box never moves with it
+    assert abs(dry[8][30, 20, 0] - 100) < 2 and abs(dry[8][16, 44, 0] - 100) < 2
     a0 = cv.rain_layer((64, 64), spec["rain"][0], 0, 16)
     assert np.allclose(a0, cv.rain_layer((64, 64), spec["rain"][0], 16, 16))  # a whole loop on: the same streaks
     assert not np.allclose(a0, cv.rain_layer((64, 64), spec["rain"][0], 3, 16))
     bad = dict(spec, spins=[dict(spec["spins"][0], clean_plate="missing.png")])
     spec_path.write_text(json.dumps(bad), encoding="utf-8")
     assert cv.main(["composite", "--spec", str(spec_path), "--output", str(tmp_path / "x.mp4")]) == 1
+
+
+def test_reveal_erases_then_wipes_back_in_and_is_whole_at_frame_0():
+    np = pytest.importorskip("numpy")
+    key = np.zeros((10, 20, 1), dtype=np.float32)
+    key[4:6, 0:20] = 1.0
+    cfg = {"erase": [0.1, 0.2], "draw": [0.5, 0.9], "direction": "left_to_right", "edge": 2}
+    assert np.all(cv.reveal_level(cfg, key, 0, 20) == 1.0)
+    assert np.all(cv.reveal_level(cfg, key, 19, 20) == 1.0)
+    assert np.all(cv.reveal_level(cfg, key, 6, 20) == 0.0)
+    mid = cv.reveal_level(cfg, key, 14, 20)  # part-way through the draw: left drawn, right not yet
+    assert mid[5, 0, 0] == 1.0 and mid[5, 19, 0] == 0.0
+    with pytest.raises(ValueError, match="erase"):
+        cv.reveal_level({"erase": [0.5, 0.6], "draw": [0.2, 0.9]}, key, 0, 20)
+    with pytest.raises(ValueError, match="direction"):
+        cv.reveal_level(dict(cfg, direction="sideways"), key, 14, 20)
+
+
+def test_overlapping_regions_keep_each_others_motion(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    a = [np.full((32, 32, 3), 50 + 40 * (i % 2), dtype=np.float32) for i in range(4)]
+    b = [np.full((32, 32, 3), 200, dtype=np.float32) for i in range(4)]
+    clips = {}
+    for name, fr in (("a", a), ("b", b)):
+        clips[name] = fr
+    spec = {
+        "base_image": str(cover), "frames": 4,
+        "regions": [
+            {"video": "a.mp4", "offset": [0, 0], "feather": 0, "color_match": False},
+            {"video": "b.mp4", "offset": [16, 16], "feather": 0, "color_match": False,
+             "polygon": [[16, 16], [32, 16], [32, 32], [16, 32]]},
+        ],
+    }
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clips[Path(p).stem], 16.0)), \
+         mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"]
+    # (20, 20) is inside b's rectangle but outside its mask: a's motion must still show there
+    assert fr[0][20, 20, 0] != fr[1][20, 20, 0]
+    assert fr[0][40, 40, 0] == 200.0  # inside b's mask
+
+
+def test_sprite_crosses_off_frame_to_off_frame_and_keys_its_background(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    from PIL import Image
+
+    sprite = Image.new("RGB", (16, 16), (255, 0, 255))
+    for y in range(4, 12):
+        for x in range(4, 12):
+            sprite.putpixel((x, y), (10, 200, 10) if x != 8 else (150, 60, 150))  # one magenta-tinted column
+    sprite.save(tmp_path / "weed.png")
+    cfg = {"image": "weed.png", "key_color": [255, 0, 255], "path": [[-20, 40], [84, 40]],
+           "window": [0.25, 0.75], "bounces": 2, "bounce": 6}
+    with pytest.raises(ValueError, match="fully off frame"):
+        cv.sprite_pose(dict(cfg, path=[[5, 40], [84, 40]]), (16, 16), (64, 64), 0, 16)
+    assert cv.sprite_pose(cfg, (16, 16), (64, 64), 0, 16) is None
+    spec = {"base_image": str(cover), "frames": 16, "sprites": [cfg]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        res = cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"]
+    assert res["sprites"] == 1
+    assert np.allclose(fr[0], arr, atol=1.0) and np.allclose(fr[15], arr, atol=1.0)  # off frame: the still
+    assert not (fr[8][:, :, 2] > 250).any()  # no magenta left from the key
+    green = (fr[8][..., 1] > 150) & (fr[8][..., 0] < 60)
+    assert green.any()
+    rgb, alpha = cv.load_sprite(tmp_path / "weed.png", {"key_color": [255, 0, 255]})
+    assert alpha[6, 8] == 1.0 and rgb[6, 8, 0] <= rgb[6, 8, 1] + 1  # despilled: no magenta cast left
+
+
+def test_rain_covers_the_whole_frame_at_either_slant():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    for angle in (-30, 30):
+        cfg = {"count": 600, "cycles": 2, "angle": angle, "length": 20, "seed": 4, "blur": 0}
+        acc = sum(cv.rain_layer((120, 120), cfg, i, 8) for i in range(8))[..., 0]
+        thirds = [acc[:, :40].sum(), acc[:, 40:80].sum(), acc[:, 80:].sum()]
+        assert min(thirds) > 0.5 * max(thirds), (angle, thirds)
+
+
+def test_flick_rests_outside_its_window_and_warp_axes_scale_apart():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    pytest.importorskip("scipy")
+    still = np.zeros((40, 40, 3), dtype=np.float32)
+    still[10:30, 19:21] = 255.0  # a vertical bar
+    mask = np.ones((40, 40, 1), dtype=np.float32)
+    cfg = {"center": [20, 30], "degrees": 30, "motion": "flick", "window": [0.25, 0.5]}
+    assert np.array_equal(cv.apply_turn(still.copy(), still, cfg, mask, 0, 20), still)
+    assert not np.allclose(cv.apply_turn(still.copy(), still, cfg, mask, 7, 20), still)
+    chest = {"sway_px": 6.0, "breath_px": 3.0,
+             "targets": [{"center": [20, 20], "radius": [8, 8], "sway_scale": 0.0, "breath_scale": 1.0}]}
+    moved = cv.apply_sync_warp(still, chest, 5, 20)  # a quarter loop: full sway, zero breath
+    assert np.allclose(moved, still, atol=1e-3)  # sway scaled to 0: nothing moves sideways
+
+
+def test_ripples_move_inside_their_area_only_and_close_the_loop():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    pytest.importorskip("PIL")
+    rng = np.random.default_rng(0)
+    still = rng.uniform(0, 255, (48, 48, 3)).astype(np.float32)
+    mask = cv.make_area_mask((48, 48), {"polygon": [[0, 24], [48, 24], [48, 48], [0, 48]], "feather": 0})
+    cfg = {"amplitude": 3, "wavelength": 10, "cycles": 2}
+    f0 = cv.apply_ripples(still, mask, cfg, 0, 16)
+    f4 = cv.apply_ripples(still, mask, cfg, 4, 16)
+    f16 = cv.apply_ripples(still, mask, cfg, 16, 16)
+    assert np.allclose(f0[:20], still[:20])  # outside the area: untouched
+    assert not np.allclose(f4[30:], f0[30:])
+    assert np.allclose(f16, f0, atol=1e-3)  # a whole loop on: the same frame
+    with pytest.raises(ValueError, match="cycles"):
+        cv.apply_ripples(still, mask, {"cycles": 0}, 1, 16)
+
+
+def test_turn_takes_its_pixels_from_a_source_image(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    from PIL import Image
+
+    Image.new("RGB", (64, 64), (0, 255, 0)).save(tmp_path / "src.png")
+    spec = {"base_image": str(cover), "frames": 8,
+            "turns": [{"center": [32, 32], "degrees": 90, "source": "src.png",
+                       "areas": [{"ellipse": [32, 32, 10, 10], "feather": 0}]}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"]
+    assert np.allclose(fr[3][32, 32], [0, 255, 0], atol=1.0)  # inside the area: the source
+    assert np.allclose(fr[3][5, 5], arr[5, 5], atol=1.0)  # outside: the cover
+
+
+def test_sync_warp_cycles_repeat_within_the_loop():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    rng = np.random.default_rng(1)
+    still = rng.uniform(0, 255, (32, 32, 3)).astype(np.float32)
+    cfg = {"sway_px": 4.0, "breath_px": 0.0, "cycles": 2, "targets": [{"center": [16, 16], "radius": [10, 10]}]}
+    assert np.allclose(cv.apply_sync_warp(still, cfg, 2, 16), cv.apply_sync_warp(still, cfg, 10, 16), atol=1e-4)  # half a loop on: the same
+    assert not np.allclose(cv.apply_sync_warp(still, cfg, 2, 16), still)
+    with pytest.raises(ValueError, match="cycles"):
+        cv.apply_sync_warp(still, dict(cfg, cycles=0), 1, 16)
+
+
+def test_steam_rises_inside_its_plume_and_closes_the_loop():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    cfg = {"source": [32, 60], "width": 12, "height": 40, "cycles": 1, "seed": 2, "blur": 0}
+    a0 = cv.steam_layer((64, 64), cfg, 0, 20)
+    assert np.allclose(a0, cv.steam_layer((64, 64), cfg, 20, 20), atol=1e-5)  # one loop on: the same
+    assert not np.allclose(a0, cv.steam_layer((64, 64), cfg, 5, 20))
+    assert a0[61:, :].max() == 0.0  # nothing below the rim
+    assert a0[:, :5].max() < 1e-3 and a0.max() > 0.1  # inside a plume over the cup
+    with pytest.raises(ValueError, match="cycles"):
+        cv.steam_layer((64, 64), dict(cfg, cycles=0), 0, 20)
+
+
+def test_shadow_turns_and_stays_inside_its_areas():
+    np = pytest.importorskip("numpy")
+    area = [{"polygon": [[0, 0], [20, 0], [20, 20], [0, 20]], "feather": 0}]
+    cfg = {"size": [12, 4], "angle": 90, "path": [[-10, 10], [40, 10]], "window": [0, 1], "areas": area}
+    m = cv.shadow_mask((64, 64), cfg, 5, 20)
+    ys, xs = np.nonzero(m[..., 0] > 0.5)
+    assert np.ptp(ys) > np.ptp(xs)  # turned a quarter: tall, not wide
+    with pytest.raises(ValueError, match="its areas"):
+        cv.shadow_mask((64, 64), dict(cfg, path=[[10, 10], [40, 10]]), 0, 20)
+
+
+def test_region_speed_plays_every_other_frame_and_repeats_to_fill(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    clip = [np.full((16, 16, 3), 10.0 * i, dtype=np.float32) for i in range(9)]
+    spec = {"base_image": str(cover), "frames": 8,
+            "regions": [{"video": "a.mp4", "offset": [0, 0], "feather": 0, "color_match": False, "speed": 2}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clip, 16.0)), \
+         mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    seen = [float(f[8, 8, 0]) for f in captured["frames"]]
+    assert seen == [0.0, 20.0, 40.0, 60.0, 0.0, 20.0, 40.0, 60.0]  # 9 frames -> 5 -> 4, played twice
+    spec["frames"] = 7
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clip, 16.0)), \
+         pytest.raises(ValueError, match="repeat evenly"):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+
+
+def test_light_exclude_keeps_a_steady_area_out_of_the_flicker(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    spec = {"base_image": str(cover), "frames": 4,
+            "lights": [{"areas": [{"polygon": [[0, 0], [64, 0], [64, 64], [0, 64]], "feather": 0}],
+                        "exclude": [{"polygon": [[0, 0], [20, 0], [20, 20], [0, 20]], "feather": 0}],
+                        "base": 0.5}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"][1]
+    assert np.allclose(fr[10, 10], arr[10, 10], atol=1.0)  # excluded: steady
+    assert np.allclose(fr[40, 40], arr[40, 40] * 0.5, atol=1.0)  # dimmed
+
+
+def test_area_can_be_a_mask_image_beside_the_spec(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    from PIL import Image
+
+    m = Image.new("L", (64, 64), 0)
+    m.paste(255, (0, 0, 20, 64))
+    m.save(tmp_path / "water.png")
+    spec = {"base_image": str(cover), "frames": 4,
+            "lights": [{"areas": [{"mask": "water.png", "feather": 0}], "base": 0.5}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"][0]
+    assert np.allclose(fr[30, 10], arr[30, 10] * 0.5, atol=1.0)
+    assert np.allclose(fr[30, 40], arr[30, 40], atol=1.0)
+    with pytest.raises(ValueError, match="the cover is"):
+        Image.new("L", (32, 32), 0).save(tmp_path / "small.png")
+        cv.make_area_mask((64, 64), {"mask": str(tmp_path / "small.png")})
+
+
+def test_turn_over_a_clean_plate_moves_the_part_not_its_background(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    pytest.importorskip("scipy")
+    from PIL import Image
+
+    yy, xx = np.mgrid[0:64, 0:64]
+    bg = np.stack([xx * 4, yy * 4, (xx + yy) * 2], -1).astype(np.uint8)
+    still = bg.copy()
+    still[30:50, 30:34] = [250, 250, 0]  # a bar hanging from (32, 10)
+    Image.fromarray(still).save(tmp_path / "cover.png")
+    Image.fromarray(bg).save(tmp_path / "plate.png")
+    spec = {"base_image": "cover.png", "frames": 8,
+            "turns": [{"motion": "sway", "center": [32, 10], "degrees": 20, "clean_plate": "plate.png",
+                       "areas": [{"polygon": [[10, 10], [54, 10], [54, 60], [10, 60]], "feather": 0}]}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    fr = captured["frames"][2]  # swung out
+    assert np.allclose(fr[15, 50], bg[15, 50], atol=2.0)  # background inside the area stays put
+    assert np.allclose(fr[45, 32], bg[45, 32], atol=30.0)  # the bar has swung away; the plate shows
+    assert np.allclose(captured["frames"][0][40, 32], [250, 250, 0], atol=2.0)
+
+
+def test_region_runs_a_list_of_clips_end_to_end(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    clips = {"in": [np.full((16, 16, 3), v, dtype=np.float32) for v in (0, 10, 20)],
+             "out": [np.full((16, 16, 3), v, dtype=np.float32) for v in (20, 10, 0)]}
+    spec = {"base_image": str(cover),
+            "regions": [{"video": ["in.mp4", "out.mp4"], "offset": [0, 0], "feather": 0, "color_match": False,
+                         "drop_last": True}], "drop_last_frame": True}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clips[Path(p).stem], 16.0)), \
+         mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    assert [float(f[8, 8, 0]) for f in captured["frames"]] == [0.0, 10.0, 20.0, 10.0]
+
+
+def test_region_played_once_rests_on_its_first_frame(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    clip = [np.full((16, 16, 3), v, dtype=np.float32) for v in (0, 10, 20, 30, 20, 10, 0)]
+    spec = {"base_image": str(cover), "frames": 8,
+            "regions": [{"video": "a.mp4", "offset": [0, 0], "feather": 0, "color_match": False,
+                         "speed": 2, "once": True, "start": 2}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clip, 16.0)), \
+         mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    assert [float(f[8, 8, 0]) for f in captured["frames"]] == [0.0, 0.0, 0.0, 20.0, 20.0, 0.0, 0.0, 0.0]
+    spec["regions"][0]["start"] = 6
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (clip, 16.0)), \
+         pytest.raises(ValueError, match="the loop has 8"):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+
+
+def test_region_clip_can_play_reversed(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    clip = [np.full((16, 16, 3), v, dtype=np.float32) for v in (20, 10, 0)]
+    spec = {"base_image": str(cover), "frames": 4,
+            "regions": [{"video": [{"file": "up.mp4", "reverse": True}, "up.mp4"], "offset": [0, 0],
+                         "feather": 0, "color_match": False}]}
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (list(clip), 16.0)), \
+         mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    assert [float(f[8, 8, 0]) for f in captured["frames"]] == [0.0, 10.0, 20.0, 10.0]
+
+
+def test_motion_map_paints_only_what_moves(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    frames = [np.full((32, 32, 3), 100.0, dtype=np.float32) for _ in range(6)]
+    for i, f in enumerate(frames):
+        f[4:10, 4:10] = 40.0 * (i % 2) + 100.0  # one small square flickers
+    with mock.patch.object(cv, "read_video_frames", side_effect=lambda p: (frames, 16.0)):
+        res = cv.motion_map(tmp_path / "v.mp4", tmp_path / "m.png")
+    img = np.asarray(Image.open(tmp_path / "m.png"), dtype=np.float32)
+    assert img[6, 6, 0] > 200 and img[20, 20, 0] < 60  # red where it moves, dim where it doesn't
+    assert abs(res["moving_share"] - 36 / 1024) < 1e-3
 
 
 pytest.as_unittest(globals(), "ComfyUIVideoTest")

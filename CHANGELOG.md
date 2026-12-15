@@ -6,11 +6,29 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ## [5.3.4] - 2026-12-15
 
+What ten animated covers taught, made into tools and a checklist.
+
 ### Added
 
-- **Two more frame-exact loop effects** (`comfyui_video.py composite`; `comfyui-loop-cover.md`):
+- **More frame-exact loop effects** (`comfyui_video.py composite`; `comfyui-loop-cover.md`, "Frame-exact effects, no render"):
   - `spins`: a part of the still turning about a vertical axis, seen side-on (a weathervane on its pole), over a clean plate with that part painted out. It swings out and back or makes whole turns per loop. Wan tends to tilt such a part on flat art instead of turning it.
-  - `rain`: straight rain streaks drawn at the cover's resolution, falling whole cycles per loop, in place of Wan rain, which smears at render size.
+  - `rain`: straight streaks drawn at the cover's resolution, falling whole cycles per loop, in place of Wan rain, which smears at render size.
+  - `reveals`: a drawn part (a sketch) that erases and draws itself back in along a wipe, over a clean plate.
+  - `sprites`: a cut-out (a tumbleweed) crossing from off frame to off frame, rolling and bouncing, keyed from a flat colour with spill removed.
+  - `ripples`: water wobbling like broken reflections inside its areas, whole cycles per loop.
+  - `steam`: wisps rising from a cup's rim, curling as they climb and fading out.
+- **Moving only the part** (`turns`): a turn takes a `clean_plate` and turns only the keyed part over it, so a swinging handset or a rocking boat no longer drags its background along; `motion: "flick"` twitches inside a window and rests outside it; `sway` takes whole `cycles`; `source` turns pixels from another image (a whole galaxy behind cracks).
+- **Light and shadow that follow the scene:** a light's `exclude` keeps areas lit by a steady second light out of its flicker; a shadow's `angle` lays it along the light's rays and its `areas` keep it to the sunlit patches.
+- **When Wan moves too gently** (regions): `speed` plays every n-th frame and repeats the clip to fill the loop; `video` takes a list of clips run end to end (still-to-pose and pose-to-still renders with `--end-image`), each optionally `reverse`d; `once` with `start` plays a gesture once and rests on its first frame the rest of the loop.
+- **Areas from a mask image** (`{"mask": "water.png"}`), for what a polygon can't follow, such as water picked out by its colour.
+- **`sync_warp`:** per-target `sway_scale` and `breath_scale`, and whole `cycles` per loop.
+- **`motion`** (`comfyui_video.py motion <video> --output <png>`): paints in red where a loop moves, over a dimmed frame 0, and reports the moving share.
+- **`comfyui-loop-cover.md`:** "Before anything moves", the checklist from ten covers sent back and fixed (isolate the part before moving it; paint out painted motion first; follow the scene's light and story; keep warps off faces and photographic detail; feed the image provider the whole square cover; judge at thumbnail size), and "When Wan moves too gently", the ladder from a stronger render to a painted pose. The review gates are now three: the motion map joins `audit` and the contact sheet.
+
+### Fixed
+
+- **Overlapping regions froze each other** (`composite`): a later region's rectangle covered an earlier region's motion with the still. Each region now composites over the frame as built so far.
+- **Rain fell in a diagonal band** at a slant; streaks now start across the whole frame at either slant.
 
 ---
 

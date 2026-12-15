@@ -16,6 +16,9 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
                  and optional mathematically synchronized mirror/reflection warps; plus
                  render-free, frame-exact loop effects: `turns` (a masked area turning or
                  swaying), `spins` (a part turning about a vertical axis over a clean plate),
+                 `reveals` (a drawn part erasing and redrawing itself over a clean plate),
+                 `sprites` (a cut-out crossing the frame, rolling and bouncing),
+                 `ripples` (reflections on water wobbling in travelling waves),
                  `lights` (a light and everything it lights flickering on one curve),
                  `shadows` (a soft shadow crossing the frame), `rain` and `hold` (stop-motion)
   - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
@@ -505,6 +508,29 @@ def write_video_frames(
     return out_path
 
 
+def motion_map(video_path: Path, out_path: Path, threshold: float = 4.0) -> dict[str, Any]:
+    """Where the loop moves: each pixel's spread over the loop, painted red over a dimmed frame 0.
+
+    Motion outside the thing meant to move (the wall behind a swinging handset, the water around
+    a rocking boat, a rectangle's edge) shows as red where it should be dark, which a contact
+    sheet hides. `moving_share` is the share of pixels whose spread passes `threshold`.
+    """
+    import numpy as np
+    from PIL import Image
+
+    frames, _ = read_video_frames(video_path)
+    stack = np.stack([np.asarray(f, dtype=np.float32) for f in frames])
+    spread = stack.std(axis=0).mean(axis=-1)
+    level = np.clip(spread / max(float(np.percentile(spread, 99.5)), 1e-6), 0.0, 1.0)[..., None]
+    base = stack[0] * 0.35
+    red = np.array([255.0, 40.0, 40.0], dtype=np.float32)
+    out = base * (1.0 - level) + red * level
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(out_path)
+    return {"motion_map": str(out_path), "frames": len(frames),
+            "moving_share": round(float((spread > threshold).mean()), 4)}
+
+
 def extract_contact_sheet(video_path: Path, out_dir: Path, count: int = 6) -> dict[str, Any]:
     """Extract evenly spaced labeled keyframes and a 3-column contact sheet."""
     import numpy as np
@@ -802,7 +828,10 @@ def apply_sync_warp(base_arr: Any, cfg: dict[str, Any], frame_idx: int, total_fr
     from scipy.ndimage import map_coordinates
 
     h, w, c = base_arr.shape
-    theta = 2.0 * math.pi * (frame_idx / float(total_frames))
+    cycles = int(cfg.get("cycles", 1))
+    if cycles < 1:
+        raise ValueError("sync_warp `cycles` is whole sways per loop, 1 or more.")
+    theta = 2.0 * math.pi * cycles * (frame_idx / float(total_frames))
     sway = math.sin(theta)
     breath = math.sin(2.0 * theta)
     amp_x = float(cfg.get("sway_px", 6.0))
@@ -816,11 +845,13 @@ def apply_sync_warp(base_arr: Any, cfg: dict[str, Any], frame_idx: int, total_fr
         cx, cy = float(target["center"][0]), float(target["center"][1])
         rx, ry = float(target["radius"][0]), float(target["radius"][1])
         scale = float(target.get("scale", 1.0))
+        sway_scale = float(target.get("sway_scale", scale))  # per-axis overrides: a chest breathes without swaying
+        breath_scale = float(target.get("breath_scale", scale))
         inv_x = -1.0 if target.get("invert_x", False) else 1.0
         inv_y = -1.0 if target.get("invert_y", False) else 1.0
         weight = np.exp(-0.5 * (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2))
-        dx += weight * (amp_x * sway * scale * inv_x)
-        dy += weight * (-amp_y * breath * scale * inv_y)
+        dx += weight * (amp_x * sway * sway_scale * inv_x)
+        dy += weight * (-amp_y * breath * breath_scale * inv_y)
 
     sx = np.clip(xx - dx, 0, w - 1)
     sy = np.clip(yy - dy, 0, h - 1)
@@ -837,13 +868,18 @@ def make_area_mask(size: tuple[int, int], area: dict[str, Any]) -> Any:
 
     mask = Image.new("L", size, 0)
     draw = ImageDraw.Draw(mask)
-    if "ellipse" in area:
+    if "mask" in area:  # a painted mask, white where the effect goes: water picked out by its colour
+        painted = Image.open(area["mask"]).convert("L")
+        if painted.size != size:
+            raise ValueError(f"Area mask {Path(area['mask']).name} is {painted.size[0]}x{painted.size[1]}; the cover is {size[0]}x{size[1]}.")
+        mask = painted
+    elif "ellipse" in area:
         cx, cy, rx, ry = (float(v) for v in area["ellipse"])
         draw.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
     elif "polygon" in area:
         draw.polygon([tuple(pt) for pt in area["polygon"]], fill=255)
     else:
-        raise ValueError("An area needs a `polygon` or an `ellipse`.")
+        raise ValueError("An area needs a `polygon`, an `ellipse` or a `mask` image.")
     feather = float(area.get("feather", 6.0))
     if feather > 0:
         mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
@@ -906,13 +942,17 @@ def light_curve(cfg: dict[str, Any], total_frames: int) -> list[float]:
     return levels
 
 
-def apply_turn(canvas: Any, still: Any, cfg: dict[str, Any], mask: Any, frame_idx: int, total_frames: int) -> Any:
+def apply_turn(canvas: Any, still: Any, cfg: dict[str, Any], mask: Any, frame_idx: int, total_frames: int,
+               plate: Any = None, key: Any = None) -> Any:
     """Turn a masked area of the still about `center`, periodic over the loop.
 
     `motion: "turn"` (default) turns forward `degrees` per loop and dissolves into a copy one loop
     behind, so the area keeps turning one way and frame 0 recurs exactly; a turn by the subject's
     own symmetry (180 for two spiral arms) needs `"dissolve": false`. `motion: "sway"` swings
-    `±degrees` on a sine.
+    `±degrees` on a sine, whole `cycles` per loop; `motion: "flick"` tips out to `degrees` and back `flicks` times inside
+    `window` (an ear twitch) and rests at frame 0's angle outside it. With a `clean_plate` (the
+    cover with the part painted out), only the keyed part turns and the plate shows behind it,
+    so a swinging thing never drags its background along.
     """
     import numpy as np
     from PIL import Image
@@ -922,11 +962,26 @@ def apply_turn(canvas: Any, still: Any, cfg: dict[str, Any], mask: Any, frame_id
     t = frame_idx / float(total_frames)
     img = Image.fromarray(np.clip(still, 0, 255).astype(np.uint8))
 
-    def rotated(angle: float) -> Any:
-        return np.asarray(img.rotate(angle, resample=Image.BICUBIC, center=(cx, cy)), dtype=np.float32)
+    key_img = None if key is None else Image.fromarray((np.clip(key[..., 0], 0, 1) * 255).astype(np.uint8))
 
-    if cfg.get("motion", "turn") == "sway":
-        layer = rotated(deg * math.sin(2 * math.pi * t))
+    def rotated(angle: float) -> Any:
+        part = np.asarray(img.rotate(angle, resample=Image.BICUBIC, center=(cx, cy)), dtype=np.float32)
+        if plate is None:
+            return part
+        k = np.asarray(key_img.rotate(angle, resample=Image.BICUBIC, center=(cx, cy)), dtype=np.float32)[..., None] / 255.0
+        return plate * (1.0 - k) + part * k
+
+    motion = cfg.get("motion", "turn")
+    if motion == "sway":
+        layer = rotated(deg * math.sin(2 * math.pi * int(cfg.get("cycles", 1)) * t))
+    elif motion == "flick":
+        f0, f1 = (float(v) for v in cfg.get("window", [0.05, 0.2]))
+        if not 0.0 <= f0 < f1 <= 1.0:
+            raise ValueError("A flick's `window` is [start, end] within 0..1, start before end.")
+        if not f0 <= t <= f1:
+            return canvas
+        u = (t - f0) / (f1 - f0)
+        layer = rotated(deg * abs(math.sin(math.pi * int(cfg.get("flicks", 1)) * u)))
     elif cfg.get("dissolve", True):
         alpha = 0.5 * (1.0 - math.cos(math.pi * t))
         layer = rotated(deg * t) * (1.0 - alpha) + rotated(deg * (t - 1.0)) * alpha
@@ -946,11 +1001,26 @@ def shadow_mask(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, tota
     w, h = size
     rx, ry = (float(v) for v in cfg["size"])
     (x0, y0), (x1, y1) = cfg["path"]
+    ang = math.radians(float(cfg.get("angle", 0.0)))
+    ca, sa = math.cos(ang), math.sin(ang)
+    hx, hy = math.hypot(rx * ca, ry * sa), math.hypot(rx * sa, ry * ca)  # the turned ellipse's half-extents
+    bx0, by0, bx1, by1 = 0.0, 0.0, float(w), float(h)
+    if cfg.get("areas"):  # confined to its areas, it need only clear their bounding box
+        pts = []
+        for a in cfg["areas"]:
+            if "ellipse" in a:
+                ex, ey, erx, ery = (float(v) for v in a["ellipse"])
+                pts += [(ex - erx, ey - ery), (ex + erx, ey + ery)]
+            else:
+                pts += [(float(px), float(py)) for px, py in a["polygon"]]
+        bx0, by0 = max(0.0, min(p[0] for p in pts)), max(0.0, min(p[1] for p in pts))
+        bx1, by1 = min(float(w), max(p[0] for p in pts)), min(float(h), max(p[1] for p in pts))
     for px, py in ((x0, y0), (x1, y1)):
-        if px + rx > 0 and px - rx < w and py + ry > 0 and py - ry < h:
+        if px + hx > bx0 and px - hx < bx1 and py + hy > by0 and py - hy < by1:
+            where = "its areas" if cfg.get("areas") else f"the {w}x{h} frame"
             raise ValueError(
-                f"Shadow path point ({px}, {py}) leaves part of the {rx:g}x{ry:g} shadow on the "
-                f"{w}x{h} frame; start and end it fully off frame."
+                f"Shadow path point ({px}, {py}) leaves part of the {rx:g}x{ry:g} shadow on "
+                f"{where}; start and end it fully off {'them' if cfg.get('areas') else 'frame'}."
             )
     t0, t1 = (float(v) for v in cfg.get("window", [0.0, 1.0]))
     if not 0.0 <= t0 < t1 <= 1.0:
@@ -962,10 +1032,63 @@ def shadow_mask(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, tota
     cx, cy = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u
     soft = min(max(float(cfg.get("softness", 0.5)), 0.01), 1.0)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    r = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+    dx, dy = xx - cx, yy - cy
+    along, across = dx * ca + dy * sa, -dx * sa + dy * ca
+    r = np.sqrt((along / rx) ** 2 + (across / ry) ** 2)
     m = np.clip((1.0 - r) / soft, 0.0, 1.0)
     m = m * m * (3.0 - 2.0 * m)
     return m[..., None]
+
+
+def steam_layer(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Wisps rising from `source` (a cup's rim), periodic over the loop. Returns a 0..1 alpha mask.
+
+    A tileable noise, stretched upward into strands, scrolls up `cycles` whole tile heights per
+    loop and curls sideways more the higher it rises, inside a plume that widens and fades out by
+    `height`; so it reads as steam drifting up, not a painted shape moving, and the last frame
+    runs into frame 0.
+    """
+    import numpy as np
+    from scipy import ndimage
+
+    w, h = size
+    sx, sy = (float(v) for v in cfg["source"])
+    width, rise = float(cfg.get("width", 60)), float(cfg.get("height", 200))
+    cycles = int(cfg.get("cycles", 1))
+    if cycles < 1:
+        raise ValueError("Steam `cycles` is whole rises per loop, 1 or more.")
+    sway = float(cfg.get("sway", width * 0.4))
+    tile = int(round(rise))
+    pad = width * 1.6 + sway
+    x0, x1 = max(0, int(sx - pad)), min(w, int(sx + pad) + 1)
+    y0, y1 = max(0, int(sy - rise)), min(h, int(sy) + 1)
+    out = np.zeros((h, w), dtype=np.float32)
+    if x1 <= x0 or y1 <= y0:
+        return out
+    rng = np.random.default_rng(int(cfg.get("seed", 0)))
+    noise = ndimage.gaussian_filter(rng.standard_normal((tile, x1 - x0)).astype(np.float32),
+                                    sigma=(rise * 0.09, width * 0.06), mode="wrap")
+    noise = (noise - noise.mean()) / (noise.std() + 1e-6)
+    t = frame_idx / float(total_frames)
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    up = sy - yy  # height above the rim
+    v = np.clip(up / rise, 0.0, 1.0)
+    trail = up - cycles * tile * t  # where this pixel's steam started: it rises with the loop
+    waves = max(1, int(round(tile / max(width * 1.2, 1.0))))
+    curl = sway * v ** 1.2 * np.sin(2.0 * math.pi * waves * trail / tile + float(cfg.get("phase", 0.0)))
+    curl += sway * 0.35 * v * np.sin(2.0 * math.pi * (t + v * 0.5))
+    col = np.clip(xx - x0 - curl, 0, x1 - x0 - 1)
+    strands = ndimage.map_coordinates(noise, [np.mod(trail, tile), col], order=1, mode="grid-wrap")
+    strands = np.clip((strands - float(cfg.get("threshold", 0.2))) * 1.2, 0.0, 1.0)
+    spread = width * 0.28 * (1.0 + 1.6 * v)
+    plume = np.exp(-((xx - sx - curl) ** 2) / (2.0 * spread ** 2))
+    fade = np.clip(up / (rise * 0.08), 0.0, 1.0) * (1.0 - v) ** 1.5 * (up >= 0)
+    alpha = strands * plume * fade
+    blur = float(cfg.get("blur", 2.0))
+    if blur > 0:
+        alpha = ndimage.gaussian_filter(alpha, blur)
+    out[y0:y1, x0:x1] = alpha
+    return out
 
 
 def hold_frames(frames: list[Any], hold: int) -> list[Any]:
@@ -996,11 +1119,31 @@ def spin_scale(cfg: dict[str, Any], frame_idx: int, total_frames: int) -> float:
     return math.cos(math.radians(angle))
 
 
-def apply_spin(canvas: Any, still: Any, plate: Any, mask: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
-    """Turn the masked part of the still about the vertical line x = `axis_x`, over a clean plate.
+def plate_key(still: Any, plate: Any, cfg: dict[str, Any]) -> Any:
+    """Soft mask of what the still has and the clean plate lacks: the part that was painted out.
 
-    The plate is the cover with the turning part painted out; it shows wherever the narrowed or
-    mirrored layer no longer covers. Shade darkens the layer as it turns edge-on (`shade`, 0..1).
+    `threshold` (largest channel difference, default 40) and `softness` (default 20) set the edge;
+    `grow` px (default 2) widens it to take in the part's antialiased rim.
+    """
+    import numpy as np
+    from scipy.ndimage import gaussian_filter, grey_dilation
+
+    diff = np.abs(still - plate).max(axis=-1)
+    thr = float(cfg.get("threshold", 40.0))
+    soft = max(float(cfg.get("softness", 20.0)), 1.0)
+    key = np.clip((diff - thr) / soft, 0.0, 1.0)
+    grow = int(cfg.get("grow", 2))
+    if grow > 0:
+        key = grey_dilation(key, size=(2 * grow + 1, 2 * grow + 1))
+        key = gaussian_filter(key, sigma=grow / 2.0)
+    return key.astype(np.float32)[..., None]
+
+
+def apply_spin(canvas: Any, still: Any, plate: Any, mask: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Turn the part of the still about the vertical line x = `axis_x`, over a clean plate.
+
+    The plate is the cover with the turning part painted out; the part is keyed as what the still
+    has and the plate lacks, inside `areas`, and the plate shows wherever it no longer covers. Shade darkens the layer as it turns edge-on (`shade`, 0..1).
     """
     import numpy as np
     from scipy.ndimage import map_coordinates
@@ -1043,7 +1186,8 @@ def rain_layer(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, total
     img = Image.new("L", size, 0)
     draw = ImageDraw.Draw(img)
     for _ in range(count):
-        x0, y0 = rng.uniform(-slant * span, w), rng.uniform(0, span)
+        # spawn wide enough that slanted streaks cover the whole frame, whichever way they lean
+        x0, y0 = rng.uniform(-max(slant, 0.0) * span, w + max(-slant, 0.0) * span), rng.uniform(0, span)
         lvl = int(255 * rng.uniform(0.5, 1.0))
         y = (y0 + cycles * span * t) % span - length
         x = x0 + slant * y
@@ -1054,12 +1198,183 @@ def rain_layer(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, total
     return (np.asarray(img, dtype=np.float32) / 255.0)[..., None]
 
 
+def reveal_level(cfg: dict[str, Any], key: Any, frame_idx: int, total_frames: int) -> Any:
+    """Per-pixel visibility (0..1) of a drawn part that erases and redraws itself once per loop.
+
+    Shown in full until `erase` [start, end] fades it out; hidden until `draw` [start, end] wipes it
+    back in along `direction` (`left_to_right`, `right_to_left`, `top_to_bottom`, `bottom_to_top`)
+    with a soft `edge` in px; shown in full after, so frame 0 is the still.
+    """
+    import numpy as np
+
+    e0, e1 = (float(v) for v in cfg.get("erase", [0.15, 0.3]))
+    d0, d1 = (float(v) for v in cfg.get("draw", [0.4, 0.85]))
+    if not 0.0 <= e0 < e1 <= d0 < d1 <= 1.0:
+        raise ValueError("A reveal needs 0 <= erase start < erase end <= draw start < draw end <= 1.")
+    t = frame_idx / float(total_frames)
+    h, w = key.shape[:2]
+    if t < e0 or t >= d1:
+        return np.ones((h, w, 1), dtype=np.float32)
+    if t < e1:
+        return np.full((h, w, 1), 1.0 - (t - e0) / (e1 - e0), dtype=np.float32)
+    if t < d0:
+        return np.zeros((h, w, 1), dtype=np.float32)
+    direction = cfg.get("direction", "left_to_right")
+    ys, xs = np.nonzero(key[..., 0] > 0.05)
+    if len(xs) == 0:
+        return np.ones((h, w, 1), dtype=np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    along = {
+        "left_to_right": xx - xs.min(), "right_to_left": xs.max() - xx,
+        "top_to_bottom": yy - ys.min(), "bottom_to_top": ys.max() - yy,
+    }.get(direction)
+    if along is None:
+        raise ValueError(f"Unknown reveal direction `{direction}`.")
+    length = float((xs.max() - xs.min()) if "left" in direction else (ys.max() - ys.min())) + 1.0
+    edge = max(float(cfg.get("edge", 24.0)), 1.0)
+    front = (t - d0) / (d1 - d0) * (length + edge)
+    return np.clip((front - along) / edge, 0.0, 1.0)[..., None].astype(np.float32)
+
+
+def load_sprite(path: Path, cfg: dict[str, Any]) -> tuple[Any, Any]:
+    """A sprite's RGB and 0..1 alpha: its own alpha channel, or a flat `key_color` background keyed out.
+
+    It is keyed at full size and only then scaled (premultiplied), and `despill` (default on) takes
+    the key colour's excess out of what stays, so no tint of it is left on thin edges.
+    """
+    import numpy as np
+    from PIL import Image
+
+    im = Image.open(path)
+    if "key_color" in cfg:
+        rgb = np.asarray(im.convert("RGB"), dtype=np.float32)
+        key = np.asarray(cfg["key_color"], dtype=np.float32)
+        dist = np.sqrt(((rgb - key) ** 2).sum(axis=-1))
+        tol = float(cfg.get("key_tolerance", 90.0))
+        alpha = np.clip((dist - tol) / max(tol * 0.5, 1.0), 0.0, 1.0)
+        # pull the key colour's spill out of the soft edge
+        a3 = alpha[..., None]
+        rgb = np.where(a3 > 0, (rgb - key * (1.0 - a3)) / np.maximum(a3, 1e-3), rgb)
+        rgb = np.clip(rgb, 0, 255)
+        if cfg.get("despill", True):
+            high = key > 127
+            if high.any() and (~high).any():
+                spill = np.clip(rgb[..., high].min(axis=-1) - rgb[..., ~high].max(axis=-1), 0, None)
+                rgb[..., high] -= spill[..., None]
+    else:
+        rgba = np.asarray(im.convert("RGBA"), dtype=np.float32)
+        rgb, alpha = rgba[..., :3], rgba[..., 3] / 255.0
+    scale = float(cfg.get("scale", 1.0))
+    if scale != 1.0:
+        h, w = alpha.shape
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        premult = [Image.fromarray(rgb[..., c] * alpha).resize(size, Image.LANCZOS) for c in range(3)]
+        alpha_s = np.clip(np.asarray(Image.fromarray(alpha.astype(np.float32)).resize(size, Image.LANCZOS)), 0.0, 1.0)
+        rgb = np.stack([np.asarray(ch) for ch in premult], axis=-1) / np.maximum(alpha_s[..., None], 1e-3)
+        rgb, alpha = np.clip(rgb, 0, 255), alpha_s
+    return rgb, alpha
+
+
+def sprite_pose(cfg: dict[str, Any], sprite_size: tuple[int, int], frame_size: tuple[int, int], frame_idx: int, total_frames: int) -> tuple[float, float, float] | None:
+    """Centre and rotation of a sprite crossing the frame along `path` during `window`; None outside it.
+
+    It rolls (`roll: true`, default: turns by distance over its radius), hops `bounces` times up to
+    `bounce` px, and must be wholly off frame at both path ends so it never pops in.
+    """
+    sw, sh = sprite_size
+    w, h = frame_size
+    (x0, y0), (x1, y1) = cfg["path"]
+    half = math.hypot(sw, sh) / 2.0
+    for px, py in ((x0, y0), (x1, y1)):
+        if px + half > 0 and px - half < w and py + half > 0 and py - half < h:
+            raise ValueError(f"Sprite path point ({px}, {py}) leaves part of the sprite on the {w}x{h} frame; start and end it fully off frame.")
+    t0, t1 = (float(v) for v in cfg.get("window", [0.0, 1.0]))
+    if not 0.0 <= t0 < t1 <= 1.0:
+        raise ValueError("Sprite `window` is [start, end] within 0..1, start before end.")
+    t = frame_idx / float(total_frames)
+    if not t0 <= t <= t1:
+        return None
+    u = (t - t0) / (t1 - t0)
+    cx, cy = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u
+    bounces = int(cfg.get("bounces", 0))
+    if bounces > 0:
+        cy -= float(cfg.get("bounce", 20.0)) * abs(math.sin(math.pi * bounces * u))
+    angle = 0.0
+    if cfg.get("roll", True):
+        dist = math.hypot(x1 - x0, y1 - y0) * u
+        angle = -math.degrees(dist / max(min(sw, sh) / 2.0, 1.0)) * (1.0 if x1 >= x0 else -1.0)
+    angle += float(cfg.get("spin", 0.0)) * u
+    return cx, cy, angle
+
+
+def paste_sprite(canvas: Any, rgb: Any, alpha: Any, pose: tuple[float, float, float]) -> Any:
+    import numpy as np
+    from PIL import Image
+
+    cx, cy, angle = pose
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    amask = Image.fromarray((alpha * 255).astype(np.uint8))
+    if angle:
+        img = img.rotate(angle, resample=Image.BICUBIC, expand=True)
+        amask = amask.rotate(angle, resample=Image.BICUBIC, expand=True)
+    srgb = np.asarray(img, dtype=np.float32)
+    sa = np.asarray(amask, dtype=np.float32)[..., None] / 255.0
+    sh, sw = sa.shape[:2]
+    h, w = canvas.shape[:2]
+    x0, y0 = int(round(cx - sw / 2.0)), int(round(cy - sh / 2.0))
+    cx0, cy0, cx1, cy1 = max(x0, 0), max(y0, 0), min(x0 + sw, w), min(y0 + sh, h)
+    if cx0 >= cx1 or cy0 >= cy1:
+        return canvas
+    sl = (slice(cy0 - y0, cy1 - y0), slice(cx0 - x0, cx1 - x0))
+    region = canvas[cy0:cy1, cx0:cx1]
+    canvas[cy0:cy1, cx0:cx1] = region * (1.0 - sa[sl]) + srgb[sl] * sa[sl]
+    return canvas
+
+
+def apply_ripples(canvas: Any, mask: Any, cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Wobble a masked area like reflections on water: travelling sine waves, whole `cycles` per loop.
+
+    Each pixel is displaced sideways by `amplitude` px along horizontal bands `wavelength` px apart,
+    with a second, finer wave (`detail`, 0..1) on top; both advance whole cycles per loop.
+    """
+    import numpy as np
+    from scipy.ndimage import map_coordinates
+
+    h, w, _ = canvas.shape
+    cycles = int(cfg.get("cycles", 3))
+    if cycles < 1:
+        raise ValueError("Ripple `cycles` is whole wave periods per loop, 1 or more.")
+    amp = float(cfg.get("amplitude", 3.0))
+    lam = max(float(cfg.get("wavelength", 18.0)), 2.0)
+    detail = float(cfg.get("detail", 0.4))
+    phase = 2 * math.pi * cycles * frame_idx / float(total_frames)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = amp * (np.sin(2 * math.pi * yy / lam - phase) + detail * np.sin(2 * math.pi * (yy / (lam * 0.37) + xx / (lam * 3.1)) - 2 * phase))
+    dy = 0.3 * amp * np.sin(2 * math.pi * xx / (lam * 2.3) - phase)
+    m = mask[..., 0]
+    coords = [np.clip(yy + dy * m, 0, h - 1), np.clip(xx + dx * m, 0, w - 1)]
+    out = np.stack([map_coordinates(canvas[..., c], coords, order=1, mode="nearest") for c in range(3)], axis=-1)
+    return canvas * (1.0 - mask) + out * mask
+
+
 def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     """Composite isolated regional-crop MP4 clips onto a native-res cover per JSON spec."""
     import numpy as np
     from PIL import Image
 
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
+
+    def resolve_masks(node: Any) -> None:  # an area's `mask` image sits beside the spec
+        if isinstance(node, dict):
+            if isinstance(node.get("mask"), str) and not Path(node["mask"]).is_absolute():
+                node["mask"] = str((spec_path.parent / node["mask"]).resolve())
+            for v in node.values():
+                resolve_masks(v)
+        elif isinstance(node, list):
+            for v in node:
+                resolve_masks(v)
+
+    resolve_masks(spec)
     base_path = Path(spec["base_image"])
     if not base_path.is_absolute():
         base_path = (spec_path.parent / base_path).resolve()
@@ -1071,13 +1386,41 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     loaded_regions = []
     min_frames = None
     for reg in spec.get("regions", []):
-        vpath = Path(reg["video"])
-        if not vpath.is_absolute():
-            vpath = (spec_path.parent / vpath).resolve()
-        rframes, rfps = read_video_frames(vpath)
+        rframes = []
+        for k, v in enumerate(reg["video"] if isinstance(reg["video"], list) else [reg["video"]]):
+            # an entry is a path, or {"file": path, "reverse": true} to play a clean clip backwards
+            # (a gesture's clean return half, reversed, stands in for a broken outbound half)
+            vpath = Path(v["file"] if isinstance(v, dict) else v)
+            if not vpath.is_absolute():
+                vpath = (spec_path.parent / vpath).resolve()
+            clip, rfps = read_video_frames(vpath)
+            if isinstance(v, dict) and v.get("reverse"):
+                clip = clip[::-1]
+            # clips listed together run end to end (calm into a gust, the gust back to calm); each
+            # later clip starts on the frame the one before ended on, so that repeat is dropped
+            rframes = rframes + (clip[1:] if k else clip)
         fps = float(spec.get("fps", rfps))
         if drop_last and len(rframes) > 1:
             rframes = rframes[:-1]
+        speed = int(reg.get("speed", 1))
+        if speed < 1:
+            raise ValueError("A region's `speed` is a whole number, 1 or more.")
+        if speed > 1:  # every `speed`-th frame: the same motion, faster and harder, repeated to fill the loop
+            rframes = rframes[::speed]
+        if reg.get("once"):  # a gesture (a nod) that plays once from loop frame `start`, at rest otherwise
+            if not spec.get("frames"):
+                raise ValueError("A region played `once` needs the spec's `frames`.")
+            total, start = int(spec["frames"]), int(reg.get("start", 0))
+            if start < 0 or start + len(rframes) > total:
+                raise ValueError(f"Region {reg.get('name', '')} plays {len(rframes)} frames from {start}; the loop has {total}.")
+            rframes = [rframes[0]] * start + rframes + [rframes[0]] * (total - start - len(rframes))
+        elif speed > 1:
+            if spec.get("frames"):
+                total = int(spec["frames"])
+                plays = max(1, -(-total // len(rframes)))  # fewest repeats the clip can fill
+                if total % plays:
+                    raise ValueError(f"Region {reg.get('name', vpath.name)} at `speed` {speed} cannot repeat evenly in {total} frames.")
+                rframes = rframes[: total // plays]
         wrap_n = int(reg.get("tail_wrap_frames", 0))
         if wrap_n > 0:
             rframes = apply_tail_wrap(rframes, wrap_n)
@@ -1100,7 +1443,29 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     total_frames = int(spec.get("frames") or min_frames or 80)
     sync_warp = spec.get("sync_warp")
     size = (base_im.width, base_im.height)
-    turns = [(cfg, union_mask(size, cfg["areas"])) for cfg in spec.get("turns", [])]
+    turns = []
+    for cfg in spec.get("turns", []):
+        source = None
+        if cfg.get("source"):
+            src_path = Path(cfg["source"])
+            if not src_path.is_absolute():
+                src_path = (spec_path.parent / src_path).resolve()
+            src_im = Image.open(src_path).convert("RGB")
+            if src_im.size != base_im.size:
+                raise ValueError(f"Turn `source` {src_path.name} is {src_im.size[0]}x{src_im.size[1]}; the cover is {size[0]}x{size[1]}.")
+            source = np.asarray(src_im, dtype=np.float32)
+        tmask = union_mask(size, cfg["areas"])
+        plate = tkey = None
+        if cfg.get("clean_plate"):
+            plate_path = Path(cfg["clean_plate"])
+            if not plate_path.is_absolute():
+                plate_path = (spec_path.parent / plate_path).resolve()
+            plate_im = Image.open(plate_path).convert("RGB")
+            if plate_im.size != base_im.size:
+                raise ValueError(f"`clean_plate` {plate_path.name} is {plate_im.size[0]}x{plate_im.size[1]}; the cover is {size[0]}x{size[1]}.")
+            plate = np.asarray(plate_im, dtype=np.float32)
+            tkey = tmask * plate_key(base_arr if source is None else source, plate, cfg.get("key", {}))
+        turns.append((cfg, tmask, source, plate, tkey))
     lights = []
     for cfg in spec.get("lights", []):
         lit = None
@@ -1112,7 +1477,10 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
             if lit_im.size != base_im.size:
                 raise ValueError(f"`lit_image` {lit_path.name} is {lit_im.size[0]}x{lit_im.size[1]}; the cover is {size[0]}x{size[1]}.")
             lit = np.asarray(lit_im, dtype=np.float32)
-        lights.append((union_mask(size, cfg["areas"]), light_curve(cfg, total_frames), lit))
+        lmask = union_mask(size, cfg["areas"])
+        if cfg.get("exclude"):  # lit by another, steady light: keep it out of this one's flicker
+            lmask = lmask * (1.0 - union_mask(size, cfg["exclude"]))
+        lights.append((lmask, light_curve(cfg, total_frames), lit))
     spins = []
     for cfg in spec.get("spins", []):
         plate_path = Path(cfg["clean_plate"])
@@ -1122,7 +1490,33 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         if plate_im.size != base_im.size:
             raise ValueError(f"`clean_plate` {plate_path.name} is {plate_im.size[0]}x{plate_im.size[1]}; the cover is {size[0]}x{size[1]}.")
         spin_scale(cfg, 0, total_frames)  # check the motion before rendering anything
-        spins.append((cfg, np.asarray(plate_im, dtype=np.float32), union_mask(size, cfg["areas"])))
+        plate = np.asarray(plate_im, dtype=np.float32)
+        spins.append((cfg, plate, union_mask(size, cfg["areas"]) * plate_key(base_arr, plate, cfg.get("key", {}))))
+    reveals = []
+    for cfg in spec.get("reveals", []):
+        plate_path = Path(cfg["clean_plate"])
+        if not plate_path.is_absolute():
+            plate_path = (spec_path.parent / plate_path).resolve()
+        plate_im = Image.open(plate_path).convert("RGB")
+        if plate_im.size != base_im.size:
+            raise ValueError(f"`clean_plate` {plate_path.name} is {plate_im.size[0]}x{plate_im.size[1]}; the cover is {size[0]}x{size[1]}.")
+        plate = np.asarray(plate_im, dtype=np.float32)
+        rkey = union_mask(size, cfg["areas"]) * plate_key(base_arr, plate, cfg.get("key", {}))
+        reveal_level(cfg, rkey, 0, total_frames)  # check the timing before rendering anything
+        reveals.append((cfg, plate, rkey))
+    sprites = []
+    for cfg in spec.get("sprites", []):
+        sp_path = Path(cfg["image"])
+        if not sp_path.is_absolute():
+            sp_path = (spec_path.parent / sp_path).resolve()
+        srgb, salpha = load_sprite(sp_path, cfg)
+        sprite_pose(cfg, (srgb.shape[1], srgb.shape[0]), size, 0, total_frames)  # check the path first
+        sprites.append((cfg, srgb, salpha))
+    ripples = []
+    for cfg in spec.get("ripples", []):
+        if int(cfg.get("cycles", 3)) < 1:
+            raise ValueError("Ripple `cycles` is whole wave periods per loop, 1 or more.")
+        ripples.append((cfg, union_mask(size, cfg["areas"])))
     rains = list(spec.get("rain", []))
     for cfg in rains:
         if int(cfg.get("cycles", 6)) < 1:
@@ -1130,29 +1524,46 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     shadows = list(spec.get("shadows", []))
     for cfg in shadows:
         shadow_mask(size, cfg, 0, total_frames)  # check the path before rendering anything
+    shadow_areas = [union_mask(size, cfg["areas"]) if cfg.get("areas") else None for cfg in shadows]
+    steams = list(spec.get("steam", []))
 
     out_frames = []
     for i in range(total_frames):
         canvas = apply_sync_warp(base_arr, sync_warp, i, total_frames) if sync_warp else base_arr.copy()
         still = canvas.copy()
-        for cfg, tmask in turns:
-            canvas = apply_turn(canvas, still, cfg, tmask, i, total_frames)
+        for cfg, tmask, source, plate, tkey in turns:
+            canvas = apply_turn(canvas, still if source is None else source, cfg, tmask, i, total_frames, plate, tkey)
         for cfg, plate, smask_ in spins:
             canvas = apply_spin(canvas, still, plate, smask_, cfg, i, total_frames)
+        for cfg, plate, rkey in reveals:
+            v = reveal_level(cfg, rkey, i, total_frames)
+            canvas = canvas * (1.0 - rkey) + (plate * (1.0 - v) + still * v) * rkey
         for x0, y0, cw, ch, mask, ref_crop, s_m, r_m, gain, rframes in loaded_regions:
             rf = (rframes[i % len(rframes)] - s_m) * gain + r_m
-            bg = canvas[y0 : y0 + ch, x0 : x0 + cw] if (sync_warp or turns) else ref_crop
+            bg = canvas[y0 : y0 + ch, x0 : x0 + cw]  # what is already there, so overlapping regions keep each other's motion
             canvas[y0 : y0 + ch, x0 : x0 + cw] = bg * (1.0 - mask) + rf * mask
+        for cfg, rmask in ripples:
+            canvas = apply_ripples(canvas, rmask, cfg, i, total_frames)
+        for cfg, srgb, salpha in sprites:
+            pose = sprite_pose(cfg, (srgb.shape[1], srgb.shape[0]), size, i, total_frames)
+            if pose is not None:
+                canvas = paste_sprite(canvas, srgb, salpha, pose)
         for lmask, levels, lit in lights:
             v = levels[i]
             if lit is None:
                 canvas = canvas * (1.0 - lmask * (1.0 - v))
             else:
                 canvas = canvas * (1.0 - lmask * v) + lit * (lmask * v)
-        for cfg in shadows:
+        for cfg, sarea in zip(shadows, shadow_areas):
             smask = shadow_mask(size, cfg, i, total_frames)
             if smask is not None:
+                if sarea is not None:
+                    smask = smask * sarea
                 canvas = canvas * (1.0 - smask * float(cfg.get("strength", 0.35)))
+        for cfg in steams:
+            alpha = steam_layer(size, cfg, i, total_frames)[..., None] * float(cfg.get("opacity", 0.5))
+            colour = np.asarray(cfg.get("color", [250, 248, 242]), dtype=np.float32)
+            canvas = canvas * (1.0 - alpha) + colour * alpha
         for cfg in rains:
             alpha = rain_layer(size, cfg, i, total_frames) * float(cfg.get("opacity", 0.35))
             colour = np.asarray(cfg.get("color", [215, 220, 225]), dtype=np.float32)
@@ -1171,7 +1582,11 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         "turns": len(turns),
         "lights": len(lights),
         "shadows": len(shadows),
+        "steam": len(steams),
         "spins": len(spins),
+        "reveals": len(reveals),
+        "sprites": len(sprites),
+        "ripples": len(ripples),
         "rain": len(rains),
         "hold": int(spec.get("hold", 1)),
     }
@@ -1557,7 +1972,12 @@ def main(argv: list[str] | None = None) -> int:
     p_fr.add_argument("--out-dir", type=Path, required=True)
     p_fr.add_argument("--count", type=int, default=6)
 
-    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, spins, lights, shadows, rain, hold) onto a full-res still cover.")
+    p_mm = sub.add_parser("motion", help="Map where a loop moves (red over a dimmed frame 0) to catch motion outside the moving part.")
+    p_mm.add_argument("video", type=Path)
+    p_mm.add_argument("--output", type=Path, required=True)
+    p_mm.add_argument("--threshold", type=float, default=4.0)
+
+    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, spins, reveals, ripples, sprites, lights, shadows, steam, rain, hold) onto a full-res still cover.")
     p_comp.add_argument("--spec", type=Path, required=True)
     p_comp.add_argument("--output", type=Path, required=True)
 
@@ -1676,6 +2096,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "frames":
         res = extract_contact_sheet(args.video, args.out_dir, count=args.count)
         print(json.dumps(res, indent=2))
+        return 0
+
+    if args.cmd == "motion":
+        print(json.dumps(motion_map(args.video, args.output, threshold=args.threshold), indent=2))
         return 0
 
     if args.cmd == "composite":

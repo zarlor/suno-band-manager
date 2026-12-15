@@ -354,6 +354,14 @@ SUNO_TERM_RE = re.compile(
     r"uploads?|Variety|sliders?|AI \d\d)\b",
     re.IGNORECASE,
 )
+# Another service named beside an everyday word puts that word on the other
+# service: "GitHub can't count downloads", "any new stars or downloads?". A
+# sentence that names Suno itself still counts.
+OTHER_SERVICE_RE = re.compile(
+    r"\b(?:GitHub|GitLab|npm|PyPI|Discord|Hugging ?Face|repo(?:sitory)?|pull requests?|PRs?|"
+    r"forks?|stars?|stargazers?|git (?:clone|pull|push|fetch))\b",
+    re.IGNORECASE,
+)
 CAPABILITY_RE = re.compile(
     r"\bcan(?:not|'t|\u2019t| not| only)\b|\bcouldn(?:'|\u2019)t\b|"
     r"\b(?:is|are)n(?:'|\u2019)t (?:possible|available|supported)\b|"
@@ -397,7 +405,9 @@ REFERENCE_REMINDER = "SUNO REFERENCE RULE: this is a question about Suno. Before
 
 
 def _names_suno(text: str, suno_context: bool) -> bool:
-    return bool(SUNO_STRONG_RE.search(text) or (suno_context and SUNO_TERM_RE.search(text)))
+    if SUNO_STRONG_RE.search(text):
+        return True
+    return bool(suno_context and SUNO_TERM_RE.search(text) and not OTHER_SERVICE_RE.search(text))
 
 
 def suno_claims(message: str, suno_context: bool = False) -> list[str]:

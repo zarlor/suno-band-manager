@@ -29,6 +29,7 @@ What ten animated covers taught, made into tools and a checklist.
 
 - **Overlapping regions froze each other** (`composite`): a later region's rectangle covered an earlier region's motion with the still. Each region now composites over the frame as built so far.
 - **Rain fell in a diagonal band** at a slant; streaks now start across the whole frame at either slant.
+- **The Suno Reference Rule misfired on other services** (`pipeline_guard.py`; `pipeline-guard.md`): with Mac awake, an everyday word such as "downloads" in a sentence about GitHub ("GitHub can't give a real count of downloads", "any new stars or downloads?") was read as a Suno claim or question. A sentence that names another service (GitHub, GitLab, npm, PyPI, Discord, Hugging Face, a repo, its stars, forks or pull requests) now puts the everyday word on that service; a sentence that names Suno itself still counts.
 
 ---
 

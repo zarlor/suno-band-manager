@@ -1101,6 +1101,14 @@ class SunoReferenceRuleTests(GuardTestCase):
         decision = self.stop([user(MAC), user("ok")], claim)
         self.assertIn("SUNO REFERENCE RULE", decision["reason"])
 
+    def test_an_everyday_word_about_another_service_is_not_a_suno_claim(self):
+        for claim in ("- **Downloads:** GitHub can't give a real count.",
+                      "npm can't show downloads for a git install."):
+            with self.subTest(claim=claim):
+                self.assertIsNone(self.stop([user(MAC), user("any new stars?")], claim))
+        decision = self.stop([user(MAC), user("ok")], "Suno can't count GitHub downloads, only its own.")
+        self.assertIn("SUNO REFERENCE RULE", decision["reason"])  # Suno named: still a claim
+
     def test_a_second_stop_is_not_blocked_again(self):
         path = transcript(self.tmp_path, [user("can I join?")])
         payload = {**stop_payload(EDITOR_CLAIM, path), "stop_hook_active": True}
@@ -1141,6 +1149,11 @@ class PromptReminderTests(GuardTestCase):
     def test_everyday_words_count_once_mac_is_awake(self):
         self.assertIsNone(self.prompt("does an Extend keep the tempo?"))
         self.assertIsNotNone(self.prompt("does an Extend keep the tempo?", [user(MAC)]))
+
+    def test_a_question_about_another_service_gets_no_reminder(self):
+        self.assertIsNone(self.prompt("Any new stars or downloads since our v5.2 release?", [user(MAC)]))
+        self.assertIsNone(self.prompt("did the GitHub uploads finish?", [user(MAC)]))
+        self.assertIsNotNone(self.prompt("can I get stem downloads on Pro?", [user(MAC)]))
 
     def test_antigravity_gets_no_prompt_hook(self):
         out = self.run_main({"prompt": "Can Suno join songs?"}, argv=("pipeline_guard.py", "--host", "agy", "--prompt")).out

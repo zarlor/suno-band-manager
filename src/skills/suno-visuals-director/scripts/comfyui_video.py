@@ -13,7 +13,10 @@ Zero GUI required. Drives ComfyUI's REST + WebSocket API (`127.0.0.1:8188`) with
   - `frames`:    extract labeled keyframes + a visual-review contact sheet
   - `composite`: merge isolated regional-crop MP4s onto a native-res still cover with
                  feathered polygon masks, Frame-0 color matching, tail-wrap looping,
-                 and optional mathematically synchronized mirror/reflection warps
+                 and optional mathematically synchronized mirror/reflection warps; plus
+                 render-free, frame-exact loop effects: `turns` (a masked area turning or
+                 swaying), `lights` (a light and everything it lights flickering on one
+                 curve), `shadows` (a soft shadow crossing the frame) and `hold` (stop-motion)
   - `assemble`:  stitch timed clips/stills from `plan.json` + mux master audio into a
                  full-song H.264 + AAC MP4 using PyAV (no system `ffmpeg` required)
   - `batch`:     render every shot of `plan.json` in order (hero shots in quality mode,
@@ -826,6 +829,155 @@ def apply_sync_warp(base_arr: Any, cfg: dict[str, Any], frame_idx: int, total_fr
     return out
 
 
+def make_area_mask(size: tuple[int, int], area: dict[str, Any]) -> Any:
+    """Soft mask for one spec area: `{"polygon": [[x, y], ...]}` or `{"ellipse": [cx, cy, rx, ry]}`, plus `feather` px."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    if "ellipse" in area:
+        cx, cy, rx, ry = (float(v) for v in area["ellipse"])
+        draw.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+    elif "polygon" in area:
+        draw.polygon([tuple(pt) for pt in area["polygon"]], fill=255)
+    else:
+        raise ValueError("An area needs a `polygon` or an `ellipse`.")
+    feather = float(area.get("feather", 6.0))
+    if feather > 0:
+        mask = mask.filter(ImageFilter.GaussianBlur(radius=feather))
+    return (np.asarray(mask, dtype=np.float32) / 255.0)[..., None]
+
+
+def union_mask(size: tuple[int, int], areas: list[dict[str, Any]]) -> Any:
+    import numpy as np
+
+    if not areas:
+        raise ValueError("A light or turn needs at least one area.")
+    out = make_area_mask(size, areas[0])
+    for area in areas[1:]:
+        out = np.maximum(out, make_area_mask(size, area))
+    return out
+
+
+def light_curve(cfg: dict[str, Any], total_frames: int) -> list[float]:
+    """Periodic per-frame light level: a `hum` wobble below `base`, then `events` that set the level outright.
+
+    `hum`: `{"depth": 0.12, "cycles": [3, 7, 11], "seed": 1}`; each cycle count is a whole number of
+    periods per loop, so the curve's last frame runs straight into its first. `events`:
+    `[{"frame": 20, "length": 2, "level": 0.4}]`, wrapping past the end; `random_events`:
+    `{"count": 3, "length": [1, 3], "level": [0.3, 0.6], "seed": 2}` places more the same way.
+    """
+    n = total_frames
+    base = float(cfg.get("base", 1.0))
+    levels = [base] * n
+    hum = cfg.get("hum")
+    if hum:
+        depth = float(hum.get("depth", 0.12))
+        cycles = [int(c) for c in hum.get("cycles", [3, 7, 11])]
+        if any(c < 1 for c in cycles):
+            raise ValueError("Hum `cycles` are whole periods per loop, 1 or more.")
+        rng = random.Random(int(hum.get("seed", 1)))
+        phases = [rng.uniform(0, 2 * math.pi) for _ in cycles]
+        raw = [
+            sum(math.sin(2 * math.pi * c * i / n + ph) for c, ph in zip(cycles, phases))
+            for i in range(n)
+        ]
+        lo, hi = min(raw), max(raw)
+        span = (hi - lo) or 1.0
+        levels = [base - depth * (r - lo) / span for r in raw]
+    events = list(cfg.get("events", []))
+    rnd = cfg.get("random_events")
+    if rnd:
+        rng = random.Random(int(rnd.get("seed", 2)))
+        len_lo, len_hi = (int(v) for v in rnd.get("length", [1, 3]))
+        lvl_lo, lvl_hi = (float(v) for v in rnd.get("level", [0.3, 0.6]))
+        for _ in range(int(rnd.get("count", 3))):
+            events.append({
+                "frame": rng.randrange(n),
+                "length": rng.randint(len_lo, len_hi),
+                "level": rng.uniform(lvl_lo, lvl_hi),
+            })
+    for ev in events:
+        start, length = int(ev["frame"]), max(1, int(ev.get("length", 1)))
+        for k in range(length):
+            levels[(start + k) % n] = float(ev["level"])
+    return levels
+
+
+def apply_turn(canvas: Any, still: Any, cfg: dict[str, Any], mask: Any, frame_idx: int, total_frames: int) -> Any:
+    """Turn a masked area of the still about `center`, periodic over the loop.
+
+    `motion: "turn"` (default) turns forward `degrees` per loop and dissolves into a copy one loop
+    behind, so the area keeps turning one way and frame 0 recurs exactly; a turn by the subject's
+    own symmetry (180 for two spiral arms) needs `"dissolve": false`. `motion: "sway"` swings
+    `±degrees` on a sine.
+    """
+    import numpy as np
+    from PIL import Image
+
+    cx, cy = (float(v) for v in cfg["center"])
+    deg = float(cfg.get("degrees", 15.0))
+    t = frame_idx / float(total_frames)
+    img = Image.fromarray(np.clip(still, 0, 255).astype(np.uint8))
+
+    def rotated(angle: float) -> Any:
+        return np.asarray(img.rotate(angle, resample=Image.BICUBIC, center=(cx, cy)), dtype=np.float32)
+
+    if cfg.get("motion", "turn") == "sway":
+        layer = rotated(deg * math.sin(2 * math.pi * t))
+    elif cfg.get("dissolve", True):
+        alpha = 0.5 * (1.0 - math.cos(math.pi * t))
+        layer = rotated(deg * t) * (1.0 - alpha) + rotated(deg * (t - 1.0)) * alpha
+    else:
+        layer = rotated(deg * t)
+    return canvas * (1.0 - mask) + layer * mask
+
+
+def shadow_mask(size: tuple[int, int], cfg: dict[str, Any], frame_idx: int, total_frames: int) -> Any:
+    """Soft elliptical shadow moving along `path` during `window`, absent outside it.
+
+    The ellipse must lie wholly off frame at both ends of the path, so it enters and leaves
+    rather than popping in, and every frame outside the window equals the still.
+    """
+    import numpy as np
+
+    w, h = size
+    rx, ry = (float(v) for v in cfg["size"])
+    (x0, y0), (x1, y1) = cfg["path"]
+    for px, py in ((x0, y0), (x1, y1)):
+        if px + rx > 0 and px - rx < w and py + ry > 0 and py - ry < h:
+            raise ValueError(
+                f"Shadow path point ({px}, {py}) leaves part of the {rx:g}x{ry:g} shadow on the "
+                f"{w}x{h} frame; start and end it fully off frame."
+            )
+    t0, t1 = (float(v) for v in cfg.get("window", [0.0, 1.0]))
+    if not 0.0 <= t0 < t1 <= 1.0:
+        raise ValueError("Shadow `window` is [start, end] within 0..1, start before end.")
+    t = frame_idx / float(total_frames)
+    if not t0 <= t <= t1:
+        return None
+    u = (t - t0) / (t1 - t0)
+    cx, cy = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u
+    soft = min(max(float(cfg.get("softness", 0.5)), 0.01), 1.0)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+    m = np.clip((1.0 - r) / soft, 0.0, 1.0)
+    m = m * m * (3.0 - 2.0 * m)
+    return m[..., None]
+
+
+def hold_frames(frames: list[Any], hold: int) -> list[Any]:
+    """Stop-motion: show each kept frame `hold` times ("on twos" is 2). The count must divide evenly."""
+    if hold <= 1:
+        return frames
+    if len(frames) % hold:
+        raise ValueError(
+            f"`hold` {hold} does not divide the loop's {len(frames)} frames; set `frames` to a multiple of {hold}."
+        )
+    return [frames[(i // hold) * hold] for i in range(len(frames))]
+
+
 def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
     """Composite isolated regional-crop MP4 clips onto a native-res cover per JSON spec."""
     import numpy as np
@@ -871,15 +1023,46 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
 
     total_frames = int(spec.get("frames") or min_frames or 80)
     sync_warp = spec.get("sync_warp")
+    size = (base_im.width, base_im.height)
+    turns = [(cfg, union_mask(size, cfg["areas"])) for cfg in spec.get("turns", [])]
+    lights = []
+    for cfg in spec.get("lights", []):
+        lit = None
+        if cfg.get("lit_image"):
+            lit_path = Path(cfg["lit_image"])
+            if not lit_path.is_absolute():
+                lit_path = (spec_path.parent / lit_path).resolve()
+            lit_im = Image.open(lit_path).convert("RGB")
+            if lit_im.size != base_im.size:
+                raise ValueError(f"`lit_image` {lit_path.name} is {lit_im.size[0]}x{lit_im.size[1]}; the cover is {size[0]}x{size[1]}.")
+            lit = np.asarray(lit_im, dtype=np.float32)
+        lights.append((union_mask(size, cfg["areas"]), light_curve(cfg, total_frames), lit))
+    shadows = list(spec.get("shadows", []))
+    for cfg in shadows:
+        shadow_mask(size, cfg, 0, total_frames)  # check the path before rendering anything
 
     out_frames = []
     for i in range(total_frames):
         canvas = apply_sync_warp(base_arr, sync_warp, i, total_frames) if sync_warp else base_arr.copy()
+        still = canvas.copy()
+        for cfg, tmask in turns:
+            canvas = apply_turn(canvas, still, cfg, tmask, i, total_frames)
         for x0, y0, cw, ch, mask, ref_crop, s_m, r_m, gain, rframes in loaded_regions:
             rf = (rframes[i % len(rframes)] - s_m) * gain + r_m
-            bg = canvas[y0 : y0 + ch, x0 : x0 + cw] if sync_warp else ref_crop
+            bg = canvas[y0 : y0 + ch, x0 : x0 + cw] if (sync_warp or turns) else ref_crop
             canvas[y0 : y0 + ch, x0 : x0 + cw] = bg * (1.0 - mask) + rf * mask
+        for lmask, levels, lit in lights:
+            v = levels[i]
+            if lit is None:
+                canvas = canvas * (1.0 - lmask * (1.0 - v))
+            else:
+                canvas = canvas * (1.0 - lmask * v) + lit * (lmask * v)
+        for cfg in shadows:
+            smask = shadow_mask(size, cfg, i, total_frames)
+            if smask is not None:
+                canvas = canvas * (1.0 - smask * float(cfg.get("strength", 0.35)))
         out_frames.append(canvas)
+    out_frames = hold_frames(out_frames, int(spec.get("hold", 1)))
 
     write_video_frames(out_frames, out_path, fps=fps, crf=int(spec.get("crf", 17)))
     return {
@@ -889,6 +1072,10 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         "duration_s": round(total_frames / fps, 2),
         "resolution": f"{base_im.width}x{base_im.height}",
         "regions": len(loaded_regions),
+        "turns": len(turns),
+        "lights": len(lights),
+        "shadows": len(shadows),
+        "hold": int(spec.get("hold", 1)),
     }
 
 
@@ -1272,7 +1459,7 @@ def main(argv: list[str] | None = None) -> int:
     p_fr.add_argument("--out-dir", type=Path, required=True)
     p_fr.add_argument("--count", type=int, default=6)
 
-    p_comp = sub.add_parser("composite", help="Composite isolated regional-crop MP4s onto a full-res still cover.")
+    p_comp = sub.add_parser("composite", help="Composite regional-crop MP4s and frame-exact loop effects (turns, lights, shadows, hold) onto a full-res still cover.")
     p_comp.add_argument("--spec", type=Path, required=True)
     p_comp.add_argument("--output", type=Path, required=True)
 
@@ -1394,7 +1581,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "composite":
-        res = composite_from_spec(args.spec, args.output)
+        try:
+            res = composite_from_spec(args.spec, args.output)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print(json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"}, indent=2))
+            return 1
         print(json.dumps(res, indent=2))
         return 0
 

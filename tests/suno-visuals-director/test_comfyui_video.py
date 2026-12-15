@@ -330,6 +330,112 @@ def test_cli_loop_cut_and_audit_end_to_end(tmp_path: Path):
     assert rc_aud == 0
 
 
+def _effects_cover(tmp_path: Path, size: int = 96):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    pytest.importorskip("scipy")
+    from PIL import Image
+
+    yy, xx = np.mgrid[0:size, 0:size]
+    arr = np.stack([xx * 2, yy * 2, (xx + yy)], axis=-1).clip(0, 255).astype(np.uint8)
+    path = tmp_path / "cover.png"
+    Image.fromarray(arr).save(path)
+    return path, arr.astype(np.float32)
+
+
+def test_light_curve_is_periodic_bounded_and_events_wrap():
+    levels = cv.light_curve({"base": 1.0, "hum": {"depth": 0.12, "cycles": [3, 7], "seed": 4}}, 64)
+    assert len(levels) == 64
+    assert min(levels) >= 0.88 - 1e-6 and max(levels) <= 1.0 + 1e-6
+    assert abs(min(levels) - 0.88) < 1e-6 and abs(max(levels) - 1.0) < 1e-6
+    # whole cycles per loop: the step from the last frame back to frame 0 is no bigger than any other step
+    steps = [abs(levels[i + 1] - levels[i]) for i in range(63)]
+    assert abs(levels[0] - levels[-1]) <= max(steps) + 1e-9
+    dark = cv.light_curve({"base": 0.0, "events": [{"frame": 62, "length": 3, "level": 0.7}]}, 64)
+    assert dark[62] == dark[63] == dark[0] == 0.7 and dark[1] == 0.0
+    assert cv.light_curve({"random_events": {"count": 2, "seed": 9}}, 40) == cv.light_curve({"random_events": {"count": 2, "seed": 9}}, 40)
+    with pytest.raises(ValueError, match="cycles"):
+        cv.light_curve({"hum": {"cycles": [0]}}, 16)
+
+
+def test_hold_frames_repeats_and_needs_an_even_split():
+    frames = list(range(8))
+    assert cv.hold_frames(frames, 2) == [0, 0, 2, 2, 4, 4, 6, 6]
+    assert cv.hold_frames(frames, 1) == frames
+    with pytest.raises(ValueError, match="multiple of 3"):
+        cv.hold_frames(frames, 3)
+
+
+def test_shadow_must_start_and_end_off_frame():
+    with pytest.raises(ValueError, match="fully off frame"):
+        cv.shadow_mask((100, 100), {"size": [30, 20], "path": [[10, 50], [140, 50]]}, 0, 16)
+    cfg = {"size": [30, 20], "path": [[-40, 50], [140, 50]], "window": [0.25, 0.75], "softness": 0.5}
+    assert cv.shadow_mask((100, 100), cfg, 0, 16) is None  # outside the window: the still
+    mid = cv.shadow_mask((100, 100), cfg, 8, 16)
+    assert mid is not None and mid[50, 50, 0] > 0.9 and mid[0, 0, 0] == 0.0
+
+
+def test_composite_effects_loop_frame_exactly(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path)
+    spec = {
+        "base_image": str(cover),
+        "fps": 16,
+        "frames": 16,
+        "turns": [{"center": [48, 48], "degrees": 20, "areas": [{"ellipse": [48, 48, 24, 24], "feather": 2}]}],
+        "lights": [{"areas": [{"polygon": [[0, 0], [40, 0], [40, 40], [0, 40]], "feather": 0}],
+                    "hum": {"depth": 0.15, "cycles": [2, 5]}}],
+        "shadows": [{"size": [30, 30], "path": [[-40, 48], [140, 48]], "window": [0.0, 1.0], "strength": 0.4}],
+    }
+    captured = {}
+
+    def fake_write(fr, out, fps, crf):
+        captured["frames"] = fr
+
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    with mock.patch.object(cv, "write_video_frames", side_effect=fake_write):
+        res = cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    frames = captured["frames"]
+    assert res["frames"] == 16 and res["turns"] == 1 and res["lights"] == 1 and res["shadows"] == 1
+    # frame 0: turn at its start angle, shadow off frame; only the light's own level changes it
+    lvl0 = cv.light_curve(spec["lights"][0], 16)[0]
+    assert np.allclose(frames[0][60:, 60:], arr[60:, 60:], atol=1.0)
+    assert np.allclose(frames[0][5, 5], arr[5, 5] * lvl0, atol=1.0)
+    # mid-loop the turned area and the shadowed centre differ from the still
+    assert not np.allclose(frames[8][48, 30:66], arr[48, 30:66], atol=2.0)
+    # the loop closes: one more step after the last frame is frame 0 again (turn and hum are periodic)
+    assert np.abs(frames[15] - frames[0]).mean() < np.abs(frames[8] - frames[0]).mean()
+
+
+def test_composite_lit_image_blends_toward_the_lit_still_and_hold_applies(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    cover, arr = _effects_cover(tmp_path, size=64)
+    from PIL import Image
+
+    lit = tmp_path / "lit.png"
+    Image.new("RGB", (64, 64), (255, 0, 255)).save(lit)
+    spec = {
+        "base_image": str(cover), "frames": 8, "hold": 2,
+        "lights": [{"lit_image": "lit.png", "base": 0.0,
+                    "events": [{"frame": 2, "length": 1, "level": 1.0}],
+                    "areas": [{"polygon": [[0, 0], [32, 0], [32, 32], [0, 32]], "feather": 0}]}],
+    }
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    captured = {}
+    with mock.patch.object(cv, "write_video_frames", side_effect=lambda fr, out, fps, crf: captured.update(frames=fr)):
+        res = cv.composite_from_spec(spec_path, tmp_path / "out.mp4")
+    frames = captured["frames"]
+    assert res["hold"] == 2
+    assert np.allclose(frames[2][10, 10], [255, 0, 255], atol=1.0)
+    assert np.allclose(frames[3][10, 10], [255, 0, 255], atol=1.0)  # held from frame 2
+    assert np.allclose(frames[0][10, 10], arr[10, 10], atol=1.0)
+    bad = dict(spec, lights=[dict(spec["lights"][0], lit_image=str(cover).replace("cover", "missing"))])
+    spec_path.write_text(json.dumps(bad), encoding="utf-8")
+    assert cv.main(["composite", "--spec", str(spec_path), "--output", str(tmp_path / "x.mp4")]) == 1
+
+
 pytest.as_unittest(globals(), "ComfyUIVideoTest")
 
 

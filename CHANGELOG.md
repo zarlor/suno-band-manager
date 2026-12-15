@@ -4,6 +4,19 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.3] - 2026-12-15
+
+### Added
+
+- **Frame-exact loop effects** (`comfyui_video.py composite`; `comfyui-loop-cover.md`, "Frame-exact effects, no render"): motion drawn from the still with no Wan render, periodic over the loop so the last frame runs into frame 0.
+  - `turns`: a masked area turning about a centre, dissolving back to its start angle (or turning by its own symmetry, or swaying).
+  - `lights`: one level curve, a hum plus dips or sputters, over every area a light reaches, so the light, its glow and its reflections flicker as one; with `lit_image` a dark light can sputter on.
+  - `shadows`: a soft shadow crossing the frame, refused unless it starts and ends wholly off frame.
+  - `hold`: stop-motion frame holds ("on twos").
+  - `composite` now reports a bad spec as a JSON error with exit code 1 instead of a traceback.
+
+---
+
 ## [5.3.2] - 2026-12-15
 
 ### Added

@@ -45,6 +45,17 @@ Wan 2.2's spatial self-attention bleeds poses between similar figures in one fra
 - **Keep the region clips and spec until sign-off.** Fixing one detail then means re-rendering one crop and re-running `composite`, far cheaper than a full re-render.
 - **Drive mirrors and reflections from one displacement field.** Two diffusion renders always drift out of sync. For subtle living motion (breathing, weight shift, head sway), use `composite` with a `sync_warp` block in the spec: one periodic field `sin(2π·i/N)` applied as `(+dx, +dy)` on the figure and `(+dx·scale, -dy·scale)` on an upside-down reflection (`(-dx·scale, +dy·scale)` for a left-right mirror). The loop is then frame-exact and periodic.
 
+## Frame-exact effects, no render
+
+Some motion needs no Wan render at all. `composite` draws it from the still, periodic over the loop's `frames`, so the last frame runs straight into frame 0. Add these blocks to a spec, alone or beside `regions`. Areas are `{"polygon": [[x, y], ...]}` or `{"ellipse": [cx, cy, rx, ry]}` with a `feather` in px.
+
+- **`turns`:** an area of the still turning about `center`. `"motion": "turn"` (default) turns `degrees` per loop and dissolves back to its start angle, so it keeps turning one way. A turn by the subject's own symmetry (180 for a two-armed spiral) takes `"dissolve": false`. `"motion": "sway"` swings `±degrees` instead.
+- **`lights`:** one level curve over every area a light reaches: the bulb or tube, its glow, its pool on the ground, its reflections in glass. They then flicker as one; a light that flickers alone looks pasted on. `hum` wobbles the level between `base` and `base - depth` (`0.10–0.15` for a neon hum), using whole `cycles` per loop. `events` and `random_events` set the level outright for a few frames (a dip, a sputter). Without `lit_image` the areas are multiplied by the level. With `lit_image` (the same cover with that light on) they blend toward it, which lights a dark tube: set `base: 0` and let the events sputter it.
+- **`shadows`:** a soft ellipse (`size`, `softness`, `strength`) crossing along `path` during `window`, such as a cloud passing the sun. Both path ends must leave it wholly off frame; the script refuses one that would pop in.
+- **`hold`:** each frame shows `hold` times (`2` is stop-motion "on twos"). `frames` must be a multiple of it.
+
+Order: turns, then video regions, then lights (so a flicker also dims animated regions in its areas), then shadows, then hold. The `audit` and contact-sheet gates below still apply.
+
 ## Two review gates before the user sees it
 
 Stage renders locally and copy one to the user's preview folder only after both gates pass:

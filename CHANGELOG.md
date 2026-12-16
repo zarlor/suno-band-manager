@@ -4,6 +4,32 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.5] - 2026-12-16
+
+Depth, mattes and a reviewer who hasn't seen the build: lessons from BMad's animotion skill, brought to animated covers.
+
+### Added
+
+- **2.5D loop effects** (`comfyui_video.py composite`; `comfyui-loop-cover.md`, "Frame-exact effects, no render"), drawn frame-exact over a depth map (near white) given as the spec's `depth`:
+  - `parallax`: a camera drifting over the depth map (`orbit`, `sway` or `dolly`), so near things move more than far ones; `focus` sets the depth that holds still, and the frame is cropped in so the edges never smear.
+  - `chains`: a cord, chain or ribbon swinging as a chain of segments from its anchor, the tip following through after it; whatever hangs past the end rides along. It moves the keyed part over a clean plate.
+  - `particles`: embers, dust or snow in depth layers that pass behind nearer scenery. An `anchor` puts them at a scene object's depth (embers rise in front of their fire), and `areas` is where they are born and wrap.
+  - `relight`: lights moving over flat art (a swinging lamp, firelight), shaded from a normal map or one derived from the depth.
+  - `film`: gate weave, grain, halation and a `.cube` colour grade, stepping with `hold`.
+- **Still-image tools** (`comfyui-loop-cover.md`, "Parts and plates"):
+  - `depth`: a depth map of the cover with Depth Anything 3 on the ComfyUI server. It mirror-pads the image so the frame edge isn't read as near; `--sky-clip` keeps a sky far, and `--gamma` spreads the near range for parallax.
+  - `matte`: a part's mask and cut-out with BiRefNet on the ComfyUI server. A key can take the mask (`"key": {"mask": …}`) in place of a plate difference.
+  - `cleanplate`: erases a part, either filled from its surroundings with OpenCV (with brush texture borrowed from beside the hole) or with an image provider's repaint confined to the mask, so its drift elsewhere never lands. It warns when an OpenCV fill spans a big area.
+  - `normals`: a normal map from a depth map, for `relight`.
+- **A fresh-reviewer gate** (`references/loop-qa.md`): before the user sees a loop, `review` builds an evidence folder (contact sheet, thumbnail strip, motion map, 2x crops of the moving parts, last frame beside the first, the audit, and each part's shift in thumbnail pixels), and a reviewer with no context grades it PASS or FAIL against a ten-item checklist from the covers sent back so far. Any doubt is a FAIL. A move of about 1.5 px at thumbnail size reads, checked by eye at 160 px.
+- **`preflight`** reports the optional `depth` and `matte` models under `optional` without blocking `ready`; `comfyui-setup.md`, "Optional models", gives their downloads.
+
+### Fixed
+
+- **Visuals tests skipped silently:** the test runner lacked pillow, av, opencv and requests, so 20 of the visuals tests never ran. They run now.
+
+---
+
 ## [5.3.4] - 2026-12-15
 
 What ten animated covers taught, made into tools and a checklist.

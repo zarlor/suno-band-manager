@@ -1122,6 +1122,25 @@ class PreActivateTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(state["unrecorded_keepers"], [])
         self.assertFalse(any("have no record" in w for w in state["warnings"]))
 
+    def test_wake_names_checkpoint_bullets_the_records_contradict(self):
+        tmp_path = self.tmp_path
+        sanctum = _make_sanctum(tmp_path)
+        _full_spine(sanctum)
+        songbook = tmp_path / "docs" / "songbook" / "paper-lanterns"
+        songbook.mkdir(parents=True)
+        (songbook / "harbor-lights.md").write_text('---\ntitle: "Harbor Lights"\nstatus: published\n---\n', encoding="utf-8")
+        (sanctum / "memory" / "work").mkdir(parents=True, exist_ok=True)
+        current = sanctum / "memory" / "work" / "current.md"
+        current.write_text("- **Harbor Lights** — keeper, NOT published\n", encoding="utf-8")
+        state = _state_of(_run_main([str(tmp_path), "--wake"]))
+        self.assertEqual([f["bullet"] for f in state["stale_checkpoint"]["stale"]], ["Harbor Lights"])
+        self.assertTrue(any("records contradict" in w for w in state["warnings"]))
+
+        current.write_text("- **Harbor Lights** — published, nothing open\n", encoding="utf-8")
+        state = _state_of(_run_main([str(tmp_path), "--wake"]))
+        self.assertEqual(state["stale_checkpoint"], {"stale": [], "check_suno": []})
+        self.assertFalse(any("records contradict" in w for w in state["warnings"]))
+
     def test_guard_hook_offers_name_unguarded_hosts_until_answered(self):
         tmp_path = self.tmp_path
         sanctum = _make_sanctum(tmp_path)

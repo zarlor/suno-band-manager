@@ -201,6 +201,22 @@ def keeper_records(project_root: Path, sanctum: Path, config: dict) -> tuple[lis
     return results[0], results[1]
 
 
+def stale_checkpoint(project_root: Path, sanctum: Path, config: dict) -> dict | None:
+    """current.md bullets the songbook or playlists contradict, and "not published"
+    claims no record settles (_checkpoint_check.py). None when it can't be checked."""
+    try:
+        spec = spec_from_file_location("_checkpoint_check", Path(__file__).resolve().parent / "_checkpoint_check.py")
+        mod = module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.check(
+            project_root,
+            sanctum / "memory" / "work" / "current.md",
+            mod._folder(config.get("songbook_folder"), "docs/songbook", project_root),
+            mod._folder(config.get("band_profiles_folder"), "docs/band-profiles", project_root),
+        )
+    except Exception:  # noqa: BLE001 — a broken checkpoint check must not stop the wake
+        return None
+
 # Hosts whose hooks can run Mac's guards (pipeline_guard.py), where the project
 # shows them, and the settings file that holds the guard once configure_guard.py set it.
 GUARD_HOSTS = (
@@ -586,6 +602,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
     tools = None
     unrecorded = None
     unmeasured = None
+    checkpoint = None
     hook_offers = None
     repo_unasked = False
     if sidecar["sidecar_format"] == "v7" and mode in ("WAKING", "PULSE"):
@@ -599,6 +616,13 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
             warnings.append(
                 f"{len(unmeasured)} recent keeper(s) in docs/audio/ are missing standard measurements "
                 "(see unmeasured_keepers). Follow references/activation.md."
+            )
+        checkpoint = stale_checkpoint(project_root, sanctum, config["values"])
+        if checkpoint and (checkpoint["stale"] or checkpoint["check_suno"]):
+            warnings.append(
+                f"{len(checkpoint['stale'])} current.md bullet(s) the records contradict, "
+                f"{len(checkpoint['check_suno'])} to check on Suno (see stale_checkpoint). "
+                "Follow references/activation.md."
             )
         try:
             hook_offers = guard_hook_offers(project_root, sanctum)
@@ -654,6 +678,7 @@ def build_state(args, project_root: Path, skill_dir: Path) -> dict:
         "tool_updates": tools,
         "unrecorded_keepers": unrecorded,
         "unmeasured_keepers": unmeasured,
+        "stale_checkpoint": checkpoint,
         "guard_hook_offers": hook_offers,
         "repository_unasked": repo_unasked,
         "warnings": warnings,

@@ -295,8 +295,10 @@ def build_wan22_workflow(
 def _extract_combo_choices(node_info: dict[str, Any], node_name: str, field: str) -> list[str]:
     req = node_info.get(node_name, {}).get("input", {}).get("required", {})
     spec = req.get(field)
-    if isinstance(spec, list) and spec and isinstance(spec[0], list):
+    if isinstance(spec, list) and spec and isinstance(spec[0], list):  # [[choices], {...}]
         return [str(x) for x in spec[0]]
+    if isinstance(spec, list) and len(spec) > 1 and spec[0] == "COMBO" and isinstance(spec[1], dict):
+        return [str(x) for x in spec[1].get("options", [])]  # ["COMBO", {"options": [...]}], newer nodes
     return []
 
 
@@ -1590,9 +1592,19 @@ def composite_from_spec(spec_path: Path, out_path: Path) -> dict[str, Any]:
         chains.append((cfg, plate, union_mask(size, cfg["areas"]) * plate_key(base_arr, plate, cfg.get("key", {})), rest))
     particle_sets = []
     for cfg in spec.get("particles", []):
-        field = fx.particle_field(size, cfg)
         pdepth = depth if cfg.get("use_depth", True) else None
-        particle_sets.append((field, pdepth, union_mask(size, cfg["areas"]) if cfg.get("areas") else None))
+        if cfg.get("anchor"):
+            if pdepth is None:
+                raise ValueError("A particle `anchor` places them by depth: it needs the spec's `depth` map.")
+            cfg = {**cfg, "layers": fx.anchored_layers(pdepth, cfg["anchor"], float(cfg.get("spread", 0.06)))}
+        parea, bounds = None, None
+        if cfg.get("areas"):
+            parea = union_mask(size, cfg["areas"])
+            ys, xs = np.nonzero(parea[..., 0] > 0.02)
+            if len(xs):
+                bounds = (float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1))
+        field = fx.particle_field(size, cfg, bounds)
+        particle_sets.append((field, pdepth, parea))
     relight = spec.get("relight")
     relight_state = None
     if relight:
@@ -2069,10 +2081,12 @@ def require_comfy_model(server: str, node: str, field: str, name: str, folder: s
 
 
 def build_depth_workflow(image_name: str, model: str = DEPTH_MODEL, resolution: int = 1008,
-                         sky_clip: bool = False) -> dict[str, Any]:
+                         sky_clip: bool = False, normalization: str = "v2_style") -> dict[str, Any]:
     """Stock ComfyUI Depth Anything 3 graph: one still in, a greyscale depth PNG out."""
     if resolution % 14 or not 140 <= resolution <= 2520:
         raise ValueError("Depth `resolution` is a multiple of 14 between 140 and 2520.")
+    if normalization not in ("v2_style", "min_max"):
+        raise ValueError("Depth `normalization` is v2_style or min_max.")
     return {
         "1": {"class_type": "LoadImage", "inputs": {"image": image_name}},
         "2": {"class_type": "LoadDA3Model", "inputs": {"model_name": model, "weight_dtype": "default"}},
@@ -2081,7 +2095,7 @@ def build_depth_workflow(image_name: str, model: str = DEPTH_MODEL, resolution: 
             "resize_method": "upper_bound_resize", "mode": "mono"}},
         "4": {"class_type": "DA3Render", "inputs": {
             "da3_geometry": ["3", 0], "output": "depth",
-            "output.normalization": "min_max", "output.apply_sky_clip": sky_clip}},
+            "output.normalization": normalization, "output.apply_sky_clip": sky_clip}},
         "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": "suno-visuals/depth"}},
     }
 
@@ -2101,28 +2115,48 @@ def build_matte_workflow(image_name: str, model: str = MATTE_MODEL, resolution: 
 
 
 def run_depth(server: str, image: Path, out_path: Path, model: str = DEPTH_MODEL, resolution: int = 1008,
-              invert: bool = False, sky_clip: bool = False) -> dict[str, Any]:
+              invert: bool = False, sky_clip: bool = False, gamma: float = 1.0,
+              normalization: str = "v2_style", pad: float = 0.06) -> dict[str, Any]:
+    """Depth map of `image`, near white, the image's size. `gamma` above 1 spreads the near range,
+    which the model packs close to white: 2–3 separates foreground objects from the ground for parallax.
+
+    The image is mirror-padded by `pad` (a share of its size) before the model sees it and the
+    padding cut off after: at a hard border the model reads the frame edge as a near object, and a
+    bright fringe along an edge would drift with a parallax camera.
+    """
     import tempfile
 
     import numpy as np
     from PIL import Image
 
-    wf = build_depth_workflow("", model, resolution, sky_clip)
+    if gamma <= 0:
+        raise ValueError("Depth `gamma` is above 0.")
+    if not 0 <= pad <= 0.25:
+        raise ValueError("Depth `pad` is a share of the image size, 0 to 0.25.")
+    wf = build_depth_workflow("", model, resolution, sky_clip, normalization)
     require_comfy_model(server, "LoadDA3Model", "model_name", model, "geometry_estimation", DEPTH_MODEL_URL)
-    wf["1"]["inputs"]["image"] = upload_image(server, image)
-    src = Image.open(image)
+    src = Image.open(image).convert("RGB")
+    w, h = src.size
+    px, py = round(w * pad), round(h * pad)
     with tempfile.TemporaryDirectory() as tmp:
+        padded = Path(tmp) / f"{image.stem}-depth-in.png"
+        Image.fromarray(np.pad(np.asarray(src), ((py, py), (px, px), (0, 0)), mode="reflect")).save(padded)
+        wf["1"]["inputs"]["image"] = upload_image(server, padded)
         raw = Path(tmp) / "depth.png"
         res = execute_workflow(server, wf, raw, exts=(".png",))
-        d = Image.open(raw).convert("L").resize(src.size, Image.Resampling.BICUBIC)
-    arr = np.asarray(d, dtype=np.uint8)
+        full = Image.open(raw).convert("L").resize((w + 2 * px, h + 2 * py), Image.Resampling.BICUBIC)
+    arr = np.asarray(full, dtype=np.float32)[py : py + h, px : px + w]
+    lo, hi = float(arr.min()), float(arr.max())
+    arr = (arr - lo) / max(hi - lo, 1e-6)  # the padding took part of the range; give it back
     if invert:
-        arr = 255 - arr
+        arr = 1.0 - arr
+    arr = np.clip(arr ** gamma * 255.0 + 0.5, 0, 255).astype(np.uint8)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(arr).save(out_path)
-    return {"status": "pass", "output": str(out_path), "size": list(src.size), "model": model,
-            "inverted": invert, "elapsed_s": res["elapsed_s"],
-            "check": "near must be white: open it beside the cover; if the far wall is white, rerun with --invert"}
+    return {"status": "pass", "output": str(out_path), "size": [w, h], "model": model,
+            "inverted": invert, "gamma": gamma, "sky_clip": sky_clip, "pad": pad, "elapsed_s": res["elapsed_s"],
+            "check": "open it beside the cover: near must be white (else --invert), a sky dark (else --sky-clip), "
+                     "and no bright fringe along an edge (paint it out)"}
 
 
 def run_matte(server: str, image: Path, out_path: Path, box: tuple[int, int, int, int] | None = None,
@@ -2206,8 +2240,14 @@ def run_cleanplate(image: Path, out_path: Path, mask: Path | None = None, boxes:
                        fill=fill_arr, feather=feather, grain=grain)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(plate.astype(np.uint8)).save(out_path)
-    return {"status": "pass", "output": str(out_path), "erased_share": round(float(hard.mean()), 4),
-            "source": "fill" if fill else f"opencv-{method}", "feather_px": feather}
+    ys, xs = np.nonzero(hard)
+    span = int(max(ys.max() - ys.min(), xs.max() - xs.min())) + 1
+    result = {"status": "pass", "output": str(out_path), "erased_share": round(float(hard.mean()), 4),
+              "erased_span_px": span, "source": "fill" if fill else f"opencv-{method}", "feather_px": feather}
+    if not fill and span > 0.15 * max(size):
+        result["warning"] = (f"An OpenCV fill {span} px across smears on busy ground. Look at it; for a big part, "
+                             "have the image provider paint it out of the whole cover and pass that as --fill.")
+    return result
 
 
 def motion_boxes(frames: list[Any], max_boxes: int = 4, pad: int = 16, threshold: float = 4.0) -> list[tuple[int, int, int, int]]:
@@ -2425,7 +2465,10 @@ def main(argv: list[str] | None = None) -> int:
     p_dep.add_argument("--model", default=DEPTH_MODEL)
     p_dep.add_argument("--resolution", type=int, default=1008, help="Model's working size, longest side, a multiple of 14.")
     p_dep.add_argument("--invert", action="store_true", help="Flip the map when far came out white.")
-    p_dep.add_argument("--sky-clip", action="store_true", help="Keep a sky from stretching the depth range (outdoor scenes).")
+    p_dep.add_argument("--sky-clip", action="store_true", help="Set a sky as far as the farthest scenery; without it a sky can come out near.")
+    p_dep.add_argument("--gamma", type=float, default=1.0, help="Above 1 spreads the near range (2-3 for parallax).")
+    p_dep.add_argument("--normalization", choices=("v2_style", "min_max"), default="v2_style")
+    p_dep.add_argument("--pad", type=float, default=0.06, help="Mirror-pad by this share of the size first, so the frame edge is not read as near (0 to turn off).")
 
     p_mat = sub.add_parser("matte", help="A part's mask (white = the part) and optional RGBA cut-out, with BiRefNet on the ComfyUI server.")
     p_mat.add_argument("--image", type=Path, required=True)
@@ -2659,7 +2702,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("depth", "matte"):
         try:
             if args.cmd == "depth":
-                res = run_depth(args.server, args.image, args.output, args.model, args.resolution, args.invert, args.sky_clip)
+                res = run_depth(args.server, args.image, args.output, args.model, args.resolution, args.invert,
+                                args.sky_clip, args.gamma, args.normalization, args.pad)
             else:
                 res = run_matte(args.server, args.image, args.output, parse_box(args.box) if args.box else None,
                                 args.cutout, args.model, args.resolution, args.grow)

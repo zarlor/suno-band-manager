@@ -146,6 +146,32 @@ def test_particles_close_the_loop_and_hide_behind_nearer_scenery():
         fx.particle_field((64, 64), {"kind": "confetti"})
 
 
+def test_anchored_particles_show_in_front_of_a_near_object(tmp_path: Path):
+    np = _need()
+    arr = _cover(tmp_path)
+    _depth(tmp_path)  # the centre patch is near (white)
+    blocks = {"depth": "depth.png", "particles": [{"kind": "embers", "count": 120, "seed": 5, "glow": 0,
+                                                    "areas": [{"polygon": [[20, 20], [44, 20], [44, 44], [20, 44]], "feather": 0}]}]}
+    _, hidden = _run(_spec(tmp_path, **blocks))
+    assert np.abs(np.stack(hidden)[:, 22:42, 22:42] - arr[22:42, 22:42]).max() < 1.0  # default layers: behind it
+    blocks["particles"][0]["anchor"] = [32, 32]
+    _, shown = _run(_spec(tmp_path, **blocks))
+    assert np.abs(np.stack(shown)[:, 22:42, 22:42] - arr[22:42, 22:42]).max() > 20  # anchored: in front of it
+    assert np.allclose(fx.anchored_layers(np.full((8, 8), 0.5, dtype=np.float32), [4, 4]), [0.44, 0.53, 0.56])
+    with pytest.raises(ValueError, match="outside"):
+        fx.anchored_layers(np.zeros((8, 8), dtype=np.float32), [20, 4])
+
+
+def test_particles_with_bounds_are_born_and_wrap_inside_them():
+    np = _need()
+    field = fx.particle_field((100, 100), {"kind": "embers", "count": 30, "glow": 0, "sway": 0, "layers": [0.5]},
+                              bounds=(40, 50, 60, 90))
+    a = fx.particle_frame((100, 100), field, 5, 16)[0][0][..., 0]
+    ys, xs = np.nonzero(a > 0.05)
+    assert len(xs) and xs.min() >= 35 and xs.max() <= 65
+    assert ys.min() >= 50 - 17 and ys.max() <= 90 + 17  # within the box, give or take the wrap margin
+
+
 def test_composite_particles_add_glow(tmp_path: Path):
     np = _need()
     arr = _cover(tmp_path)
@@ -237,6 +263,22 @@ def test_inpaint_changes_only_the_masked_area_and_fill_confines_a_repaint():
     assert np.allclose(confined[20, 20], 200.0) and np.allclose(confined[2, 2], 90.0)
 
 
+def test_borrowed_texture_copies_the_weave_but_not_a_lone_mark():
+    np = _need()
+    rng = np.random.default_rng(0)
+    img = np.full((60, 60, 3), 100.0, dtype=np.float32) + rng.normal(0, 3, (60, 60, 1))
+    img[30, 5] = 255.0  # a star in the patch beside the hole
+    hole = np.zeros((60, 60), dtype=bool)
+    hole[25:35, 20:30] = True
+    tex = fx.borrowed_texture(img, hole)
+    assert tex[~hole].max() == 0  # nothing lands outside the hole
+    inside = tex[hole]
+    assert inside.std() > 0.5  # the weave comes across
+    assert np.abs(inside).max() < 20  # the star does not
+    full = np.ones((10, 10), dtype=bool)
+    assert fx.borrowed_texture(np.zeros((10, 10, 3), dtype=np.float32), full).max() == 0  # no room: none
+
+
 def test_cleanplate_cli_from_boxes(tmp_path: Path):
     np = _need()
     pytest.importorskip("cv2")
@@ -249,6 +291,11 @@ def test_cleanplate_cli_from_boxes(tmp_path: Path):
     plate = np.asarray(Image.open(tmp_path / "plate.png"), dtype=np.float32)
     assert np.allclose(plate[50, 50], arr[50, 50], atol=1.0)
     assert cv.main(["cleanplate", "--image", str(tmp_path / "cover.png"), "-o", str(tmp_path / "p2.png")]) == 1
+    big = cv.run_cleanplate(tmp_path / "cover.png", tmp_path / "p3.png", boxes="5,5,40,40", grain=False)
+    assert "warning" in big and big["erased_span_px"] >= 40
+    small = cv.run_cleanplate(tmp_path / "cover.png", tmp_path / "p4.png", boxes="5,5,40,40",
+                              fill=tmp_path / "cover.png")
+    assert "warning" not in small  # a provider's repaint is the fix the warning asks for
 
 
 def test_plate_key_can_take_a_matte_mask(tmp_path: Path):
@@ -272,6 +319,9 @@ def test_depth_and_matte_graphs_use_stock_nodes_and_check_sizes():
     assert d["3"]["inputs"]["mode"] == "mono" and d["4"]["inputs"]["output"] == "depth"
     with pytest.raises(ValueError, match="multiple of 14"):
         cv.build_depth_workflow("in.png", resolution=1000)
+    assert d["4"]["inputs"]["output.normalization"] == "v2_style"
+    with pytest.raises(ValueError, match="normalization"):
+        cv.build_depth_workflow("in.png", normalization="raw")
     m = cv.build_matte_workflow("in.png")
     assert [m[k]["class_type"] for k in sorted(m)] == ["LoadImage", "LoadBackgroundRemovalModel", "RemoveBackground", "MaskToImage", "SaveImage"]
     with pytest.raises(ValueError, match="multiple of 32"):

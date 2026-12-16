@@ -219,8 +219,8 @@ def apply_chain(canvas: Any, still: Any, plate: Any, key: Any, rest: Any, cfg: d
 # --- particles ----------------------------------------------------------------------------------
 
 PARTICLE_KINDS: dict[str, dict[str, Any]] = {
-    "embers": {"direction": "up", "color": [255, 150, 60], "size": [1.5, 3.5], "opacity": 0.9,
-               "sway": 10.0, "flicker": 0.5, "glow": 3.0, "blend": "add", "count": 60},
+    "embers": {"direction": "up", "color": [255, 140, 40], "size": [1.5, 3.5], "opacity": 0.95,
+               "sway": 10.0, "flicker": 0.5, "glow": 2.5, "blend": "over", "count": 60},
     "dust": {"direction": "drift", "color": [255, 244, 220], "size": [1.0, 2.2], "opacity": 0.45,
              "sway": 14.0, "flicker": 0.3, "glow": 1.2, "blend": "add", "count": 90},
     "snow": {"direction": "down", "color": [250, 250, 255], "size": [1.5, 3.5], "opacity": 0.85,
@@ -228,8 +228,26 @@ PARTICLE_KINDS: dict[str, dict[str, Any]] = {
 }
 
 
-def particle_field(size: tuple[int, int], cfg: dict[str, Any]) -> dict[str, Any]:
-    """The particles' fixed parameters for a `particles` block: preset by `kind`, any key overridable."""
+def anchored_layers(depth: Any, anchor: list[float], spread: float = 0.06) -> list[float]:
+    """Particle layers around the depth at `anchor` (x, y): one behind it, two in front, so the
+    particles rise in front of the thing at the anchor and pass behind anything nearer still."""
+    import numpy as np
+
+    h, w = depth.shape
+    x, y = int(round(anchor[0])), int(round(anchor[1]))
+    if not (0 <= x < w and 0 <= y < h):
+        raise ValueError(f"Particle `anchor` {anchor} is outside the {w}x{h} cover.")
+    d0 = float(np.median(depth[max(0, y - 3) : y + 4, max(0, x - 3) : x + 4]))
+    return [min(1.0, max(0.0, d0 + spread * k)) for k in (-1.0, 0.5, 1.0)]
+
+
+def particle_field(size: tuple[int, int], cfg: dict[str, Any],
+                   bounds: tuple[float, float, float, float] | None = None) -> dict[str, Any]:
+    """The particles' fixed parameters for a `particles` block: preset by `kind`, any key overridable.
+
+    `bounds` (x0, y0, x1, y1), the box round the block's `areas`, is where they are born and wrap,
+    so all of `count` lands in the area instead of across the frame.
+    """
     kind = cfg.get("kind", "dust")
     if kind not in PARTICLE_KINDS:
         raise ValueError(f"Unknown particle kind `{kind}` ({', '.join(PARTICLE_KINDS)}).")
@@ -239,19 +257,20 @@ def particle_field(size: tuple[int, int], cfg: dict[str, Any]) -> dict[str, Any]
     if not layers or any(not 0.0 <= v <= 1.0 for v in layers):
         raise ValueError("Particle `layers` are depths 0..1 (far to near), at least one.")
     w, h = size
+    bx0, by0, bx1, by1 = bounds if bounds else (0.0, 0.0, float(w), float(h))
     rng = random.Random(int(p.get("seed", 7)))
     lo, hi = (float(v) for v in p["size"])
     parts = []
     for _ in range(int(p["count"])):
         li = rng.randrange(len(layers))
         parts.append({
-            "layer": li, "x0": rng.uniform(0, w), "y0": rng.uniform(0, h),
+            "layer": li, "x0": rng.uniform(bx0, bx1), "y0": rng.uniform(0, by1 - by0),
             "size": rng.uniform(lo, hi) * (0.6 + 0.8 * layers[li]),
             "sway_k": rng.choice([1, 2]), "sway_ph": rng.uniform(0, 2 * math.pi),
             "flick_k": rng.choice([2, 3, 5]), "flick_ph": rng.uniform(0, 2 * math.pi),
             "level": rng.uniform(0.6, 1.0),
         })
-    p["_layers"], p["_parts"] = layers, parts
+    p["_layers"], p["_parts"], p["_bounds"] = layers, parts, (bx0, by0, bx1, by1)
     return p
 
 
@@ -270,8 +289,9 @@ def particle_frame(size: tuple[int, int], field: dict[str, Any], frame_idx: int,
     t = frame_idx / float(total)
     cycles = int(field["cycles"])
     direction = field["direction"]
+    _, by0, _, by1 = field["_bounds"]
     margin = 12.0
-    span = h + 2 * margin
+    span = (by1 - by0) + 2 * margin
     sway = float(field["sway"])
     flicker = float(field["flicker"])
     out = []
@@ -283,19 +303,20 @@ def particle_frame(size: tuple[int, int], field: dict[str, Any], frame_idx: int,
             if p["layer"] != li:
                 continue
             if direction == "up":
-                y = (p["y0"] - passes * span * t) % span - margin
+                y = by0 + (p["y0"] - passes * span * t) % span - margin
             elif direction == "down":
-                y = (p["y0"] + passes * span * t) % span - margin
+                y = by0 + (p["y0"] + passes * span * t) % span - margin
             else:  # drift: a slow vertical bob instead of a fall
-                y = p["y0"] + sway * 0.6 * math.sin(2 * math.pi * cycles * t + p["flick_ph"])
+                y = by0 + p["y0"] + sway * 0.6 * math.sin(2 * math.pi * cycles * t + p["flick_ph"])
             x = p["x0"] + sway * math.sin(2 * math.pi * p["sway_k"] * cycles * t + p["sway_ph"])
             lvl = p["level"] * (1.0 - flicker * 0.5 * (1.0 + math.sin(2 * math.pi * p["flick_k"] * t + p["flick_ph"])))
             r = p["size"]
             draw.ellipse([x - r, y - r, x + r, y + r], fill=int(255 * max(0.0, min(1.0, lvl))))
-        glow = float(field["glow"])
-        if glow > 0:
-            img = img.filter(ImageFilter.GaussianBlur(radius=glow))
         a = np.asarray(img, dtype=np.float32) / 255.0
+        glow = float(field["glow"])
+        if glow > 0:  # a halo round a full-strength core; blurring the core alone would fade it
+            halo = np.asarray(img.filter(ImageFilter.GaussianBlur(radius=glow)), dtype=np.float32) / 255.0
+            a = np.maximum(a, np.minimum(halo * 1.6, 1.0))
         if depth is not None:
             soft = float(field.get("softness", 0.05))
             a = a * np.clip((ldepth - depth) / max(soft, 1e-3) + 0.5, 0.0, 1.0)
@@ -497,18 +518,46 @@ def apply_film(frame: Any, cfg: dict[str, Any], step_idx: int, lut: Any = None) 
 # --- clean plates -------------------------------------------------------------------------------
 
 
+def borrowed_texture(image: Any, hole: Any, sigma: float = 2.0) -> Any:
+    """The fine detail (image minus its blur) of the nearest same-size patch that lies wholly
+    outside the hole, placed over the hole and clamped to its typical strength, so the texture
+    comes across without any one mark in it. Zero where no such patch fits."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter
+
+    detail = image - gaussian_filter(image, (sigma, sigma, 0))
+    ys, xs = np.nonzero(hole)
+    h, w = hole.shape
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    bh, bw = y1 - y0, x1 - x0
+    gap = 6
+    out = np.zeros_like(image)
+    for dy, dx in ((0, -(bw + gap)), (0, bw + gap), (-(bh + gap), 0), (bh + gap, 0),
+                   (-(bh + gap), -(bw + gap)), (bh + gap, bw + gap), (-(bh + gap), bw + gap), (bh + gap, -(bw + gap))):
+        sy0, sx0 = y0 + dy, x0 + dx
+        if sy0 < 0 or sx0 < 0 or sy0 + bh > h or sx0 + bw > w:
+            continue
+        if hole[sy0 : sy0 + bh, sx0 : sx0 + bw].any():
+            continue
+        patch = detail[sy0 : sy0 + bh, sx0 : sx0 + bw]
+        limit = 2.5 * float(np.median(np.abs(patch))) + 1e-3  # keep the weave, drop a star or an edge
+        out[y0:y1, x0:x1] = np.clip(patch, -limit, limit)
+        return out
+    return out
+
+
 def inpaint(image: Any, mask: Any, method: str = "telea", radius: float = 6.0, fill: Any = None,
-            feather: float = 5.0, grain: bool = True, seed: int = 0) -> Any:
+            feather: float = 5.0, grain: bool = True) -> Any:
     """Erase the masked area (white = erase) and change nothing outside it.
 
     With `fill` (an image provider's repaint of the cover, same size) the masked area takes the
     repaint and the rest stays the original, so the provider's drift outside the part never lands.
     Without it, OpenCV fills the hole from its surroundings (`telea` or `ns`), which suits a small
-    part on an even background; `grain` adds noise matched to the ring around the hole so the
-    fill doesn't read as a smooth patch.
+    part on an even background; `grain` lays the fine texture of a patch beside the hole (the
+    canvas weave, the brushwork) over the fill, so it doesn't read as a smooth smear.
     """
     import numpy as np
-    from scipy.ndimage import binary_dilation, gaussian_filter
+    from scipy.ndimage import gaussian_filter
 
     hard = mask > 0.5
     if fill is not None:
@@ -522,12 +571,7 @@ def inpaint(image: Any, mask: Any, method: str = "telea", radius: float = 6.0, f
         u8 = np.clip(image, 0, 255).astype(np.uint8)
         body = cv2.inpaint(u8, hard.astype(np.uint8) * 255, float(radius), flag).astype(np.float32)
         if grain and hard.any():
-            ring = binary_dilation(hard, iterations=12) & ~hard
-            if ring.any():
-                detail = image.astype(np.float32) - gaussian_filter(image.astype(np.float32), (1.2, 1.2, 0))
-                sigma = float(detail[ring].std())
-                rng = np.random.default_rng(seed)
-                body = body + rng.normal(0.0, sigma, image.shape[:2])[..., None] * hard[..., None]
+            body = body + borrowed_texture(image.astype(np.float32), hard) * hard[..., None]
     soft = gaussian_filter(hard.astype(np.float32), feather) if feather > 0 else hard.astype(np.float32)
     soft = np.maximum(soft, hard.astype(np.float32))[..., None]
     return np.clip(image.astype(np.float32) * (1.0 - soft) + body * soft, 0, 255)

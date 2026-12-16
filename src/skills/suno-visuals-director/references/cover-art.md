@@ -49,12 +49,12 @@ When a generated cover misses, try two fresh prompts before editing the near mis
 
 - Send Suno MCP calls one at a time; parallel bursts trip `Unauthorized: rejected by transport`. On a transport error, probe once with `account-usage`; if it answers, retry with the same `idempotency_key`.
 - Validate the file: `uv run "{skill-root}/scripts/external_frames.py" scan --cover <path> --kind <song|album> --song-ids <csv>`.
-- Upload: `visuals-upload-create`, save its result to a file, run the curl that `uv run "{skill-root}/scripts/external_frames.py" upload-cmd --upload-json <result.json> --file <path>` prints, then `visuals-upload-complete` → `visuals-wait`.
+- Upload: `visuals-upload-create`, save its result to a file, run the curl that `uv run "{skill-root}/scripts/external_frames.py" upload-cmd --upload-json <result.json> --file <path>` prints, then `visuals-upload-complete` → `visuals-wait`. Note the full `asset_id` it returns now: nothing in the MCP gives it back later (section 7).
 - On `403 upload_consent_required` (the account's first Visuals upload), the user accepts Suno's upload notice once at `https://suno.com/create/visuals?visual_upload_notice=1`; then retry `visuals-upload-create`.
 
 ## 5. Attach
 
-- **Static image on a song, or on every track of an album:** `audio-edit` (`id`, `cover_image_id: "<ready image ast_ id>"`) once per song the user approved. If Suno refuses an uploaded id, hand over the approved local file for Suno's cover picker.
+- **Static image on a song, or on every track of an album:** `audio-edit` (`id`, `cover_image_id: "<ready image ast_ id>"`) once per song the user approved, then `audio-retrieve` the song: its `cover_image_url` names `image_<that ast_ id>` when the attach took. If Suno refuses an uploaded id, hand over the approved local file for Suno's cover picker.
 - **Animated `.mp4` on a song:** upload it the same way with `content_type: "video/mp4"`; that puts it in the user's Visuals library. `audio-edit` accepts only image assets (a video id returns `404 not_found`), so hand over the local `.mp4` and its asset id for the cover picker at `suno.com/song/<song_id>` (manual in Suno's web UI).
 - **Album container or playlist cover:** Suno MCP has no album-edit or playlist-cover tool (`albums-list` forbids offering album creation or editing), and playlists take static images only. Hand over the approved `1:1` still for Suno's web cover picker, and offer to stamp it onto the album's tracks with `audio-edit`.
 
@@ -62,4 +62,8 @@ When a generated cover misses, try two fresh prompts before editing the near mis
 
 For a short seamless-loop animated cover, take the approved still to `references/comfyui-loop-cover.md`.
 
-Done when the approved cover is attached to every song the user named, or handed over with its local path for the web picker.
+## 7. Record
+
+In each song's songbook entry (`{songbook_folder}`), record the approved file's path in the project and the full asset id of every upload: the still's `ast_` id, and the loop's id when one goes on. Write it as the upload completes, not from memory afterwards. The MCP can't give it back: `visuals-library` lists only images and videos made in Suno, not uploads, and once a loop replaces a still, the song's `cover_image_url` names the loop (`video_upload_<id>`), not the still (`SUNO-REFERENCE.md`, "Suno Visuals through MCP").
+
+Done when the approved cover is attached to every song the user named, or handed over with its local path for the web picker, and each song's entry records its file and full asset ids.

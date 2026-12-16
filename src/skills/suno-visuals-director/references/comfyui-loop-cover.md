@@ -119,6 +119,6 @@ uv run "{skill-root}/scripts/comfyui_video.py" review <video.mp4> --out-dir <dir
 
 ## Attach
 
-Attach the approved loop as `references/cover-art.md` ("Attach") describes: an animated cover goes on a song through Suno's web cover picker, and playlists take static images only.
+Attach the approved loop as `references/cover-art.md` ("Attach") describes: an animated cover goes on a song through Suno's web cover picker, and playlists take static images only. Then record it there ("Record"): the loop replaces the still on the song, and the still's id stops being findable.
 
 Done when the loop has passed the fresh reviewer, the user has approved it, and its local MP4 path is in their hands.

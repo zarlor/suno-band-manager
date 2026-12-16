@@ -4,6 +4,29 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.6] - 2026-12-16
+
+A checkpoint that can't quietly go stale, and section edges that find where the music changes.
+
+### Added
+
+- **Checkpoint check** (`suno-agent-band-manager`, `scripts/_checkpoint_check.py`): compares each `memory/work/current.md` bullet's publish claim with the song's songbook entry and its band's playlist, and reports the bullets the records contradict (`stale`) and the ones only Suno can settle (`check_suno`, with any Suno ids the bullet carries). Work often finishes outside the session that wrote the bullet, published by hand on Suno or filed by a later session, and nothing wrote back.
+  - Every waking runs it: `stale_checkpoint` in the state block, and Mac settles each finding before greeting, from the records or with a Suno read one call at a time (`references/activation.md`).
+  - **Closing a session** has a routine now (`references/closeout.md`): run the check and settle it, read the session's own bullets against what happened, write the session note, and move anything durable out of the host's private memory.
+- **Section-edge candidates from self-similarity novelty** (`_shared/section_novelty.py`, librosa 1.1's `recurrence_novelty` over timbre and harmony): each edge carries a `strength` from 0 to 1. On a catalogue of 47 rendered songs it found 60% of the word-timed section edges, where the fixed eight-way split it replaces found 22%, and it found two of three of Suno's own section edges inside instrumental stretches. It fires about twice per real edge, so its edges say where to listen.
+  - `audio_deep_analysis.py` and the sequencer's `batch_full_analysis.py` report these edges in place of `agglomerative(k=8)`.
+  - `section_map.py` gives each inferred instrumental section (`[Guitar Solo]`, `[Fade Out]`) `novelty_edges_s`, the edges inside the gap it was placed in, as candidates for its real start and end, and lists them in the text report.
+
+### Changed
+
+- `audio_deep_analysis.py`, `section_map.py` and `batch_full_analysis.py` need librosa 1.1 and Python 3.13; `uv run` downloads it when the system Python is older.
+
+### Fixed
+
+- **Silence in section analysis:** a silent or unchanging stretch returns no edges instead of failing the run.
+
+---
+
 ## [5.3.5] - 2026-12-16
 
 Depth, mattes and a reviewer who hasn't seen the build: lessons from BMad's animotion skill, brought to animated covers.

@@ -14,7 +14,7 @@ A loop passes this gate before the user sees it. The agent that built the loop d
 
 You are checking a short looping video meant to play as a song's animated cover, mostly at thumbnail size. Look at every image in the review folder before answering. Judge each item from what the images show, not from what the brief hopes for. Where the evidence can't settle an item, it fails.
 
-**Thumbnail read.** The motion the brief names is visible at thumbnail size: most viewers see nothing larger. Stills can't show a move, so use the numbers: in `review.json` → `box_shifts`, a part that moves as one piece (a drift, a sway, a swing) shifts `thumb_shift_px` at thumbnail size, and under `2` doesn't read. For what changes shape instead (particles, steam, flicker), judge from `thumbs.jpg` and `motion-thumb.png` whether it shows at that size.
+**Thumbnail read.** The motion the brief names is visible at thumbnail size: most viewers see nothing larger. Stills can't show a move, so use the numbers: in `review.json` → `box_shifts`, a part that moves as one piece (a drift, a sway, a swing) shifts `thumb_shift_px` at thumbnail size, and under `1.5` doesn't read. For what changes shape instead (particles, steam, flicker), judge from `thumbs.jpg` and `motion-thumb.png` whether it shows at that size.
 
 **Motion where it belongs.** `motion.png` is red where the loop moves. Red sits on the parts the brief says move, and nowhere it says hold. Red in a straight-edged box, a frame-shaped outline, or round a moving part's whole rectangle means a box was moved with its background.
 

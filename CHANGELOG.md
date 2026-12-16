@@ -4,6 +4,22 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.3.7] - 2026-12-16
+
+One Python for every audio script, an update notice that can't send you in circles, and cover-art ids kept where they can be found again.
+
+### Changed
+
+- **Every audio script needs Python 3.13 and librosa 1.1** (`analyze_audio`, `beat_grid`, `chord_progression`, `tempo_detail`, `vocal_placement` and `playlist_sequencing_data` join the three section-edge scripts). `uv run` downloads Python 3.13 when the system one is older, so no machine stays on librosa 1.0 by accident. Each of the six gives byte-identical readings on librosa 1.0.1 and 1.1. The test runner runs on Python 3.13 too.
+- **The tool-update notice knows when `--upgrade` can't work** (`_tool_check.py`). It reads each newest release's `requires_python` in the request it already made, and the Python of the scripts' environment. A release that needs a newer Python is reported as a module change (`needs_python`, `env_python`), not as an upgrade to run.
+
+### Added
+
+- **Cover art gets recorded** (`suno-visuals-director`, `cover-art.md`, "Record"): each song's songbook entry keeps the approved file's path and the full asset id of every upload, the still's and the loop's, written as the upload completes. After `audio-edit`, a read of the song confirms the cover took.
+- **What Suno's MCP can find again** (`SUNO-REFERENCE.md`, "Suno Visuals through MCP"): `visuals-library` lists images and videos made in Suno, not uploads, and a song's `cover_image_url` names only its current cover, so a still replaced by a loop can't be found through the MCP.
+
+---
+
 ## [5.3.6] - 2026-12-16
 
 A checkpoint that can't quietly go stale, and section edges that find where the music changes.

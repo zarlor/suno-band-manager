@@ -126,6 +126,17 @@ class AudioDeepAnalysisTest(unittest.TestCase):
         self.assertGreater(spectral[0]["low_pct"], spectral[0]["high_pct"])  # 220-330 Hz tones sit low
 
 
+    def test_section_edges_are_novelty_candidates_with_strength(self):
+        t = np.arange(40 * SR) / SR
+        part_a = np.sin(2 * np.pi * 220.0 * t) * (np.sin(2 * np.pi * 2 * t) > 0)
+        part_b = (np.sin(2 * np.pi * 196.0 * t) + np.sin(2 * np.pi * 1200.0 * t)) * (np.sin(2 * np.pi * 5 * t) > 0)
+        edges = self.m.analyze_sections(np.concatenate([part_a, part_b]).astype(np.float32), SR, collect=True)
+        self.assertEqual([e["section"] for e in edges], list(range(1, len(edges) + 1)))
+        strongest = max(edges, key=lambda e: e["strength"])
+        self.assertAlmostEqual(strongest["time"], 40.0, delta=2.0)
+        self.assertEqual(self.m.analyze_sections(click_triad(6.0), SR, collect=True), [])
+
+
 class MainTest(unittest.TestCase):
     """main() in-process on a synthesized render: where the archive lands, and what -o gets."""
 
@@ -173,7 +184,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual((code, out), (0, ""))
         report = target.read_text(encoding="utf-8")
         for heading in ("=== ENERGY / LOUDNESS ARC ===", "=== KEY/CHORD PROGRESSION ===",
-                        "=== SECTION BOUNDARIES (spectral novelty) ===", "=== SPECTRAL BALANCE (low/mid/high) ==="):
+                        "=== SECTION BOUNDARIES (self-similarity novelty; candidates, strength 0-1) ===", "=== SPECTRAL BALANCE (low/mid/high) ==="):
             self.assertIn(heading, report)
         archived = json.loads(self.archive.read_text(encoding="utf-8"))
         self.assertEqual(archived["metrics"]["chord_progression"][0]["key"], "A minor")

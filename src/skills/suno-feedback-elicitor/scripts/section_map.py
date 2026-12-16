@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["demucs>=4.0.1", "torch>=2.1", "faster-whisper>=1.1", "librosa>=1.0", "numpy>=2.1", "pyloudnorm>=0.2"]
+# requires-python = ">=3.13"  # librosa>=1.1 (section_novelty) requires Python 3.13
+# dependencies = ["demucs>=4.0.1", "torch>=2.1", "faster-whisper>=1.1", "librosa>=1.1", "numpy>=2.3", "pyloudnorm>=0.2"]
 # ///
 """Section map — where each tagged section of the lyrics landed in a render, and how it sounds.
 
@@ -25,7 +25,10 @@ Compares a render with the lyrics it was generated from, section by section:
    gives every tagged section a start and end time. It works even where Suno
    runs sections together, because the words mark the boundaries, not gaps.
    Sections with no lyrics ([Guitar Solo], [Intro]) are placed in the space
-   between their sung neighbours and marked as inferred. An untagged lead-in
+   between their sung neighbours and marked as inferred; each carries
+   `novelty_edges_s`, the self-similarity novelty edges inside that space
+   (`_shared/section_novelty.py`), as candidates for where it really starts
+   and ends. About half such candidates are real edges, so the ear decides. An untagged lead-in
    or tail of 5 s or more gets its own row.
 4. Each section gets: mix loudness and the step from the section before,
    vocal-minus-band loudness (LU), tempo and feel (Beat This! when the PyTorch
@@ -102,6 +105,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 from audio_deps import require_modules
 from json_archiver import find_project_root, input_archive_identifier, resolve_archive_arg, write_archive
+from section_novelty import edges_between, novelty_edges
 from tempo_source import (SOURCE_LABELS, SHIFT_THRESHOLD, add_tempo_source_arg, beat_this_readings, feel_name,
                           slow_prior_fields, resolve_tempo_source, usable)
 
@@ -696,6 +700,27 @@ def _place_instrumentals(entries, duration):
         i = j
 
 
+def attach_novelty_edges(entries, edges):
+    """Give each inferred instrumental section the novelty edges inside the gap its run fills.
+
+    A run of inferred sections shares one gap (it was split evenly), so every
+    section in the run gets all of the gap's edges: they say where the run's
+    real boundaries probably are, not which section owns them.
+    """
+    i = 0
+    while i < len(entries):
+        if entries[i]["status"] != "instrumental (inferred)":
+            i += 1
+            continue
+        j = i
+        while j < len(entries) and entries[j]["status"] == "instrumental (inferred)":
+            j += 1
+        inside = edges_between(edges, entries[i]["start_s"], entries[j - 1]["end_s"])
+        for k in range(i, j):
+            entries[k]["novelty_edges_s"] = [{"time_s": e["time_s"], "strength": e["strength"]} for e in inside]
+        i = j
+
+
 # ---------------------------------------------------------------- vocal activity
 
 def blocks_from_activity(active, frame_s=FRAME_S, bridge_frames=3, min_s=2.0):
@@ -958,6 +983,26 @@ def _v(v, fmt="{:+.1f}"):
     return "-" if v is None else fmt.format(v)
 
 
+def format_text_novelty(m):
+    """Text lines for the novelty edges inside inferred instrumental stretches, one line per gap; [] when none."""
+    gaps, seen = [], set()
+    for e in m["sections"]:
+        edges = e.get("novelty_edges_s")
+        if e["status"] == "instrumental (inferred)" and edges is not None:
+            key = (e.get("start_s"), tuple(x["time_s"] for x in edges)) if not edges else tuple(x["time_s"] for x in edges)
+            if key not in seen:
+                seen.add(key)
+                gaps.append((e["tag"], edges))
+    if not gaps:
+        return []
+    lines = ["Where the music changes inside inferred instrumental stretches (novelty edges, strength 0-1; "
+             "about half are real section edges, so listen):"]
+    for tag, edges in gaps:
+        listed = ", ".join(f"{_t(x['time_s'])} ({x['strength']:.2f})" for x in edges) or "no clear change"
+        lines.append(f"  from [{tag}]: {listed}")
+    return lines
+
+
 def format_text(m):
     lines = [
         f"# Section map: {m['file']}",
@@ -989,6 +1034,7 @@ def format_text(m):
     lines.append("")
     lines.append("* = no real vocal in that section. Instrumental times are inferred from the sung sections around them; "
                  "(lead-in) and (tail) are stretches nobody tagged.")
+    lines.extend(format_text_novelty(m))
     unheard = [(e["tag"], l) for e in m["sections"] for l in e["lines_not_heard"]]
     if unheard:
         lines.append("")
@@ -1154,6 +1200,7 @@ def main():
         centroid = librosa.feature.spectral_centroid(y=mono_22k, sr=22050, hop_length=512)[0]
         measure_sections(entries, y, stems, sr, pyln.Meter(sr), chroma, beat_times, overall_bpm,
                          harmonic_chroma, centroid)
+        attach_novelty_edges(entries, novelty_edges(mono_22k, 22050))
     except Exception as exc:  # a track too short for beat or chroma analysis
         fail(f"Could not measure {args.audio}: {type(exc).__name__}: {exc}")
 

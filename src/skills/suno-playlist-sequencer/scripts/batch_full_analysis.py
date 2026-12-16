@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["librosa>=1.0", "numpy>=2.1"]
+# requires-python = ">=3.13"  # librosa>=1.1 (section_novelty) requires Python 3.13
+# dependencies = ["librosa>=1.1", "numpy>=2.3"]
 # ///
 """
 Batch full analysis -- tempo stability, energy arc, section boundaries,
@@ -52,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 from audio_deps import require_audio_deps
 from companion_writer import update_companion
 from json_archiver import _slugify, find_project_root, write_archive
+from section_novelty import novelty_edges
 from tempo_source import (SOURCE_LABELS, BeatThisUnavailable, add_tempo_source_arg, bpm_cell, feel_sections,
                           librosa_tempo_pair, resolve_tempo_source, run_beat_grid, source_summary, usable,
                           window_tempos, windowed_stability)
@@ -196,11 +197,8 @@ def analyze_track(filepath, beat_reading=None):
         results['spectral_high'] = int(high / total * 100)
 
         # === SECTION BOUNDARIES ===
-        mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
-        n_sections = min(8, max(3, int(duration / 30)))  # Scale sections by duration
-        bounds = librosa.segment.agglomerative(mfcc, k=n_sections)
-        bound_times = librosa.frames_to_time(bounds, sr=sr)
-        results['sections'] = [format_time(t) for t in bound_times if t > 0.5]
+        # Self-similarity novelty edges (_shared/section_novelty.py): candidates, ~half real.
+        results['sections'] = [format_time(edge['time_s']) for edge in novelty_edges(y, sr)]
 
     except Exception as e:
         results['error'] = str(e)

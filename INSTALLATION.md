@@ -420,7 +420,7 @@ A session that was already running sees the new tools only after it restarts.
 
 ## Optional: Audio Analysis
 
-For objective audio measurements (BPM, key, energy, chord progressions, playlist sequencing), the audio scripts depend on `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically from each script's PEP 723 metadata — no manual install needed. They require Python 3.12+ (librosa 1.0's floor); `uv run` downloads a compatible Python on its own when the system one is older. Only if you're running without `uv` do you install them by hand:
+For objective audio measurements (BPM, key, energy, chord progressions, playlist sequencing), the audio scripts depend on `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically from each script's PEP 723 metadata — no manual install needed. They require Python 3.12+ (librosa 1.0's floor), and the section-edge scripts (`audio_deep_analysis.py`, `section_map.py`, `batch_full_analysis.py`) Python 3.13+ (librosa 1.1's); `uv run` downloads a compatible Python on its own when the system one is older. Only if you're running without `uv` do you install them by hand:
 
 ```bash
 pip install librosa numpy pyloudnorm

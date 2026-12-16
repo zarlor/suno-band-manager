@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["librosa>=1.0", "numpy>=2.1"]
+# requires-python = ">=3.13"  # librosa>=1.1 (section_novelty) requires Python 3.13
+# dependencies = ["librosa>=1.1", "numpy>=2.3"]
 # ///
 """Deep audio analysis -- chord progression, energy over time, spectral features,
 section boundaries, and harmonic/percussive separation analysis.
@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 from audio_deps import require_audio_deps
 from json_archiver import find_project_root, resolve_archive_arg, write_archive
+from section_novelty import novelty_edges
 
 SCRIPT_NAME = "audio-deep-analysis"
 VERSION = "1.1.0"
@@ -240,28 +241,24 @@ def analyze_energy(y, sr, *, collect=False):
 
 
 def analyze_sections(y, sr, *, collect=False):
-    """Detect section boundaries using spectral novelty.
+    """Section-edge candidates from self-similarity novelty (`_shared/section_novelty.py`).
 
-    Returns the boundaries; prints them too unless collect=True.
+    Each is {"section", "time", "strength"}: `section` counts the edges from 1,
+    `strength` (0-1) is how sharp the change is. About half are real section
+    edges; the ear decides. Returns them; prints them too unless collect=True.
     """
-    mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
-    bounds = librosa.segment.agglomerative(mfcc, k=8)
-    bound_times = librosa.frames_to_time(bounds, sr=sr)
-
-    results = []
+    results = [
+        {"section": i + 1, "time": edge["time_s"], "strength": edge["strength"]}
+        for i, edge in enumerate(novelty_edges(y, sr))
+    ]
 
     if not collect:
-        print("\n=== SECTION BOUNDARIES (spectral novelty) ===")
-        print("Detected section changes at:")
-
-    for i, t in enumerate(bound_times):
-        if t > 0.5:  # Skip very start
-            results.append({
-                "section": i + 1,
-                "time": round(float(t), 2),
-            })
-            if not collect:
-                print(f"  Section {i+1}: {format_time(t)}")
+        print("\n=== SECTION BOUNDARIES (self-similarity novelty; candidates, strength 0-1) ===")
+        print("Likely section changes at:")
+        for r in results:
+            print(f"  Edge {r['section']}: {format_time(r['time'])}  (strength {r['strength']:.2f})")
+        if not results:
+            print("  none found (too short, or no clear change)")
 
     return results
 

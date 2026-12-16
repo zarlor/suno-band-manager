@@ -101,13 +101,13 @@ For multi-machine projects, `audio_files_manifest.py` generates a small `docs/au
 |---|---|---|
 | `uv` | Any recent release (tested on 0.12) | Provisions every script's dependencies from its PEP 723 header. Keeping it current helps: `uv self update` |
 | Python — core scripts | 3.11+ | Most scripts are dependency-free or need only `pyyaml` ≥ 6.0 |
-| Python — audio analysis | **3.12+** | Required by librosa 1.0; `uv run` downloads a suitable Python on its own if your system one is older |
+| Python — audio analysis | **3.12+** (3.13+ for section edges) | Required by librosa 1.0, and librosa 1.1 for `audio_deep_analysis`, `section_map` and `batch_full_analysis`; `uv run` downloads a suitable Python on its own if your system one is older |
 | Audio libraries | `librosa` ≥ 1.0, `numpy` ≥ 2.1, `pyloudnorm` ≥ 0.2 | Optional — only for the audio-analysis and playlist-sequencing scripts; auto-provisioned by `uv run` |
 | Optional heavy tools | PyTorch ≥ 2.1 with `beat-this` ≥ 1.1 (`beat_grid.py`) `demucs` ≥ 4.0.1 (`vocal_placement.py`), or `demucs` plus `faster-whisper` ≥ 1.1 (`section_map.py`) | Opt-in only — nothing else pulls them in. First run provisions 1–3 GB plus the model weights; a CUDA GPU helps (Demucs on CPU takes minutes per track) |
 
 ### Optional: Audio Analysis
 
-For objective audio measurements, the audio scripts use `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically — no manual step (they need Python 3.12+, which `uv` fetches if your system Python is older). Only when running without `uv` do you install them by hand:
+For objective audio measurements, the audio scripts use `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically — no manual step (they need Python 3.12+, and 3.13+ for the three section-edge scripts, which `uv` fetches if your system Python is older). Only when running without `uv` do you install them by hand:
 
 ```bash
 pip install librosa numpy pyloudnorm

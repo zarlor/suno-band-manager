@@ -170,6 +170,34 @@ class ParsingTest(unittest.TestCase):
         self.assertEqual([p for _, p in sm.main_cluster(items)], ["a", "b", "c"])
 
 
+class NoveltyEdgesTest(unittest.TestCase):
+    def test_inferred_run_gets_the_edges_inside_its_gap(self):
+        entries = [
+            {"tag": "Verse", "status": "sung", "start_s": 10.0, "end_s": 40.0},
+            {"tag": "Guitar Solo", "status": "instrumental (inferred)", "start_s": 40.0, "end_s": 60.0},
+            {"tag": "Interlude", "status": "instrumental (inferred)", "start_s": 60.0, "end_s": 80.0},
+            {"tag": "Chorus", "status": "sung", "start_s": 80.0, "end_s": 100.0},
+            {"tag": "Outro", "status": "instrumental (inferred)", "start_s": 100.0, "end_s": 120.0},
+        ]
+        edges = [{"time_s": t, "strength": s} for t, s in ((25.0, 0.4), (40.5, 0.9), (52.0, 1.0), (71.0, 0.5), (110.0, 0.3))]
+        sm.attach_novelty_edges(entries, edges)
+        self.assertNotIn("novelty_edges_s", entries[0])
+        self.assertEqual([e["time_s"] for e in entries[1]["novelty_edges_s"]], [52.0, 71.0])
+        self.assertEqual(entries[1]["novelty_edges_s"], entries[2]["novelty_edges_s"])
+        self.assertEqual(entries[4]["novelty_edges_s"], [{"time_s": 110.0, "strength": 0.3}])
+
+    def test_text_report_lists_each_gap_once(self):
+        m = {"sections": [
+            {"tag": "Guitar Solo", "status": "instrumental (inferred)", "novelty_edges_s": [{"time_s": 52.0, "strength": 1.0}]},
+            {"tag": "Interlude", "status": "instrumental (inferred)", "novelty_edges_s": [{"time_s": 52.0, "strength": 1.0}]},
+            {"tag": "Outro", "status": "instrumental (inferred)", "novelty_edges_s": []},
+        ]}
+        lines = [l for l in sm.format_text_novelty(m)]
+        self.assertEqual(len(lines), 3)
+        self.assertIn("[Guitar Solo]", lines[1])
+        self.assertIn("no clear change", lines[2])
+
+
 class LocateTest(unittest.TestCase):
     def test_locate_sections_places_sung_instrumental_and_missing(self):
         sections, _ = sm.parse_sections(sm.extract_lyrics(PACKAGE))

@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.13"  # librosa>=1.1 (section_novelty) requires Python 3.13
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
 # dependencies = ["demucs>=4.0.1", "torch>=2.1", "faster-whisper>=1.1", "librosa>=1.1", "numpy>=2.3", "pyloudnorm>=0.2"]
 # ///
 """Section map — where each tagged section of the lyrics landed in a render, and how it sounds.

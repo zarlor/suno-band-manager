@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["beat-this>=1.1", "torch>=2.1", "librosa>=1.0", "numpy>=2.1"]
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
+# dependencies = ["beat-this>=1.1", "torch>=2.1", "librosa>=1.1", "numpy>=2.3"]
 # ///
 """Neural beat and downbeat tracking (Beat This!) — the command-line entry point.
 

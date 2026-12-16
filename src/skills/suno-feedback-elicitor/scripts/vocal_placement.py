@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["demucs>=4.0.1", "torch>=2.1", "librosa>=1.0", "numpy", "pyloudnorm>=0.2"]
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
+# dependencies = ["demucs>=4.0.1", "torch>=2.1", "librosa>=1.1", "numpy", "pyloudnorm>=0.2"]
 # ///
 """Vocal placement — how loud the voice sits against the band (Demucs stems + BS.1770 loudness).
 

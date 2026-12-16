@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.13"  # librosa>=1.1 (section_novelty) requires Python 3.13
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
 # dependencies = ["librosa>=1.1", "numpy>=2.3"]
 # ///
 """

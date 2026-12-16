@@ -22,6 +22,10 @@ nothing but the notice:
     `status: "offline"` and never fail or block activation.
   - Nothing is ever upgraded automatically — outdated items include an
     on-demand upgrade hint (`uv self update`, or `uv run --upgrade <script>`).
+  - A newer release that needs a newer Python than the scripts' environment
+    runs (PyPI's `requires_python`, read in the same request) can't arrive by
+    `--upgrade`: its item says so (`needs_python`, `env_python`) and calls it a
+    module change, raising the scripts' `requires-python`.
 """
 
 from __future__ import annotations
@@ -254,6 +258,52 @@ def _site_packages_dirs(env_dir: Path) -> list[Path]:
     return dirs
 
 
+def _env_python(env_dir: Path, site_packages: Path) -> str | None:
+    """The `major.minor` Python of a uv environment: pyvenv.cfg, else the `lib/pythonX.Y` folder name."""
+    cfg = env_dir / "pyvenv.cfg"
+    try:
+        for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() in ("version_info", "version"):
+                match = re.match(r"\s*(\d+\.\d+)", value)
+                if match:
+                    return match.group(1)
+    except OSError:
+        pass
+    match = re.fullmatch(r"python(\d+\.\d+)", site_packages.parent.name)
+    return match.group(1) if match else None
+
+
+def python_satisfies(python: str | None, spec: str | None) -> bool:
+    """Whether Python `python` (e.g. "3.12") meets a `requires_python` spec (e.g. ">=3.13").
+
+    Unknown or unparseable input counts as satisfied: the check only blocks an
+    upgrade hint when it is sure the upgrade can't arrive.
+    """
+    have = _parse_version(python or "")
+    if have is None or not spec:
+        return True
+    for clause in spec.split(","):
+        match = re.match(r"\s*(~=|==|!=|>=|<=|>|<)\s*([0-9][0-9.*]*)", clause)
+        if not match:
+            continue
+        op, raw = match.groups()
+        if raw.endswith(".*"):
+            if op in ("==", "!=") and (have[0][: raw.count(".")] == tuple(int(x) for x in raw[:-2].split("."))) != (op == "=="):
+                return False
+            continue
+        want = _parse_version(raw)
+        if want is None:
+            continue
+        n = max(len(have[0]), len(want[0]))
+        a, b = have[0] + (0,) * (n - len(have[0])), want[0] + (0,) * (n - len(want[0]))
+        ok = {">=": a >= b, ">": a > b, "<=": a <= b, "<": a < b, "==": a == b, "!=": a != b,
+              "~=": a >= b and a[: len(want[0]) - 1] == b[: len(want[0]) - 1]}[op]
+        if not ok:
+            return False
+    return True
+
+
 def _read_dist_version(dist_info_dir: Path) -> str | None:
     """Read the Version field from a .dist-info/METADATA file."""
     meta = dist_info_dir / "METADATA"
@@ -276,11 +326,14 @@ def detect_cached_package_versions(
     packages: list[str],
     script_slugs: list[str],
     cache_dir: Path | None = None,
+    pythons: dict[str, str] | None = None,
 ) -> dict[str, str]:
     """Read installed versions of `packages` from the newest uv cache env per script.
 
     Inspects only the most recently modified `environments-v2/<slug>-*` folder
-    for each audio script — O(scripts), typically < 5 ms.
+    for each audio script — O(scripts), typically < 5 ms. When `pythons` is a
+    dict it is filled with the Python (`major.minor`) of the environment each
+    reported version came from.
     """
     root = cache_dir if cache_dir is not None else locate_uv_cache_dir()
     if root is None:
@@ -328,33 +381,54 @@ def detect_cached_package_versions(
                         prev_ver = versions.get(norm)
                         if prev_ver is None or is_outdated(prev_ver, ver):
                             versions[norm] = ver
+                            if pythons is not None:
+                                env_py = _env_python(env_dir, sp)
+                                if env_py:
+                                    pythons[norm] = env_py
+                                else:
+                                    pythons.pop(norm, None)
             except OSError:
                 continue
     return versions
 
 
-def fetch_pypi_version(package: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> str | None:
-    """Fetch the latest version string for `package` from PyPI JSON API."""
+def fetch_pypi_release(package: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> dict | None:
+    """{"version", "requires_python"} of `package`'s latest release from the PyPI JSON API."""
     url = f"https://pypi.org/pypi/{package}/json"
     req = urllib.request.Request(url, headers={"User-Agent": "suno-band-manager-wake-check/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))
-        ver = (payload.get("info") or {}).get("version")
-        return ver if isinstance(ver, str) and ver else None
-    except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError):
+        info = payload.get("info") or {}
+        ver = info.get("version")
+        if not (isinstance(ver, str) and ver):
+            return None
+        req_py = info.get("requires_python")
+        return {"version": ver, "requires_python": req_py if isinstance(req_py, str) and req_py else None}
+    except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError, AttributeError):
         return None
+
+
+def fetch_pypi_version(package: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> str | None:
+    """Fetch the latest version string for `package` from PyPI JSON API."""
+    release = fetch_pypi_release(package, timeout=timeout)
+    return release["version"] if release else None
 
 
 def fetch_latest_versions(
     packages: list[str],
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     fetcher=None,
+    requires: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Fetch latest versions for `packages` in parallel with a short timeout."""
+    """Fetch latest versions for `packages` in parallel with a short timeout.
+
+    `fetcher` returns a version string or {"version", "requires_python"}; when
+    `requires` is a dict it is filled with each release's `requires_python`.
+    """
     if not packages:
         return {}
-    fn = fetcher or (lambda pkg: fetch_pypi_version(pkg, timeout=timeout))
+    fn = fetcher or (lambda pkg: fetch_pypi_release(pkg, timeout=timeout))
     results: dict[str, str] = {}
     workers = min(8, len(packages))
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -364,6 +438,10 @@ def fetch_latest_versions(
                 ver = fut.result(timeout=timeout + 1.0)
             except Exception:  # noqa: BLE001 — network/timeout must never break wake
                 ver = None
+            if isinstance(ver, dict):
+                if requires is not None and ver.get("requires_python"):
+                    requires[_norm_pkg(pkg)] = ver["requires_python"]
+                ver = ver.get("version")
             if ver:
                 results[_norm_pkg(pkg)] = ver
     return results
@@ -427,7 +505,9 @@ def check_tool_updates(
     uv_ver = (uv_version_fn or detect_uv_version)()
     if uv_ver:
         installed["uv"] = uv_ver
-    installed.update(detect_cached_package_versions(audio_pkgs, script_slugs, cache_dir=uv_cache_dir))
+    env_pythons: dict[str, str] = {}
+    installed.update(detect_cached_package_versions(audio_pkgs, script_slugs, cache_dir=uv_cache_dir,
+                                                    pythons=env_pythons))
 
     if not installed:
         return {"status": "current", "cached": False, "checked_at": None, "checked": 0, "outdated": []}
@@ -436,6 +516,8 @@ def check_tool_updates(
     cache = _read_cache(cache_path)
     cache_ts = cache.get("checked_ts") if isinstance(cache, dict) else None
     cached_latest = cache.get("latest") if isinstance(cache, dict) and isinstance(cache.get("latest"), dict) else {}
+    cached_requires = (cache.get("requires_python") if isinstance(cache, dict)
+                       and isinstance(cache.get("requires_python"), dict) else {})
     cache_fresh = (
         isinstance(cache_ts, (int, float))
         and (current_ts - cache_ts) < ttl_seconds
@@ -445,6 +527,7 @@ def check_tool_updates(
     used_cache = False
     checked_at: str | None = None
     latest: dict[str, str] = {}
+    requires_python: dict[str, str] = dict(cached_requires)
 
     if cache_fresh:
         used_cache = True
@@ -458,11 +541,14 @@ def check_tool_updates(
         else:
             return {"status": "offline", "cached": False, "checked_at": None, "checked": 0, "outdated": []}
     else:
-        fetched = fetch_latest_versions(sorted(installed), timeout=timeout, fetcher=fetcher)
+        fetched_requires: dict[str, str] = {}
+        fetched = fetch_latest_versions(sorted(installed), timeout=timeout, fetcher=fetcher, requires=fetched_requires)
         if fetched:
             latest = {**cached_latest, **fetched}
+            requires_python = {**{k: v for k, v in cached_requires.items() if k not in fetched}, **fetched_requires}
             checked_at = datetime.fromtimestamp(current_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            _write_cache(cache_path, {"checked_at": checked_at, "checked_ts": current_ts, "latest": latest})
+            _write_cache(cache_path, {"checked_at": checked_at, "checked_ts": current_ts, "latest": latest,
+                                      "requires_python": requires_python})
         elif cached_latest:
             used_cache = True
             latest = dict(cached_latest)
@@ -479,12 +565,21 @@ def check_tool_updates(
             continue
         compared += 1
         if is_outdated(inst_ver, lat_ver):
-            outdated.append({
+            item = {
                 "name": pkg,
                 "installed": inst_ver,
                 "latest": lat_ver,
                 "upgrade": _upgrade_hint(pkg),
-            })
+            }
+            spec, env_py = requires_python.get(pkg), env_pythons.get(pkg)
+            if pkg != "uv" and not python_satisfies(env_py, spec):
+                item.update({
+                    "needs_python": spec,
+                    "env_python": env_py,
+                    "upgrade": (f"{pkg} {lat_ver} needs Python {spec} and the audio scripts run on {env_py}, "
+                                "so --upgrade can't fetch it: raise their requires-python (a module change)"),
+                })
+            outdated.append(item)
 
     status = "outdated" if outdated else ("current" if compared > 0 else "offline")
     return {
@@ -500,12 +595,25 @@ def format_warning(report: dict | None) -> str | None:
     """Format a one-line wake warning when any tracked tool is outdated."""
     if not report or not report.get("outdated"):
         return None
-    parts = [f"{item['name']} {item['installed']} -> {item['latest']}" for item in report["outdated"]]
-    uv_only = len(report["outdated"]) == 1 and report["outdated"][0]["name"] == "uv"
-    if uv_only:
-        hint = "run `uv self update`"
-    elif any(item["name"] == "uv" for item in report["outdated"]):
-        hint = "run `uv self update` and pass `--upgrade` to `uv run` on audio scripts when ready"
-    else:
-        hint = "pass `--upgrade` to `uv run` on audio scripts when ready"
-    return f"Tool updates available: {', '.join(parts)} ({hint})."
+    items = report["outdated"]
+    blocked = [item for item in items if item.get("needs_python")]
+    upgradable = [item for item in items if not item.get("needs_python")]
+    sentences = []
+    if upgradable:
+        parts = [f"{item['name']} {item['installed']} -> {item['latest']}" for item in upgradable]
+        has_uv = any(item["name"] == "uv" for item in upgradable)
+        others = any(item["name"] != "uv" for item in upgradable)
+        if has_uv and not others:
+            hint = "run `uv self update`"
+        elif has_uv:
+            hint = "run `uv self update` and pass `--upgrade` to `uv run` on audio scripts when ready"
+        else:
+            hint = "pass `--upgrade` to `uv run` on audio scripts when ready"
+        sentences.append(f"Tool updates available: {', '.join(parts)} ({hint}).")
+    for item in blocked:
+        sentences.append(
+            f"{item['name']} {item['latest']} is out but needs Python {item['needs_python']}, and the audio scripts "
+            f"run on {item['env_python']} (installed {item['installed']}): `--upgrade` can't fetch it; raising the "
+            "scripts' requires-python is a module change."
+        )
+    return " ".join(sentences)

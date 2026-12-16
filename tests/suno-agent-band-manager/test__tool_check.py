@@ -221,6 +221,71 @@ class ToolCheckTests(TempDirMixin, unittest.TestCase):
         with mock.patch.object(mod.urllib.request, "urlopen", lambda req, timeout: Response(b"not json")):
             self.assertIsNone(mod.fetch_pypi_version("librosa"))
 
+    def test_python_satisfies_reads_requires_python_specs(self):
+        self.assertFalse(mod.python_satisfies("3.12", ">=3.13"))
+        self.assertTrue(mod.python_satisfies("3.13", ">=3.13"))
+        self.assertTrue(mod.python_satisfies("3.13", ">=3.10, <4"))
+        self.assertFalse(mod.python_satisfies("3.12", ">=3.10,!=3.12.*"))
+        self.assertTrue(mod.python_satisfies(None, ">=3.13"))   # unknown env: don't claim a block
+        self.assertTrue(mod.python_satisfies("3.12", None))
+        self.assertTrue(mod.python_satisfies("3.12", "nonsense"))
+
+    def test_env_python_comes_from_pyvenv_cfg_or_the_lib_folder(self):
+        uv_cache = _make_fake_uv_cache(self.tmp_path / "uv-cache", {"analyze-audio-1": {"librosa": "1.0.1"}})
+        pythons = {}
+        mod.detect_cached_package_versions(["librosa"], ["analyze-audio"], cache_dir=uv_cache, pythons=pythons)
+        self.assertEqual(pythons, {"librosa": "3.12"})  # from lib/python3.12
+        win_cache = _make_fake_uv_cache(self.tmp_path / "uv-win", {"analyze-audio-w": {"librosa": "1.0.1"}}, windows=True)
+        (win_cache / "environments-v2" / "analyze-audio-w" / "pyvenv.cfg").write_text(
+            "home = C:\\Python\nversion_info = 3.13.1\n", encoding="utf-8")
+        pythons = {}
+        mod.detect_cached_package_versions(["librosa"], ["analyze-audio"], cache_dir=win_cache, pythons=pythons)
+        self.assertEqual(pythons, {"librosa": "3.13"})
+
+    def test_a_release_needing_a_newer_python_is_a_module_change_not_an_upgrade(self):
+        sanctum = self.tmp_path / "sanctum"
+        (sanctum / "memory").mkdir(parents=True)
+        uv_cache = _make_fake_uv_cache(self.tmp_path / "uv-cache",
+                                       {"analyze-audio-1": {"librosa": "1.0.1", "numpy": "2.3.0"}})
+        pypi = {"uv": {"version": "0.13.13", "requires_python": ">=3.8"},
+                "librosa": {"version": "1.1.0", "requires_python": ">=3.13"},
+                "numpy": {"version": "2.4.0", "requires_python": ">=3.11"}}
+        report = mod.check_tool_updates(sanctum, SKILL_DIR, now=1_800_000_000.0, uv_cache_dir=uv_cache,
+                                        uv_version_fn=lambda: "0.13.13", fetcher=lambda pkg: pypi.get(pkg))
+        by_name = {item["name"]: item for item in report["outdated"]}
+        self.assertEqual(by_name["librosa"]["needs_python"], ">=3.13")
+        self.assertEqual(by_name["librosa"]["env_python"], "3.12")
+        self.assertIn("module change", by_name["librosa"]["upgrade"])
+        self.assertNotIn("needs_python", by_name["numpy"])  # 2.4.0 runs on 3.12: --upgrade works
+        warn = mod.format_warning(report)
+        self.assertIn("numpy 2.3.0 -> 2.4.0", warn)
+        self.assertIn("pass `--upgrade`", warn)
+        self.assertIn("librosa 1.1.0 is out but needs Python >=3.13", warn)
+        self.assertNotIn("librosa 1.0.1 -> 1.1.0", warn)
+        saved = json.loads((sanctum / "memory" / mod.CACHE_FILENAME).read_text(encoding="utf-8"))
+        self.assertEqual(saved["requires_python"]["librosa"], ">=3.13")
+
+        # A later waking served from that cache keeps the verdict.
+        again = mod.check_tool_updates(sanctum, SKILL_DIR, now=1_800_000_060.0, uv_cache_dir=uv_cache,
+                                       uv_version_fn=lambda: "0.13.13", fetcher=lambda pkg: 1 / 0)
+        self.assertTrue(again["cached"])
+        self.assertEqual({i["name"]: i.get("needs_python") for i in again["outdated"]}["librosa"], ">=3.13")
+
+    def test_fetch_pypi_release_reads_requires_python(self):
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps({"info": {"version": "1.1.0", "requires_python": ">=3.13"}}).encode("utf-8")
+
+        with mock.patch.object(mod.urllib.request, "urlopen", lambda req, timeout: Response()):
+            self.assertEqual(mod.fetch_pypi_release("librosa"), {"version": "1.1.0", "requires_python": ">=3.13"})
+            self.assertEqual(mod.fetch_pypi_version("librosa"), "1.1.0")
+
     def test_skip_env_var_short_circuits(self):
         with mock.patch.dict(os.environ, {"SUNO_SKIP_TOOL_CHECK": "1"}):
             report = mod.check_tool_updates(self.tmp_path, SKILL_DIR)

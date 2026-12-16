@@ -101,13 +101,13 @@ For multi-machine projects, `audio_files_manifest.py` generates a small `docs/au
 |---|---|---|
 | `uv` | Any recent release (tested on 0.12) | Provisions every script's dependencies from its PEP 723 header. Keeping it current helps: `uv self update` |
 | Python — core scripts | 3.11+ | Most scripts are dependency-free or need only `pyyaml` ≥ 6.0 |
-| Python — audio analysis | **3.12+** (3.13+ for section edges) | Required by librosa 1.0, and librosa 1.1 for `audio_deep_analysis`, `section_map` and `batch_full_analysis`; `uv run` downloads a suitable Python on its own if your system one is older |
+| Python — audio analysis | **3.13+** | Required by librosa 1.1; `uv run` downloads a suitable Python on its own if your system one is older |
 | Audio libraries | `librosa` ≥ 1.0, `numpy` ≥ 2.1, `pyloudnorm` ≥ 0.2 | Optional — only for the audio-analysis and playlist-sequencing scripts; auto-provisioned by `uv run` |
 | Optional heavy tools | PyTorch ≥ 2.1 with `beat-this` ≥ 1.1 (`beat_grid.py`) `demucs` ≥ 4.0.1 (`vocal_placement.py`), or `demucs` plus `faster-whisper` ≥ 1.1 (`section_map.py`) | Opt-in only — nothing else pulls them in. First run provisions 1–3 GB plus the model weights; a CUDA GPU helps (Demucs on CPU takes minutes per track) |
 
 ### Optional: Audio Analysis
 
-For objective audio measurements, the audio scripts use `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically — no manual step (they need Python 3.12+, and 3.13+ for the three section-edge scripts, which `uv` fetches if your system Python is older). Only when running without `uv` do you install them by hand:
+For objective audio measurements, the audio scripts use `librosa`, `numpy`, and `pyloudnorm`. Running them via `uv run` provisions them automatically — no manual step (they need Python 3.13+, which `uv` fetches if your system Python is older). Only when running without `uv` do you install them by hand:
 
 ```bash
 pip install librosa numpy pyloudnorm
@@ -125,7 +125,7 @@ This unlocks:
 
 Three further tools are opt-in because they need PyTorch: **`beat_grid.py`** (Beat This! neural beat and downbeat tracking — a second opinion on tempo and bar grouping), **`vocal_placement.py`** (Demucs stem separation — how loud the voice sits against the band), and **`section_map.py`** (Demucs plus Whisper — lines a render up with its lyrics to show when each tagged section lands and how it sounds). Run them through `uv run` like the others; the first run provisions PyTorch and downloads the model weights. Pass `--tempo-source beat-this` to any audio script to take its tempo from Beat This! for that run; with BMad, turning on **PyTorch audio tools** in `bmad setup suno` makes that the default. Otherwise they stay librosa-only.
 
-First run provisions PyTorch (about 3 GB with the CUDA build) and downloads the model weights (the Beat This! checkpoint; about 80 MB for Demucs htdemucs). **GPU:** on Linux and WSL, PyPI's current PyTorch build targets CUDA 13, which needs NVIDIA driver 580 or newer; with an older driver (or no NVIDIA GPU) the tools fall back to CPU automatically. Native Windows gets PyPI's CPU-only PyTorch build (use WSL for the GPU), and Apple Silicon Macs run on CPU. **Intel Macs are not supported** for these tools: PyTorch's last Intel-Mac build predates numpy 2, which librosa 1.0 requires. On CPU, Beat This! takes a few seconds per track; Demucs takes minutes. Demucs's first run may print an "unauthenticated requests to the HF Hub" warning — harmless.
+First run provisions PyTorch (about 3 GB with the CUDA build) and downloads the model weights (the Beat This! checkpoint; about 80 MB for Demucs htdemucs). **GPU:** on Linux and WSL, PyPI's current PyTorch build targets CUDA 13, which needs NVIDIA driver 580 or newer; with an older driver (or no NVIDIA GPU) the tools fall back to CPU automatically. Native Windows gets PyPI's CPU-only PyTorch build (use WSL for the GPU), and Apple Silicon Macs run on CPU. **Intel Macs are not supported** for these tools: PyTorch's last Intel-Mac build predates numpy 2, which librosa 1.1 requires. On CPU, Beat This! takes a few seconds per track; Demucs takes minutes. Demucs's first run may print an "unauthenticated requests to the HF Hub" warning — harmless.
 
 These are all optional — the full song creation and refinement workflow works without any of them. Mac will offer to help install if you try to use audio analysis features without them.
 

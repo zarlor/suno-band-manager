@@ -20,7 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEPS = ["pyyaml", "ruamel.yaml", "numpy", "librosa", "pillow", "av", "opencv-python-headless", "requests"]
+PYTHON = "3.13"  # the audio scripts' floor (librosa 1.1)
+DEPS = ["pyyaml", "ruamel.yaml", "numpy", "librosa>=1.1", "pillow", "av", "opencv-python-headless", "requests"]
 
 
 def suites() -> list[Path]:
@@ -45,7 +46,7 @@ def main() -> int:
         rel = tests.relative_to(ROOT)
         if args.only and not any(s in str(rel) for s in args.only):
             continue
-        cmd = ["uv", "run", "-q", *cmd_deps, "python", "-m", "unittest", "discover",
+        cmd = ["uv", "run", "-q", "--python", PYTHON, *cmd_deps, "python", "-m", "unittest", "discover",
                "-s", str(tests), "-t", str(tests)]
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=scripts_under_test(tests))
         out = proc.stdout + proc.stderr

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["librosa>=1.0", "numpy>=2.1"]
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
+# dependencies = ["librosa>=1.1", "numpy>=2.3"]
 # ///
 """Chord/key progression analysis -- shows estimated chords over time
 using chroma features with beat-synchronized analysis for cleaner results.

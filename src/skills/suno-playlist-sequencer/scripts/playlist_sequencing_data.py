@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"  # librosa>=1.0 requires Python 3.12
-# dependencies = ["librosa>=1.0", "numpy>=2.1", "pyloudnorm>=0.2", "pyyaml>=6.0"]
+# requires-python = ">=3.13"  # librosa>=1.1 requires Python 3.13
+# dependencies = ["librosa>=1.1", "numpy>=2.3", "pyloudnorm>=0.2", "pyyaml>=6.0"]
 # ///
 """
 Generate playlist sequencing data: Camelot codes, entry/exit keys,

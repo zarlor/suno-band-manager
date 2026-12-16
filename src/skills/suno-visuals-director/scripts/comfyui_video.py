@@ -2272,6 +2272,30 @@ def motion_boxes(frames: list[Any], max_boxes: int = 4, pad: int = 16, threshold
     return boxes
 
 
+def box_shift(frames: list[Any], box: tuple[int, int, int, int], picks: list[int]) -> float:
+    """Largest whole-part move (px) of a box's content away from frame 0, by phase correlation.
+
+    It measures a part that moves as one piece (a drift, a sway, a swing); particles and steam
+    that change shape show in the motion map instead.
+    """
+    import numpy as np
+
+    x, y, bw, bh = box
+    win = np.outer(np.hanning(bh), np.hanning(bw))
+    ref = frames[0][y : y + bh, x : x + bw].mean(axis=-1) * win
+    fref = np.fft.fft2(ref - ref.mean())
+    best = 0.0
+    for idx in picks:
+        cur = frames[idx][y : y + bh, x : x + bw].mean(axis=-1) * win
+        cross = fref * np.conj(np.fft.fft2(cur - cur.mean()))
+        corr = np.fft.ifft2(cross / np.maximum(np.abs(cross), 1e-9)).real
+        py, px = np.unravel_index(int(np.argmax(corr)), corr.shape)
+        dy = py - bh if py > bh // 2 else py
+        dx = px - bw if px > bw // 2 else px
+        best = max(best, float(np.hypot(dx, dy)))
+    return best
+
+
 def review_loop(video: Path, out_dir: Path, count: int = 12, thumb: int = 160,
                 boxes: list[tuple[int, int, int, int]] | None = None, upscale: float = 2.0,
                 crop_frames: int = 6) -> dict[str, Any]:
@@ -2280,7 +2304,8 @@ def review_loop(video: Path, out_dir: Path, count: int = 12, thumb: int = 160,
     `wide/` full frames and `contact_sheet.jpg`; `thumbs.jpg` the same frames at the size the cover
     plays; `motion.png` and `motion-thumb.png`; `crops/` the moving parts at `upscale` (no longer
     side past 1024 px), at
-    `crop_frames` points; `closure/` the last frame beside frame 0 for each crop; `review.json`
+    `crop_frames` points; `closure/` the last frame beside frame 0 for each crop; `box_shifts`,
+    how far each box's content moves as one piece, full size and at thumbnail size; `review.json`
     with the audit and every file's path.
     """
     import numpy as np
@@ -2310,7 +2335,8 @@ def review_loop(video: Path, out_dir: Path, count: int = 12, thumb: int = 160,
     crop_dir, closure_dir = out_dir / "crops", out_dir / "closure"
     crop_dir.mkdir(exist_ok=True)
     closure_dir.mkdir(exist_ok=True)
-    crops, closures = [], []
+    crops, closures, shifts = [], [], []
+    shift_picks = [round(k * (n - 1) / 15) for k in range(16)]
     cpicks = [round(k * (n - 1) / max(1, crop_frames - 1)) for k in range(crop_frames)]
     for b, (x, y, bw, bh) in enumerate(boxes):
         scale = max(1.0, min(upscale, 1024.0 / max(bw, bh)))  # a frame-wide box gains nothing at 2x
@@ -2327,12 +2353,14 @@ def review_loop(video: Path, out_dir: Path, count: int = 12, thumb: int = 160,
         fp = closure_dir / f"box{b}_last-then-first.jpg"
         pair.save(fp, quality=94)
         closures.append(str(fp))
+        moved = box_shift(frames, (x, y, bw, bh), shift_picks)
+        shifts.append({"box": b, "shift_px": round(moved, 1), "thumb_shift_px": round(moved * tw / w, 1)})
     audit = audit_loop_motion(frames, fps=fps)
     report = {
         "video": str(video), "frames": n, "fps": round(fps, 2), "size": [w, h],
         "contact_sheet": str(sheet_path), "wide": sheet["frames"], "thumbs": str(out_dir / "thumbs.jpg"),
         "thumb_size": [tw, th], "motion_map": mm["motion_map"], "motion_thumb": str(out_dir / "motion-thumb.png"),
-        "moving_share": mm["moving_share"], "boxes": [list(b) for b in boxes], "crops": crops,
+        "moving_share": mm["moving_share"], "boxes": [list(b) for b in boxes], "box_shifts": shifts, "crops": crops,
         "closure": closures, "audit": audit,
     }
     (out_dir / "review.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

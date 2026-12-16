@@ -352,6 +352,15 @@ def test_review_builds_the_reviewer_folder(tmp_path: Path):
         assert Path(rep[key]).exists()
     assert rep["crops"] and rep["closure"] and (tmp_path / "rev" / "review.json").exists()
     assert rep["thumb_size"] == [24, 24]
+    assert len(rep["box_shifts"]) == len(rep["boxes"])
+
+
+def test_box_shift_measures_a_whole_part_move():
+    np = _need()
+    rng = np.random.default_rng(1)
+    base = rng.uniform(0, 255, (64, 64, 3)).astype(np.float32)
+    frames = [np.roll(base, k, axis=1) for k in (0, 2, 4, 6)]
+    assert abs(cv.box_shift(frames, (0, 0, 64, 64), [0, 1, 2, 3]) - 6.0) < 1.0
 
 
 pytest.as_unittest(globals(), "LoopFxTest")

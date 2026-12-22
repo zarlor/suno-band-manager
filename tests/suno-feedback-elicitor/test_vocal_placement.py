@@ -108,6 +108,7 @@ class MainArchiveTest(unittest.TestCase):
         }
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.dict(sys.modules, fakes), mock.patch.object(vp, "require_modules"), \
+                mock.patch.object(vp, "heavy_turn", return_value=contextlib.nullcontext()), \
                 mock.patch.object(vp, "resolve_device", return_value="cpu"), \
                 mock.patch.object(vp, "analyze_file", side_effect=analyze), \
                 mock.patch.object(sys, "argv", ["vocal_placement.py", *argv]), \

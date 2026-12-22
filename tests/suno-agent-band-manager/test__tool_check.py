@@ -69,6 +69,14 @@ class ToolCheckTests(TempDirMixin, unittest.TestCase):
         self.assertIn("analyze-audio", slugs)
         self.assertIn("vocal-placement", slugs)
         self.assertNotIn("pyyaml", pkgs)
+        self.assertIn("swift-f0", pkgs)
+
+    def test_a_pinned_or_url_dependency_gets_no_upgrade_notice(self):
+        # `--upgrade` can't move them, and PyPI's own "skey" is an unrelated package.
+        pkgs, slugs = mod.discover_audio_packages(SKILL_DIR)
+        self.assertIn("harmony-check", slugs)
+        for held in ("skey", "lv-chordia", "nnaudio"):
+            self.assertNotIn(held, pkgs)
 
     def test_discover_audio_packages_falls_back_when_sibling_missing(self):
         isolated_skill = self.tmp_path / "only-mac"

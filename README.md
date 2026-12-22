@@ -103,7 +103,7 @@ For multi-machine projects, `audio_files_manifest.py` generates a small `docs/au
 | Python — core scripts | 3.11+ | Most scripts are dependency-free or need only `pyyaml` ≥ 6.0 |
 | Python — audio analysis | **3.13+** | Required by librosa 1.1; `uv run` downloads a suitable Python on its own if your system one is older |
 | Audio libraries | `librosa` ≥ 1.0, `numpy` ≥ 2.1, `pyloudnorm` ≥ 0.2 | Optional — only for the audio-analysis and playlist-sequencing scripts; auto-provisioned by `uv run` |
-| Optional heavy tools | PyTorch ≥ 2.1 with `beat-this` ≥ 1.1 (`beat_grid.py`) `demucs` ≥ 4.0.1 (`vocal_placement.py`), or `demucs` plus `faster-whisper` ≥ 1.1 (`section_map.py`) | Opt-in only — nothing else pulls them in. First run provisions 1–3 GB plus the model weights; a CUDA GPU helps (Demucs on CPU takes minutes per track) |
+| Optional heavy tools | PyTorch ≥ 2.1 with `beat-this` ≥ 1.1 (`beat_grid.py`), `demucs` ≥ 4.0.1 (`vocal_placement.py`), `demucs` plus `faster-whisper` ≥ 1.1 (`section_map.py`), `demucs` plus `swift-f0` and `torchcrepe` (`vocal_range.py`), or S-KEY plus `lv-chordia` (`harmony_check.py`) | Opt-in only — nothing else pulls them in. First run provisions 1–3 GB plus the model weights; a CUDA GPU helps (Demucs on CPU takes minutes per track) |
 
 ### Optional: Audio Analysis
 
@@ -123,7 +123,7 @@ This unlocks:
 - **Auto-refreshed Markdown summaries** — each script writes a human-readable companion doc (per-band for playlist sequencing, catalog-wide for the others) that auto-refreshes between AUTOGEN markers; hand-curated content outside the markers is preserved
 - **Multi-machine audio file verification** — `audio_files_manifest.py` + `verify_audio_files.py` close the audio-drift gap when MP3s are too large to ship in the portable sync archive
 
-Three further tools are opt-in because they need PyTorch: **`beat_grid.py`** (Beat This! neural beat and downbeat tracking — a second opinion on tempo and bar grouping), **`vocal_placement.py`** (Demucs stem separation — how loud the voice sits against the band), and **`section_map.py`** (Demucs plus Whisper — lines a render up with its lyrics to show when each tagged section lands and how it sounds). Run them through `uv run` like the others; the first run provisions PyTorch and downloads the model weights. Pass `--tempo-source beat-this` to any audio script to take its tempo from Beat This! for that run; with BMad, turning on **PyTorch audio tools** in `bmad setup suno` makes that the default. Otherwise they stay librosa-only.
+Five further tools are opt-in because they need PyTorch: **`beat_grid.py`** (Beat This! neural beat and downbeat tracking — a second opinion on tempo and bar grouping), **`vocal_placement.py`** (Demucs stem separation — how loud the voice sits against the band), **`section_map.py`** (Demucs plus Whisper — lines a render up with its lyrics to show when each tagged section lands and how it sounds), **`vocal_range.py`** (Demucs plus two pitch trackers — the notes the lead sings, with the highest and lowest held ones and when), and **`harmony_check.py`** (three readings of the key, plus any you add, and a chord list with a second opinion on each chord). They are cross-checks: agreement between unrelated tools is what earns trust, and a split is a place to listen. Run them through `uv run` like the others; the first run provisions PyTorch and downloads the model weights. Pass `--tempo-source beat-this` to any audio script to take its tempo from Beat This! for that run; with BMad, turning on **PyTorch audio tools** in `bmad setup suno` makes that the default. Otherwise they stay librosa-only.
 
 First run provisions PyTorch (about 3 GB with the CUDA build) and downloads the model weights (the Beat This! checkpoint; about 80 MB for Demucs htdemucs). **GPU:** on Linux and WSL, PyPI's current PyTorch build targets CUDA 13, which needs NVIDIA driver 580 or newer; with an older driver (or no NVIDIA GPU) the tools fall back to CPU automatically. Native Windows gets PyPI's CPU-only PyTorch build (use WSL for the GPU), and Apple Silicon Macs run on CPU. **Intel Macs are not supported** for these tools: PyTorch's last Intel-Mac build predates numpy 2, which librosa 1.1 requires. On CPU, Beat This! takes a few seconds per track; Demucs takes minutes. Demucs's first run may print an "unauthenticated requests to the HF Hub" warning — harmless.
 
@@ -323,8 +323,8 @@ src/skills/
 │   │                               # retired-models
 │   └── scripts/                    # parse_feedback, map_adjustments, feedback_log, analyze_audio,
 │                                   # audio_deep_analysis, chord_progression, tempo_detail, beat_grid,
-│                                   # vocal_placement, section_map, gemini_listen, audio_files_manifest,
-│                                   # verify_audio_files, _shared/
+│                                   # vocal_placement, section_map, vocal_range, harmony_check,
+│                                   # gemini_listen, audio_files_manifest, verify_audio_files, _shared/
 ├── suno-playlist-sequencer/   # Album-craft playlist ordering
 │   ├── references/                 # playlist-sequencing-methodology, album-craft, playlist-input,
 │   │                               # interactive-session, headless-contract

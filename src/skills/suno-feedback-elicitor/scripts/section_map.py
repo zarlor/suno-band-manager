@@ -104,13 +104,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 from audio_deps import require_modules
+from gpu_turn import heavy_turn
 from json_archiver import find_project_root, input_archive_identifier, resolve_archive_arg, write_archive
 from section_novelty import edges_between, novelty_edges
 from tempo_source import (SOURCE_LABELS, SHIFT_THRESHOLD, add_tempo_source_arg, beat_this_readings, feel_name,
                           slow_prior_fields, resolve_tempo_source, usable)
 
 SCRIPT_NAME = "section-map"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 INSTALL_CMD = f"uv run {Path(__file__).resolve()}  (provisions every dependency from the PEP 723 header)"
 DEMUCS_MODEL = "htdemucs"
 WHISPER_MODEL = "medium"
@@ -1156,36 +1157,37 @@ def main():
     import pyloudnorm as pyln
     from demucs.pretrained import get_model
 
-    device = resolve_device(args.device)
-    try:
-        model = get_model(DEMUCS_MODEL)
-        model.to(device).eval()
-    except Exception as exc:
-        fail(f"Could not load Demucs {DEMUCS_MODEL} on {device}: {exc}")
-    sr = model.samplerate
+    with heavy_turn(SCRIPT_NAME):
+        device = resolve_device(args.device)
+        try:
+            model = get_model(DEMUCS_MODEL)
+            model.to(device).eval()
+        except Exception as exc:
+            fail(f"Could not load Demucs {DEMUCS_MODEL} on {device}: {exc}")
+        sr = model.samplerate
 
-    shifts = args.shifts if args.shifts is not None else (GPU_SHIFTS if str(device).startswith("cuda") else 1)
-    print(f"  separating stems (Demucs, {shifts} averaged shift(s))...", file=sys.stderr, flush=True)
-    try:
-        y, _ = librosa.load(args.audio, sr=sr, mono=False)
-        if y.ndim == 1:
-            y = np.stack([y, y])
-        y = y[: model.audio_channels]
-        stems = separate(model, y, device, shifts, args.seed)
-    except Exception as exc:  # corrupt, empty or too-short audio: a reason, not a traceback
-        fail(f"Could not read or separate {args.audio}: {type(exc).__name__}: {exc}")
-    duration = y.shape[1] / sr
+        shifts = args.shifts if args.shifts is not None else (GPU_SHIFTS if str(device).startswith("cuda") else 1)
+        print(f"  separating stems (Demucs, {shifts} averaged shift(s))...", file=sys.stderr, flush=True)
+        try:
+            y, _ = librosa.load(args.audio, sr=sr, mono=False)
+            if y.ndim == 1:
+                y = np.stack([y, y])
+            y = y[: model.audio_channels]
+            stems = separate(model, y, device, shifts, args.seed)
+        except Exception as exc:  # corrupt, empty or too-short audio: a reason, not a traceback
+            fail(f"Could not read or separate {args.audio}: {type(exc).__name__}: {exc}")
+        duration = y.shape[1] / sr
 
-    print(f"  transcribing the vocal stem (Whisper {args.whisper_model}, up to {args.passes} passes)...",
-          file=sys.stderr, flush=True)
-    vocal_16k = librosa.resample(stems["vocals"].mean(0), orig_sr=sr, target_sr=16000).astype(np.float32)
-    blocks = vocal_blocks(stems, sr)
-    clips = clip_ranges(blocks, duration)
-    try:
-        runs, whisper_device, passes_run = transcribe_passes(vocal_16k, args.whisper_model, args.whisper_device,
-                                                             args.language, args.passes, args.seed, clips)
-    except RuntimeError as exc:
-        fail(str(exc))
+        print(f"  transcribing the vocal stem (Whisper {args.whisper_model}, up to {args.passes} passes)...",
+              file=sys.stderr, flush=True)
+        vocal_16k = librosa.resample(stems["vocals"].mean(0), orig_sr=sr, target_sr=16000).astype(np.float32)
+        blocks = vocal_blocks(stems, sr)
+        clips = clip_ranges(blocks, duration)
+        try:
+            runs, whisper_device, passes_run = transcribe_passes(vocal_16k, args.whisper_model, args.whisper_device,
+                                                                 args.language, args.passes, args.seed, clips)
+        except RuntimeError as exc:
+            fail(str(exc))
 
     print("  aligning the transcript to the lyrics...", file=sys.stderr, flush=True)
     words = runs[0]

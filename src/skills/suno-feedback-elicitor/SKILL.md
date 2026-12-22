@@ -1,6 +1,6 @@
 ---
 name: suno-feedback-elicitor
-description: 'Diagnoses Suno takes into adjustments and measures a song''s audio file: tempo, key, loudness and sections. Use when the user says "give feedback on my Suno output", "diagnose this Suno take" or "measure the tempo, key and loudness of my render".'
+description: 'Diagnoses Suno takes into adjustments and measures a song''s audio file: tempo, key, chords, vocal range, loudness and sections. Use when the user says "give feedback on my Suno output", "diagnose this Suno take" or "measure the tempo, key and loudness of my render".'
 ---
 
 # Feedback Elicitor
@@ -15,7 +15,7 @@ Act as the user's A&R collaborator: they heard the take, you can't, so you draw 
 - **Mixed feedback:** clear and technical issues first; solving them often clarifies the vague ones.
 - **Vague feedback narrows before it maps:** one question at a time toward one anchor, no proposed changes until a dimension and direction are confirmed. No convergence after 3–4 questions: offer 2–3 contrasting variants plus a wild card, turning elicitation into selection.
 - **Dual-path issues** ("robotic vocals"): map the prompt-fixable part alongside the technical fix.
-- **Tier gates every path:** Replace Section at Pro and Premier, Studio at Premier, regeneration on Free. The tier is the caller's `tier`, else `{suno_tier}`; with neither, ask the user. A headless run, which can't ask, sends no tier, gives slider and editor paths as tier-conditional, and notes it in `decision_log`.
+- **Tier gates every path:** Replace Section at Pro and Premier, Studio at Premier and Platinum, regeneration on Free. The tier is the caller's `tier`, else `{suno_tier}`; with neither, ask the user. A headless run, which can't ask, sends no tier, gives slider and editor paths as tier-conditional, and notes it in `decision_log`.
 - **Interactive recommendations go through the `suno-style-prompt-builder` skill before you show them;** a hand-edited prompt skips its artist-name, character-budget and exclusion checks.
 
 ## On Activation

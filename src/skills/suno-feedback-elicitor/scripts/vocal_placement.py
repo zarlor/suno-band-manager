@@ -59,11 +59,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "_shared"))
 from audio_deps import require_modules
+from gpu_turn import heavy_turn
 from json_archiver import find_project_root, input_archive_identifier, resolve_archive_arg, write_archive
 from loudness import integrated, thirds
 
 SCRIPT_NAME = "vocal-placement"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 AUDIO_EXTS = (".mp3", ".wav", ".flac", ".ogg", ".m4a")
 INSTALL_CMD = f"uv run {Path(__file__).resolve()}  (provisions every dependency from the PEP 723 header)"
 MODEL_NAME = "htdemucs"
@@ -265,24 +266,25 @@ def main():
     import pyloudnorm as pyln
     from demucs.pretrained import get_model
 
-    device = resolve_device(args.device)
-    try:
-        model = get_model(MODEL_NAME)
-        model.to(device).eval()
-    except Exception as exc:
-        fail(f"Could not load Demucs {MODEL_NAME} on {device}: {exc}")
-    meter = pyln.Meter(model.samplerate)
-    shifts = args.shifts if args.shifts is not None else (GPU_SHIFTS if str(device).startswith("cuda") else 1)
-
-    results = []
-    for i, path in enumerate(files, 1):
-        label = rel_label(path, args.input)
-        print(f"  [{i}/{len(files)}] {label}", file=sys.stderr, flush=True)
+    with heavy_turn(SCRIPT_NAME):
+        device = resolve_device(args.device)
         try:
-            r = {"file": label, **analyze_file(path, model, meter, device, shifts, args.seed)}
+            model = get_model(MODEL_NAME)
+            model.to(device).eval()
         except Exception as exc:
-            r = {"file": label, "error": f"{type(exc).__name__}: {exc}"}
-        results.append(r)
+            fail(f"Could not load Demucs {MODEL_NAME} on {device}: {exc}")
+        meter = pyln.Meter(model.samplerate)
+        shifts = args.shifts if args.shifts is not None else (GPU_SHIFTS if str(device).startswith("cuda") else 1)
+
+        results = []
+        for i, path in enumerate(files, 1):
+            label = rel_label(path, args.input)
+            print(f"  [{i}/{len(files)}] {label}", file=sys.stderr, flush=True)
+            try:
+                r = {"file": label, **analyze_file(path, model, meter, device, shifts, args.seed)}
+            except Exception as exc:
+                r = {"file": label, "error": f"{type(exc).__name__}: {exc}"}
+            results.append(r)
 
     json_data = format_json(results, device, shifts)
     output = format_text(results) if args.output_format == "text" else json.dumps(json_data, indent=2)

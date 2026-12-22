@@ -83,7 +83,7 @@ Pass the flags straight to `uv run "{skill-root}/scripts/parse_feedback.py"` (it
 `--headless:audio` takes `--audio` (required: a render file, or a folder for a catalog run), `--lyrics` (optional: the lyrics the render came from, for the section map) and `--no-write`.
 
 1. Run `uv run "{skill-root}/scripts/analyze_audio.py" <audio>` (JSON is its default output). A single file archives to the per-song archive and leaves the catalog companion alone; a folder refreshes both (one band's folder, its own dated archive and companion).
-2. When `pytorch_audio_tools` is `on` and `--lyrics` is given with a single file, also run `uv run "{skill-root}/scripts/section_map.py" <audio> --lyrics <lyrics>`.
+2. When `pytorch_audio_tools` is `on` and `<audio>` is a single file, also run `uv run "{skill-root}/scripts/harmony_check.py" <audio>` and `uv run "{skill-root}/scripts/vocal_range.py" <audio>`, and, with `--lyrics`, `uv run "{skill-root}/scripts/section_map.py" <audio> --lyrics <lyrics>`. Run them one after the other.
 3. With `--no-write`, pass `--no-archive` to each script, and `--no-companion` too to `analyze_audio.py` alone: no other script has that flag, and an unknown flag fails the run.
 
 Exit codes are the measurement's verdict: 0 is a reading (`pass`, or `partial` when some files failed); 1 means no reading (a wrong path, a file that couldn't be measured, or a malformed command), with the reason in the script's JSON (`error`, or per-file `findings` when every file failed) and on stderr; 2 means the dependencies couldn't be provisioned. Never report numbers from a run that exited non-zero.
@@ -93,13 +93,13 @@ Exit codes are the measurement's verdict: 0 is a reading (`pass`, or `partial` w
   "status": "complete|partial|blocked",
   "mode": "audio",
   "reason": "",
-  "measurements": {"analyze-audio": {}, "section-map": null},
+  "measurements": {"analyze-audio": {}, "harmony-check": null, "vocal-range": null, "section-map": null},
   "written_paths": [],
   "decision_log": []
 }
 ```
 
-- `measurements` holds each script's JSON verbatim, keyed by script name; a script that wasn't run is `null`.
+- `measurements` holds each script's JSON verbatim, keyed by script name; a script that wasn't run is `null`. `analyze-audio`'s key is one reading; when `harmony-check` ran, its `key` (with its `verdict` and `dissent`) is the one to quote.
 - `status` is `complete` when every script run exited 0 with status `pass`, `partial` when one reports `partial` or a requested script failed while another measured, and `blocked` when nothing was measured; give the one-line `reason` from the script's stderr or JSON.
 - `written_paths` lists the archive and companion paths the scripts printed (`ARCHIVED:` / `COMPANION:` on stderr).
 

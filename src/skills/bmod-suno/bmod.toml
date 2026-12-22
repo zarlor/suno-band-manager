@@ -39,7 +39,7 @@ default = "changes"
 
 [[bmod.config_questions]]
 key = "pytorch_audio_tools"
-prompt = "Turn on the optional PyTorch audio tools (on or off)? When on, tempo and beat readings come from Beat This! instead of librosa (better felt tempo, fixes most halftime double-reads), and the Demucs tools (vocal placement, section mapping) are available. The first run downloads PyTorch (1-3 GB) plus model weights; a GPU helps but isn't required. Not supported on Intel Macs."
+prompt = "Turn on the optional PyTorch audio tools (on or off)? When on, tempo and beat readings come from Beat This! instead of librosa (better felt tempo, fixes most halftime double-reads), and the heavier cross-checks (vocal placement, section mapping, vocal range, key and chords from several readers) are available. The first run downloads PyTorch (1-3 GB) plus model weights; a GPU helps but isn't required. Not supported on Intel Macs."
 default = "off"
 
 [[bmod.config_questions]]

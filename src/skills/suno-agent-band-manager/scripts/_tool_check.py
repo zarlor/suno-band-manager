@@ -57,6 +57,8 @@ AUDIO_SCRIPT_SLUGS = (
     "beat-grid",
     "section-map",
     "vocal-placement",
+    "vocal-range",
+    "harmony-check",
 )
 DEFAULT_AUDIO_PACKAGES = (
     "librosa",
@@ -66,6 +68,8 @@ DEFAULT_AUDIO_PACKAGES = (
     "torch",
     "demucs",
     "faster-whisper",
+    "swift-f0",
+    "torchcrepe",
 )
 HEAVY_PACKAGES = frozenset({"torch", "demucs", "beat-this", "faster-whisper"})
 
@@ -167,7 +171,9 @@ def discover_audio_packages(skill_dir: Path) -> tuple[list[str], list[str]]:
             if not isinstance(dep, str):
                 continue
             m = _DEP_NAME_RE.match(dep)
-            if m:
+            # A dependency held to a version or a URL never moves with `--upgrade`, and a URL one
+            # may share its name with an unrelated PyPI package: neither gets a notice.
+            if m and not re.search(r"@|==|<", dep.split(";", 1)[0]):
                 parsed_names.append(_norm_pkg(m.group(1)))
         non_yaml = [n for n in parsed_names if n != "pyyaml"]
         if not non_yaml:

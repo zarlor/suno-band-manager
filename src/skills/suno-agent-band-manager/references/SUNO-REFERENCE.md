@@ -11,6 +11,7 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | Which models exist, which are retired, character limits, what a Voice, Custom Model or My Taste does | Model Comparison |
 | What a plan includes, credits per Create, download allowances and what counts as one download, prices, slider and Controls availability by tier | Plan Comparison |
 | A claim is time-sensitive, or the owner asks what changed lately | The newest Platform Changes section, then older ones as the question reaches back |
+| Studio 2.1, Spin, which features Suno lists for v6.1, v6.1 after its first week | Platform Changes — 2026-12-22 |
 | v6.1 or v6.1-wild: what Suno says changed, which plans get them, whether to move a band or a Voice onto them, what users report so far | Platform Changes — 2026-12-14 |
 | A spoken piece (Speech), a Persona with a Voice, Custom Models on v6, the Exclude Styles cap | Platform Changes — 2026-10-03 |
 | Bridge, Visuals, the Platinum plan, the Suno MCP leaving early access, the "junco" model names (junco = v6.1 per one user, 2026-12-14) | Platform Changes — 2026-11-29 |
@@ -30,7 +31,7 @@ This file is too large to read whole. List the headings with `grep -n '^##' {ski
 | How a retired model (v4 – v5.5) was prompted, or a Suno announcement that v6 overtook | History |
 | Where a claim came from | Community Research Sources & Further Reading |
 
-> **Platform state as of 2026-12-14** (the date of the newest "Platform Changes" section). **Suno released v6.1 and v6.1-wild on 2026-12-14, beside v6, v6-wild and v6-mini, not replacing them**; Suno names no default model, and every community verdict on v6.1 is first-day and split — see "Platform Changes — 2026-12-14". Earlier: Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP 2026-10-28 (open to all plans by 11-18), MIDI upload in Create 2026-11-04, Bridge 2026-11-13, Visuals 2026-11-17, the Platinum plan (see "Platform Changes — 2026-11-29", "— 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio 2.0** Premier-only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
+> **Platform state as of 2026-12-22** (the date of the newest "Platform Changes" section). **Studio 2.1 shipped 2026-12-21** (Vocal Tune, Actions, Video Tracks; Premier and Platinum), and **Spin** on 2026-12-17 (mobile). **v6.1 and v6.1-wild (2026-12-14) sit beside v6, v6-wild and v6-mini, not replacing them**; Suno names no default model — see "Platform Changes — 2026-12-22" and "— 2026-12-14". Earlier: Speech beta 2026-10-01, Albums 2026-10-05, Workspace and Custom Model sharing 2026-10-15, Suno MCP 2026-10-28 (open to all plans by 11-18), MIDI upload in Create 2026-11-04, Bridge 2026-11-13, Visuals 2026-11-17, the Platinum plan (see "Platform Changes — 2026-11-29", "— 2026-11-13", "— 2026-10-28", "— 2026-10-15" and "— 2026-10-03"). **Suno launched the v6 family (v6, v6-wild, v6-mini) on 2026-09-09 and retired every earlier model.** The v6 Controls panel (formerly "More Options") adds **Max Mode**, **Variety**, and **Personalize** alongside Duration, and v6 is reported to want a different prompt shape — see "Platform Changes — 2026-09-09 (v6)" below; the suno-style-prompt-builder skill carries the v6 prompting guidance (**PREVIEW**). Earlier changes still in force: **downloads capped from 2026-09-03** with commercial rights attached to the download; **Studio** is on Premier and Platinum only. Verify anything time-sensitive against [suno.com/release-notes](https://suno.com/release-notes) before telling a user.
 
 ---
 
@@ -81,7 +82,7 @@ A Style Persona and Lyricist are identity layers too, and stacking layers create
 
 | Feature | Free ($0) | Pro ($8/mo displayed) | Premier ($24/mo displayed) |
 |---------|-----------|---------------------|--------------------------|
-| **Model access** | v6-mini | v6 and v6-wild (plus v6-mini) — every pre-v6 model retired 2026-09-09 | Same as Pro |
+| **Model access** | v6-mini | v6, v6.1, v6-wild and v6.1-wild (plus v6-mini) — every pre-v6 model retired 2026-09-09 | Same as Pro |
 | **Credits** | 50/day (~10 songs) | 2,500/mo (~500 songs) | 10,000/mo (~2,000 songs) |
 | **Credit cost** | 10 credits per Create (produces 2 songs) | Same | Same |
 | **Song downloads** (from 2026-09-03; a song counts once, whatever the files or formats) | 7 lifetime trial downloads | 20/month | 60/month, Studio exports exempt |
@@ -103,7 +104,7 @@ A Style Persona and Lyricist are identity layers too, and stacking layers create
 | **Stem separation** | No | Auto Split (up to 12), Split from Mix — credit costs are in the Studio & Editor reference, "Stems" | + Advanced Split (~100 instruments, Premier only) |
 | **Audio upload** | 8 min | 30 min | 30 min |
 | **Add Vocals/Instrumental** | No | Yes | Yes |
-| **Studio 2.0** | No | **No** | Yes |
+| **Studio** (2.1) | No | **No** | Yes |
 | **Queue** | Shared | Priority | Priority, 10 concurrent |
 | **Add-on credits** | No | Yes | Yes |
 
@@ -135,9 +136,36 @@ Community testing (JG BeatsLab) puts diminishing returns past ~70%, but that is 
 
 ---
 
+## Platform Changes — 2026-12-22
+
+Graded as elsewhere in this file.
+
+- **Studio 2.1, 2026-12-21** (OFFICIAL, [release note](https://suno.com/release-notes/studio-2-1), [blog](https://suno.com/blog/studio-2-1)): **Vocal Tune** (pitch correction on recorded or uploaded vocals), **Actions** (one-click jobs, Cover Audio and Split Stems among them) and **Video Tracks** (score to video, export an MP4). Premier and Platinum. How each works: the Studio & Editor reference, "Studio updates since 2.0 shipped" → "Studio 2.1".
+- **v6.1 has its release note and FAQ now** (OFFICIAL, [release note](https://suno.com/release-notes/v6-1-based-on-your-feedback), [FAQ](https://help.suno.com/en/articles/15140993)), both dated 2026-12-14:
+  - Which to pick: *"v6.1: Best for precision and staying close to your prompt. v6.1-wild: Best for creative exploration and greater variety between takes."*
+  - Stems: *"Our updated stem separation model delivers higher-quality audio with less bleed between stems."* No price or mode change is stated.
+  - Features are listed for *"the v6 model family"*, never for v6.1 by name ([help](https://help.suno.com/en/articles/15305601)): Simple and Advanced Mode, Custom Models, Sounds, Speech (beta), Cover, Mashup, Inspo, Sample, Extend and Studio. **Voices, Personas, Remaster, Edit Lyrics, the Song Editor and Bridge aren't on the list**, which is silence, not a statement that they fail.
+  - Still unstated: the default model, and any v6.1 slider advice.
+- **Spin, 2026-12-17** (OFFICIAL, [release note](https://suno.com/release-notes/spin), [help](https://help.suno.com/en/articles/15345601)): a continuous stream of new songs in the iOS and Android apps (1.101 or later), steered by genre, instruments, vocals, language, mood and speed. *"Songs you don't save are gone when the Spin ends, but recent ones stay in History."* It has its own monthly allowance, separate from song credits: Free about 30 minutes, Pro 2–4 hours, Premier 5–9 hours; no Platinum figure is given.
+- **Unchanged** (OFFICIAL, by comparison with archived copies): prices, credits, download allowances and the policies. The pricing page's model row now reads *"Advanced models (v6, v6.1, v6-wild and v6.1-wild)"* for every paid plan.
+- **The Suno MCP** (OFFICIAL, by absence): nothing published changed in the window, and no page says which models it accepts. `account-usage` on one Pro account still returned `allowed_models: ["v6-mini","v6","v6-wild","v6.1","v6.1-wild"]` on 2026-12-22 (LOCAL), so read it there rather than assuming. A third-party catalog says MIDI input works only with `v6-wild` there (VENDOR, undated).
+- **Custom Model sharing: two Suno pages disagree.** The [Custom Models page](https://suno.com/custom-models) says models *"can't be shared"*; the [help article](https://help.suno.com/en/articles/14616897) says Premier can share each with up to 10 people. Check the live UI before promising it.
+- **Liner Notes** (announced 2026-12-07) had not launched by 2026-12-22.
+- **v6.1 after its first week** (COMMUNITY; r/SunoAI, 2026-12-15 to 12-22, 120 threads read in full; counts are distinct users, supporting side first, and people with a complaint post more). Overall about 87 users like it, 50 don't and 28 are mixed; opinion didn't turn over the week.
+  - **Better:** it follows directions and bracketed cues (17 against 6), and late-song quality holds longer than on v6 (18, against 12 who still hear it fall apart). Vocals are clearer for most who mention them; some hear them pushed higher, brighter or more dramatic than asked.
+  - **Worse: the last few seconds** break up into static or crackle (23 users, 3 never see it), most often on Covers. The fix with outcomes is to redo only the ending; the `suno-feedback-elicitor` skill's technical resolution has it.
+  - **Split:** Covers and uploads (follow the source for 8, drift for 11); Voices and Personas (closer or cleaner for 5, less like themselves for 9); Exclude Styles (stronger for 5, let the thing through for 8); distorted guitars (8 still find them poor, 10 find heavy music better overall).
+  - **v6.1-wild:** 5 for, 7 against. Three users write on wild, then Cover the take on v6.1 to clean it up.
+  - A set Duration is often not obeyed (4). Extend returned broken four-second clips for 2 users on 12-16, and Custom Models gave poor results for 2 on 12-15; nobody reported either later.
+  - Outside Reddit, one same-prompt test across the four paid models (one take each) heard crisper words and cleaner vocal and drum stems, and called prompt-following a tie with v6 (ANECDOTAL).
+- **Spin, as users report it** (COMMUNITY): liked as a way to explore styles (10); it leaves song credits alone. There is no choice of model or Voice (ANECDOTAL). Save anything worth keeping to a playlist while it plays.
+- **Remix in the mobile app** changes lyrics and settings since the Spin update (COMMUNITY). Use the website, or paste the full lyrics back in before creating.
+- **Studio 2.1:** no user report on Vocal Tune, Actions or Video Tracks yet.
+- **For Mac:** v6 stays the package default until the owner's own takes say otherwise. Offer v6.1 first where the song needs precise direction, or where v6 fell apart late. Hear a band's Voice on it before moving the band, and for a Cover that must stay close to its source, run one on each model. On any v6.1 take, listen to the last ten seconds before calling it a keeper.
+
 ## Platform Changes — 2026-12-14
 
-Graded as elsewhere in this file; STAFF marks a post by Suno's own "Suno Team" account on Reddit, and LOCAL is this module's own testing on one Pro account. **Everything users report about v6.1 here is first-day evidence (2026-12-14 to 12-15): preliminary, and split on every point that matters.**
+Graded as elsewhere in this file; STAFF marks a post by Suno's own "Suno Team" account on Reddit, and LOCAL is this module's own testing on one Pro account. **What users report about v6.1 here is first-day evidence (2026-12-14 to 12-15); the first week is in "Platform Changes — 2026-12-22", which wins where they differ.**
 
 - **v6.1 and v6.1-wild released, 2026-12-14** (OFFICIAL, [blog](https://suno.com/blog/v6-1-and-v6-1-wild-crisper-vocals-more-control-and-bigger-exploration)): *"v6.1 is rolling out to subscribers today."* What Suno says changed:
   - Fidelity: *"your tracks come out clearer the whole way through"*; pronunciation: *"Words across languages are pronounced more accurately and clearly."*
@@ -149,7 +177,6 @@ Graded as elsewhere in this file; STAFF marks a post by Suno's own "Suno Team" a
   - v6.1-wild: *"more varied melodies every time you create"*, *"better for fringe genres"*.
 - **Five models, and who gets them** (OFFICIAL, [Current models](https://help.suno.com/en/articles/13924737), [pricing](https://suno.com/pricing)): v6.1, v6.1-wild, v6, v6-wild and v6-mini. *"Pro, Premier, and Platinum subscribers can use all five models"*; Free stays on v6-mini. v6.1 sits beside v6; it doesn't replace it. Prices, credits and download allowances are unchanged from 2026-11-29.
 - **No default model is named** (OFFICIAL, [How do I change models?](https://help.suno.com/en/articles/13924993)): *"Your selected model will remain set until you change it."* No page says which model a new account or the Suno MCP starts on.
-- **No release-note entry** (OFFICIAL, by absence): the [release notes](https://suno.com/release-notes) had no v6.1 entry on 2026-12-14; the newest music-model entry was still "Introducing v6" (09-09).
 - **What Suno doesn't state** (OFFICIAL, by absence): the default model; any change to Weirdness, Style Influence, Audio Influence, Variety, Max Mode or Exclude Styles; whether Voices, Personas, Custom Models, Covers, Extend or the Suno MCP support v6.1; the credit cost (measured LOCAL: a v6.1 Max Mode Cover costs the same as v6, see Suno MCP → Spends); v6.1's character limits.
 - **"A fine-tune, start short"** (STAFF, 2026-12-14): *"while it's not an entirely new model, it should be an improvement in most cases and we did fine tune the model to help reduce audio degradation"*; *"try making the prompts shorter at first, then add more"*; *"using the same prompts between models isn't always the best point of comparison"*.
 - **The community's first day** (COMMUNITY, first-day, 2026-12-14 to 12-15; counts are distinct Reddit users, supporting side first):
@@ -170,7 +197,7 @@ Graded as elsewhere in this file; STAFF marks a post by Suno's own "Suno Team" a
   - **Holiday remixes, 2026-12-02** ([release note](https://suno.com/release-notes/remix-holiday-classics)): over 40 holiday songs to remix, on every plan, with a Voice addable.
   - **Liner Notes and a Human-authored badge, announced 2026-12-07** ([blog](https://suno.com/blog/promoting-human-artistry-and-a-healthy-music-ecosystem)): *"In the coming weeks"*; the same post backs excluding *"tracks that are fully AI-generated from monetization"*.
   - **"What's new in v6?"** (help article 13924801) returns 404; the v6 FAQ and Current models pages still answer.
-- **For Mac:** keep v6 as a band's model and the package default until the owner's own tests are in; offer v6.1 as a second option, first on a song with no Voice, and hear the band's Voice on v6.1 before moving a band. The prompting rules don't change: nothing official changes one, and the first day splits. Say that every v6.1 verdict is first-day, and grade it when you quote it.
+- **For Mac:** when to offer v6.1 is under "Platform Changes — 2026-12-22".
 
 ## Platform Changes — 2026-11-29
 
@@ -455,7 +482,7 @@ Sources: [Start Songs with MIDI](https://suno.com/blog/MIDI-in-create) (blog), [
 - *"Your MIDI shapes the bones of the song. Your prompt shapes everything else."* The prompt sets how closely the file is followed, from *"play your notes exactly as you wrote them"* to *"take a motif from the file and develop it into something new"*.
 - Suno calls it *"different from existing Create modes, such as using Remix or Cover to adapt an uploaded audio (WAV or MP3) file"*, and says *"We plan to expand MIDI capabilities over time"*.
 - **Not stated:** neither page mentions tempo, tempo changes, time signature, key, markers, velocities (beyond a generic "how hard"), lyrics, vocals, sliders or any file limit.
-- **Not the same as MIDI in Studio**, which is Premier only: see the Studio & Editor reference, "Suno Studio 2.0" → "MIDI".
+- **Not the same as MIDI in Studio**, which is Premier and Platinum only: see the Studio & Editor reference, "Suno Studio 2.0" → "MIDI".
 
 ### What users report about MIDI upload
 
@@ -647,7 +674,14 @@ Suno announced on 2026-07-01 that it is "exploring a developer API" beginning wi
 
 ## Community Research Sources & Further Reading
 
-> **Last updated:** December 14, 2026 (the newest source list below; the 2026-10-15 and 2026-10-28 checks cite their sources inline in their Platform Changes sections). These sources informed the findings in this reference. Suno evolves fast — verify claims against current platform behavior.
+> **Last updated:** December 22, 2026 (the newest source list below; the 2026-10-15 and 2026-10-28 checks cite their sources inline in their Platform Changes sections). These sources informed the findings in this reference. Suno evolves fast — verify claims against current platform behavior.
+
+### Official Suno Documentation — 2026-12-22 check
+
+- [Release notes](https://suno.com/release-notes) (Studio 2.1 12-21, Spin 12-17, v6.1 12-14) · [Studio 2.1 (blog)](https://suno.com/blog/studio-2-1) · [Introducing Studio 2.1](https://help.suno.com/en/articles/15371649) · [Vocal Tune](https://help.suno.com/en/articles/15371841) · [Actions](https://help.suno.com/en/articles/15371777) · [Video Tracks](https://help.suno.com/en/articles/15371713)
+- [v6.1 and v6.1-wild FAQ](https://help.suno.com/en/articles/15140993) · [What features work with the v6 model family?](https://help.suno.com/en/articles/15305601) · [What is Spin and how do I use it?](https://help.suno.com/en/articles/15345601) · [Pricing](https://suno.com/pricing)
+
+- COMMUNITY: r/SunoAI, 120 threads read in full, 2026-12-14 to 12-22.
 
 ### Official Suno Documentation — 2026-12-14 check
 

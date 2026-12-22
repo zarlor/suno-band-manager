@@ -48,7 +48,7 @@ Offer each rebuild the recommendations call for ("Want me to rebuild the style p
 - **Both** → run them in parallel when independent; when a lyric change shapes the style (a new bridge needs a musical transition), run lyrics first.
 - **Slider or setting changes only** → no skill re-run; present them as a short note.
 - **Model suggestion** → say which model the Feedback Elicitor suggests and its reason, and offer to run the next generation on it.
-- **Studio features** → present the workflow (e.g., "Try Replace Section on the chorus instead of regenerating the whole song"). Replace Section and stems are Pro **and** Premier; **Suno Studio is Premier-only** and nothing in Studio 2.0 reaches Pro — don't offer a Studio workflow to a Pro user.
+- **Studio features** → present the workflow (e.g., "Try Replace Section on the chorus instead of regenerating the whole song"). Replace Section and stems are Pro **and** Premier; **Suno Studio is Premier and Platinum only** and nothing in it reaches Pro — don't offer a Studio workflow to a Pro user.
 - **An edit in Suno instead of a new generation** — the diagnosis recommends a Studio or editor feature, the fix is Replace Section, Extend, Crop, a fade, stems, Remaster, Add Vocals or a Cover, or the owner asks how one of those works → before describing the steps, load the matching section of `references/STUDIO-EDITOR-REFERENCE.md`; its "How to Load This File" table names the section for each case. The steps and their limits change with Suno's releases, so they come from that file and not from memory.
 
 ## Step 4: Present the Update

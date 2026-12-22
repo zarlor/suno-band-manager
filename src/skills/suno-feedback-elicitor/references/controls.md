@@ -50,7 +50,7 @@ It plateaus in the 80s: 100 did no better than 85 on v6 (ANECDOTAL-controlled). 
 | Circular / agitated | 75 | 65 | At the ceiling: use `[End]` tags |
 | Acoustic | 40 | 80 | Audio Influence 25% |
 
-**Per section** (Replace Section at Pro and Premier; Studio at Premier only): Verse W 35–50 / SI 55–70 · Chorus W 25–40 / SI 70–85 · Bridge W 55–70 / SI 45–65 · Intro/Outro W 40–60 / SI 50–65 · Breakdown W 60–80 / SI 35–55.
+**Per section** (Replace Section at Pro and Premier; Studio at Premier and Platinum only): Verse W 35–50 / SI 55–70 · Chorus W 25–40 / SI 70–85 · Bridge W 55–70 / SI 45–65 · Intro/Outro W 40–60 / SI 50–65 · Breakdown W 60–80 / SI 35–55.
 
 **Audio Influence with a Persona (default 25%):** effective range 15–25%; above 25% the take gets no more Persona-like while the prompt loses influence, and below 15% the Persona adds little. Standard and acoustic tracks 25% (a Persona is safe at full Audio Influence when the prompt clearly defines a non-heavy genre); genre-pushing tracks 20%; era mismatch 10–15%. Never omit it from a package with a Persona. A Voice runs much higher (start around 50%). To hold an upload, a Cover source or a Voice, users run Audio Influence at 75–100, a few reporting limits (COMMUNITY).
 

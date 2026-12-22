@@ -38,12 +38,16 @@ Which comes first depends on whether the user is keeping this take:
 | "An instrument bleeds into sections where it shouldn't be" | Style-prompt instruments apply to the whole song. Generate with all of them, then split stems (Auto Split; Advanced Split at Premier) and mute per section in a DAW |
 | "Audio quality drops toward the end" | Late-song degradation, below |
 | "Every song opens with the same one-note synth or string swell" | A v6 habit (COMMUNITY; one user says it predates v6 but v6 does it more often). Exclude and "no intro" don't stop it reliably. Regenerate; crop the swell, or Replace Section on the opening; v6-wild reportedly doesn't add it but sounds rawer. Untested: `[Hit beat one immediately, no intro, no synth pad]` at the top of the lyrics |
+| "The last few seconds are static / crackle / fall apart" | The commonest v6.1 fault, mostly on Covers (COMMUNITY, 23 users against 3): see Broken last seconds, below |
+| "The hi-hat is too loud or jumps left and right" | A v6 and v6.1 fault (COMMUNITY, 6 users). Regenerate first: "stereo panning" in Exclude Styles cleared it for one user and did nothing for another. On a keeper: duplicate the drum stem, swap left and right on the copy, and mix the two; this centres the kit (ANECDOTAL). It uses exported stems, so the downloads note above applies |
 | "I want the drums alone for the first bars" | Not reliably promptable on v6 (COMMUNITY): other instruments join anyway, even when excluded; "open with isolated drums" works only sometimes. Build the drum intro in Studio (Premier) or a DAW and splice it on. Untested: a bracket naming when each instrument enters |
 | "I excluded it and it's still there" | Exclude is guidance, not a mute: on v6 it misses the bass kick, vocal gender, vocal repeats, synth loops and the opening swell (COMMUNITY; a support bot reply, as one user reports it, calls these "known limitations"). Regenerate 2–3 times first; then Replace Section or crop the span; then rephrase the element positively in the style prompt (what plays instead) |
 
 ### Late-song degradation (v6, others' reports)
 
 Still the most-reported v6 defect, in every genre (COMMUNITY, 61 users first-hand against 5 who deny it), with no settled fix: none has more than four users behind it. These are other users' descriptions and repairs, not this module's measurements (production testing hasn't found late high-frequency loss, but hasn't measured stereo width or level in 30-second steps). Onset is named anywhere from "within the 1st 30 seconds" to "after 4-5 minutes" and clusters at about 2:00, or halfway through the song whatever its length: drums going "cardboard", tinny or MIDI-like, muddy bass, vocals losing clarity, tempo creeping up, level rising until it distorts; also a switch from stereo to mono, steps every 30 seconds, or choruses that sound mastered differently. Dense arrangements tend to go first (8 users against 2): "not just metal tho, its anything with dense arrangements". Metal, symphonic metal (from under 1:00), rock and fast tracks are worst; sparse acoustic and pop show it least. The one measured report (ANECDOTAL, 4 takes, J-Rock): "the 3-7 kHz presence range drops about 7-9 dB" and the mix goes mono above 6 kHz around 2:00; "Max Mode On didn't fix it". Exclude doesn't fix it. A support reply, as one user quotes it, calls it "real output quality feedback" with no fix confirmed.
+
+**On v6.1** it is better for most who mention it (18 users, against 12 who still hear it), so for a song that fell apart on v6, one v6.1 take is a fair next test.
 
 v6 output has shifted without announcement through 2026-11; weigh a complaint from before November lightly.
 
@@ -82,9 +86,19 @@ Options to offer as things to try, none of them a default. Counts are users for 
 
 **Audio steers better than text** (COMMUNITY): putting audio in and then Covering it is credited over a text prompt alone. It fails on two-part songs and when the lyrics are given separately. **Splice, then Cover the composite** (COMMUNITY): join the best sections of several takes, upload the join, and Cover it to hide the seams. **Covers stopping at about one minute or drifting into a drone** (COMMUNITY): one user fixed it by matching the Cover's length and model to the source's. When prompt changes aren't landing on a near-miss, a Cover from audio is an option to offer; whether it reinterprets or follows closely is the split in the Remaster row, and an upload can be flagged (above).
 
-**Premier only (Studio 2.0; nothing in it reaches Pro):** MIDI import, record and edit, audio-to-MIDI, MIDI as prompt; a session chat bar that generates instruments, vocals and effect plugins; a wavetable synth; built-in effects (compressor, convolution reverb, delay, distortion, EQ, gate, reverb); automation; 32-bit/48 kHz multitrack export; Advanced Split stems (~100 instruments). Take Lanes and comping are current, so "I want to keep the best bits of several versions" routes there.
+**Premier and Platinum only (Studio 2.1; nothing in it reaches Pro):** **Vocal Tune**, which pulls an off-pitch recorded or uploaded vocal into key without regenerating it (natural: Time about 150–200 ms plus a little Flex; untested on a generated vocal's stem); one-click **Actions**, including Cover Audio (the same part on another instrument) and Trim Silence; **Video Tracks**; MIDI import, record and edit, audio-to-MIDI, MIDI as prompt; a session chat bar that generates instruments, vocals and effect plugins; a wavetable synth; built-in effects (compressor, convolution reverb, delay, distortion, EQ, gate, reverb); automation; 32-bit/48 kHz multitrack export; Advanced Split stems (~100 instruments). Take Lanes and comping are current, so "I want to keep the best bits of several versions" routes there.
 
-**Archived Studio 1.x tools — route to the outcome, not the name:** Warp Markers, Remove FX, Alternates, Quick Replace, the 6-band EQ page, Context Window, Sounds Mode, Stem Cover, Heal Edits and MILO-1080 don't appear in current Studio 2.0 copy. For timing correction or FX stripping say "fix this in Studio, or export stems and fix it in your DAW". The Time Signature picker was documented as grid alignment only, unverified for 2.0: prompt for the meter instead.
+**Archived Studio 1.x tools — route to the outcome, not the name:** Warp Markers, Remove FX, Alternates, Quick Replace, the 6-band EQ page, Context Window, Sounds Mode, Stem Cover, Heal Edits and MILO-1080 don't appear in current Studio copy (Stem Cover's job is now the Cover Audio action). For timing correction or FX stripping say "fix this in Studio, or export stems and fix it in your DAW". The Time Signature picker was documented as grid alignment only, unverified for 2.0: prompt for the meter instead.
+
+### Broken last seconds (v6.1)
+
+Static, crackle or dropouts from the last few notes to the last half minute, with the rest of the take fine (COMMUNITY). In order:
+
+1. **Redo only the ending** (4 users with outcomes): Extend from just before the break, or replace the last 5–10 seconds in the editor. One user cut before the break and extended with `[repeat first chorus]` over the first chorus's words: "It worked flawlessly."
+2. **Fade it out** when the song is musically over before the break.
+3. **On the next generation,** set Duration back to Auto: a Custom length made it worse for one user (ANECDOTAL).
+
+`[Outro]` and `[End]` tags did nothing for the one user who tested them. Covering the damaged Cover again cleared it once for one user and failed on that user's next song.
 
 ## Length and endings on an existing take
 

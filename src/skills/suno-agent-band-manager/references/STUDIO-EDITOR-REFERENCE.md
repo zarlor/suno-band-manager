@@ -1,6 +1,6 @@
 # Suno Studio & Editor Reference
 
-Suno's post-generation editing tools: the **Song Editor / Legacy Editor** (Pro and Premier, section-level), **Suno Studio 2.0** (Premier-only generative DAW), stems, Remaster, Add Vocals / Add Instrumental and Covers. Models, plans and generation are in `references/SUNO-REFERENCE.md`.
+Suno's post-generation editing tools: the **Song Editor / Legacy Editor** (Pro and Premier, section-level), **Suno Studio 2.1** (generative DAW, Premier and Platinum), stems, Remaster, Add Vocals / Add Instrumental and Covers. Models, plans and generation are in `references/SUNO-REFERENCE.md`.
 
 ## How to Load This File
 
@@ -12,7 +12,8 @@ This file is too large to read whole. Refine Song loads a section when a take ne
 | The take ends too soon or needs a continuation | Extend |
 | An ending trails or stops wrong, or an intro or tail needs trimming | Crop / Remove · Fade In / Fade Out |
 | Sections need reordering, or the displayed lyrics need correcting | Rearrange · Split · Edit Displayed Lyrics |
-| A Premier owner asks what Studio can do, or a fix needs Studio | Two Editing Environments · Suno Studio 2.0 · Studio updates since 2.0 shipped |
+| A Premier or Platinum owner asks what Studio can do, or a fix needs Studio | Two Editing Environments · Suno Studio 2.0 · Studio updates since 2.0 shipped |
+| Studio 2.1: pitch-correcting a vocal (Vocal Tune), one-click jobs (Actions), scoring or exporting video (Video Tracks) | Studio updates since 2.0 shipped → Studio 2.1 |
 | An instrument must leave one section, or the owner wants stems or a DAW mix | Stems |
 | The mix is rough and a Remaster is being considered | Remaster |
 | A vocal over an instrumental, or a backing over a vocal | Add Vocals / Add Instrumental |
@@ -24,7 +25,7 @@ This file is too large to read whole. Refine Song loads a section when a take ne
 | Slider values for a generation inside Studio | Creative Sliders in Studio Context |
 | Where a claim came from | Sources |
 
-> The body of this file covers Suno Studio **2.0**, the Song Editor / Legacy Editor and v5.5 Pro, with day-one field reports, plus **Suno's Studio release notes through 2026-10-29** and v6 community notes — see "Studio updates since 2.0 shipped" below. **Since 2026-09-09 every generation — including edits and extends of older songs — runs on the v6 family**; see "Editing Workflow Paradigm" for what v6 adds. Suno updates Studio features frequently — use web search to verify capabilities against current documentation when uncertain.
+> The body of this file covers Suno Studio **2.0**, the Song Editor / Legacy Editor and v5.5 Pro, with day-one field reports, plus **Suno's Studio release notes through Studio 2.1 (2026-12-21)** and v6 community notes — see "Studio updates since 2.0 shipped" below. **Since 2026-09-09 every generation — including edits and extends of older songs — runs on the v6 family**; see "Editing Workflow Paradigm" for what v6 adds. Suno updates Studio features frequently — use web search to verify capabilities against current documentation when uncertain.
 
 > **Studio 2.0 shipped 2026-08-13, and the Studio 1.x features are no longer documented here.** Suno "totally overhauled" Studio on 2026-08-13 ([release note](https://suno.com/release-notes/studio-2), [blog](https://suno.com/blog/studio-2) — OFFICIAL). Suno's own help centre now splits into a **"Studio 2.0"** category (11 articles) and a **"Studio Archive"** (14 articles) — [help.suno.com/en/categories/1708865](https://help.suno.com/en/categories/1708865). The Studio 1.x features (Warp Markers, Remove FX, Alternates, Quick Replace, EQ, Context Window, Sounds Mode, Stem Cover, Heal Edits, MILO-1080, 12-track stem export) **no longer appear in current official Suno copy**, so this file describes only what is current. **Take Lanes and comping are the exception — they survived into the current docs and are safe to recommend**; only the *Alternates* / *Quick Replace* names went away. If the owner asks for a 1.x feature by name, say it is not in Suno's current documentation and have them check the live UI before relying on it. **Field evidence is day-one only** — the first user reports (see "Day-one field reports" below) came when the software was hours old.
 
@@ -37,13 +38,13 @@ Suno provides two distinct editing tools:
 | Environment | Tier | Purpose |
 |-------------|------|---------|
 | **Song Editor** (a.k.a. Legacy Editor) | Pro + Premier | Section-level waveform editor for quick fixes — replace, extend, crop, fade, rearrange |
-| **Suno Studio 2.0** | Premier only | Full browser-based generative DAW — multitrack timeline, MIDI, AI generation, custom plugins, mixing, export |
+| **Suno Studio** (2.1 since 2026-12-21) | Premier and Platinum | Full browser-based generative DAW — multitrack timeline, MIDI, AI generation, custom plugins, vocal tuning, video, mixing, export |
 
-**Key distinction:** The Song Editor works on individual songs. Studio works on multitrack projects with multiple clips, stems, and recordings on a timeline. Most Pro-tier users will use the Song Editor; Premier users get both.
+**Key distinction:** The Song Editor works on individual songs. Studio works on multitrack projects with multiple clips, stems, and recordings on a timeline. Most Pro-tier users will use the Song Editor; Premier and Platinum users get both.
 
 **VERIFIED-ABSENT — does Studio 2.0 replace the Song Editor?** No official statement says it does. None of the Studio 2 blog, the Studio 2 release note, or help's "Introduction to Studio" announces deprecation of the Song Editor / Legacy Editor; Replace Section is documented live at Pro today. The safe reading is **coexistence**. This is a verified absence of a claim, not positive confirmation.
 
-**Tier availability is unchanged: Studio is Premier-only.** "Studio 2.0 is available exclusively to Premier tier subscribers" ([help](https://help.suno.com/en/articles/13670529)); "Available now for Premier subscribers" ([blog](https://suno.com/blog/studio-2)). **Nothing in Studio 2.0 reaches the Pro tier.** OFFICIAL.
+**Studio is on Premier and Platinum; nothing in it reaches Pro.** "Studio 2.1 is available starting today for Premier and Platinum users" ([blog](https://suno.com/blog/studio-2-1), 2026-12-21, OFFICIAL). Older Suno pages, the [Studio page](https://suno.com/studio-welcome) FAQ included, still say Premier only.
 
 ---
 
@@ -170,7 +171,9 @@ The right panel that collects all alternate versions generated during editing. B
 
 ---
 
-## Suno Studio 2.0 (Premier Only) — CURRENT
+## Suno Studio 2.0 (Premier and Platinum) — CURRENT
+
+What 2.1 added on 2026-12-21 is under "Studio updates since 2.0 shipped" → "Studio 2.1"; everything in this section still applies.
 
 Launched **2026-08-13**: "We have totally overhauled Suno Studio, our browser-based generative DAW, with features including MIDI, audio effects, built-in synths, and more." OFFICIAL — [release note](https://suno.com/release-notes/studio-2), [blog](https://suno.com/blog/studio-2), [help](https://help.suno.com/en/articles/13670529).
 
@@ -239,6 +242,27 @@ MusicTech's 6/10 review of the Studio 1.x beta (2026-01-13) reported smeared tra
 ## Studio updates since 2.0 shipped (OFFICIAL release notes; not testable here)
 
 **Read this as vendor copy, not field evidence.** The entries below come from [Suno's release notes](https://suno.com/release-notes). **This module's own testing is on Pro, where Studio is not available** — nothing here has been verified in a live session, and no Studio claim should be presented to a user as confirmed. The one Suno blog post listed here is "Meet Chat" (2026-10-29), under the entry for that date.
+
+### Studio 2.1 — 2026-12-21
+
+Three features, for Premier and Platinum, with *"no separate update to install"*; projects from earlier versions open in it (OFFICIAL: [release note](https://suno.com/release-notes/studio-2-1), [blog](https://suno.com/blog/studio-2-1), [help](https://help.suno.com/en/articles/15371649)). Suno lists no fixes or known bugs and doesn't say which model 2.1 generates with.
+
+**Vocal Tune** ([help](https://help.suno.com/en/articles/15371841)): pitch correction as an effect on an audio track, on recorded or uploaded vocal clips or live into the mic, *"without generating a new clip"*. Add it with **Add effect**, or ask the chat bar.
+- **Key** starts on the project key, so set the project key first: a wrong key pulls right notes wrong.
+- **Time** (starts at 25 ms) is how fast a note is pulled in; **Flex** (starts at 0%) loosens the pull. Suno's starting points: natural, Time about 150–200 ms with a little Flex; robotic, Time toward 0 ms with Flex low.
+- It isn't clip pitch: *"Clip pitch shifts a whole clip up or down. Vocal Tune follows your voice note by note."*
+- The blog names a **Live** mode (for monitoring while singing) and a **Quality** mode (switch to it once tracked); the help article names neither.
+
+**Actions** ([help](https://help.suno.com/en/articles/15371777)): one-click jobs from **Actions** above the chat bar, or by typing `/` in it: Create Audio, Cover Audio, MIDI to Audio, Convert to MIDI, Trim Silence, Split Stems, Chop Audio, Reverse Audio, Build Plugin.
+- **Cover Audio** *"plays the same melody, rhythm and harmony of a clip on a different instrument"*: the job Studio 1.x called Stem Cover.
+- **Split Stems** offers *"Auto (up to 12 stems), From mix (one stem plus everything else) and Advanced (pick the stems you want)."*
+- *"Some Actions use credits."* No price list is published; hovering over Split shows that one's cost. Users can't make their own Actions.
+
+**Video Tracks** ([help](https://help.suno.com/en/articles/15371713)): import a video (MP4, M4V, MOV, WebM; MKV in Chrome only) or one from the Suno library, score to it, and export with **Export → Video (MP4)**, up to 10 minutes within a 1280×720 pixel budget.
+- **The first video clip on the timeline sets the export's shape**, so for a vertical video place a vertical clip first.
+- Video clips can't be stretched, faded or pitch-shifted, and a clip's linked audio is locked against Stretch, Pitch, Loop, Reverse and recording until it's unlinked (Alt/Option-drag an edge), which only undo reverses.
+
+**Why it matters for this module:** Vocal Tune is the first Suno tool that corrects a sung pitch without regenerating it. Suno documents it for *"recorded or uploaded vocals"*, so whether it helps a generated vocal's stem is untested.
 
 ### Studio release note — 2026-10-29
 
@@ -442,7 +466,7 @@ Covers have been documented as **not eligible for commercial use**, even of your
 
 ### Stem Cover (Studio 1.x name)
 
-Studio 1.x could cover an individual stem into a different instrument or sound while keeping its melody and rhythm. The name is not in current Studio 2.0 copy; have a Premier owner check the live UI before planning around it.
+Studio 1.x could cover an individual stem into a different instrument while keeping its melody and rhythm. In Studio 2.1 the same job is the **Cover Audio** action (OFFICIAL; see "Studio 2.1").
 
 ---
 
@@ -497,7 +521,7 @@ Source: [Cut Credit Waste — Jack Righteous](https://jackrighteous.com/en-us/bl
 
 Prices, credit allowances and download counts are in `references/SUNO-REFERENCE.md` → "Plan Comparison"; stem credit costs are under "Stems" → "Three Modes" above.
 
-| Feature | Free | Pro | Premier |
+| Feature | Free | Pro | Premier (and Platinum, for Studio) |
 |---------|------|-------------|------------------|
 | **Song Editor / Legacy Editor** (Replace, Extend, Crop, Fade, Rearrange) | No | Yes | Yes |
 | **Auto Split stems** (up to 12) | No | Yes | Yes |
@@ -506,13 +530,14 @@ Prices, credit allowances and download counts are in `references/SUNO-REFERENCE.
 | **Add Vocals / Add Instrumental** | No | Yes (beta) | Yes (beta) |
 | **Covers** | No | Yes (beta) | Yes (beta) |
 | **Remaster** | No | Yes | Yes |
-| **Suno Studio 2.0** | No | **No** | Yes |
+| **Suno Studio** (2.1) | No | **No** | Yes |
 | **Studio MIDI / chat bar / custom plugins / wavetable synth / automation** | No | No | Yes (Studio 2.0) |
+| **Studio Vocal Tune / Actions / Video Tracks** | No | No | Yes (Studio 2.1) |
 | **32-bit multitrack + stem export** | No | No | Yes (Studio 2.0) |
 | **Song downloads** (from 2026-09-03) | Capped | Capped | Capped; Studio exports exempt |
 | **Commercial use** | No | Yes, via permitted downloads | Yes, via permitted downloads |
 
-**Studio 1.x features** (Warp Markers, Remove FX, Alternates, Quick Replace, EQ, Time Signature control, Context Window, Recording, Loop Recording, Sounds Mode, Stem Cover, Heal Edits, MIDI Export at 10 credits/stem, MILO-1080) were Premier-only when documented and are **not in current official Studio 2.0 copy**. Verify in the live UI before recommending any of them by name. **Take Lanes and comping are NOT archived** — they remain in the current Studio docs, so per-take auditioning and comping stay safe to recommend at Premier.
+**Studio 1.x features** (Warp Markers, Remove FX, Alternates, Quick Replace, EQ, Time Signature control, Context Window, Recording, Loop Recording, Sounds Mode, Heal Edits, MIDI Export at 10 credits/stem, MILO-1080) were Premier-only when documented and are **not in current official Studio 2.0 copy**. Verify in the live UI before recommending any of them by name. **Take Lanes and comping are NOT archived** — they remain in the current Studio docs, so per-take auditioning and comping stay safe to recommend at Premier.
 
 ---
 
@@ -550,6 +575,8 @@ Prices, credit allowances and download counts are in `references/SUNO-REFERENCE.
 
 ### Studio updates and MIDI in Create
 
+- [Studio 2.1 — Release Note](https://suno.com/release-notes/studio-2-1), [Suno Blog](https://suno.com/blog/studio-2-1), [Introducing Studio 2.1 — Suno Help](https://help.suno.com/en/articles/15371649) (2026-12-21)
+- [Vocal Tune](https://help.suno.com/en/articles/15371841), [Actions](https://help.suno.com/en/articles/15371777), [Video Tracks](https://help.suno.com/en/articles/15371713) — Suno Help (2026-12-21)
 - [Suno release notes](https://suno.com/release-notes) (Studio, 2026-10-29)
 - [Meet Chat: Our In-house Studio Assistant — Suno Blog](https://suno.com/blog/studio-chat-assistant) (2026-10-29)
 - [Start Songs with MIDI — Suno Blog](https://suno.com/blog/MIDI-in-create) (2026-11-04)

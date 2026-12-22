@@ -24,6 +24,7 @@ Findings on the v6 family, graded as elsewhere; ANECDOTAL-controlled marks a sin
 - **The words themselves steer delivery:** a pre-chorus opening on "tick tick" kept coming back whispered until the words changed (ANECDOTAL).
 - **A mood word can read as intensity.** A final verse tagged "unresolved tension", meant to stay bare, came out as the song's loudest section (LOCAL-OBSERVED, n=1). Where a section must stay bare, try describing its harmony and arrangement (`[Final Verse - voice and one guitar, ends off the home chord]`) instead of its emotion.
 - **Duets stay unreliable on v6** (COMMUNITY; a few say `[Male]`/`[Female]` mostly works). The words can override the tag: a line with "burn" in it pulled a male singer onto lines marked `[Female]`. Name the singers in the style field (Singer A / Singer B), tag every section with the name, and keep traded lines short. When tagging fails, the workarounds with outcomes are one Extend per voice, or separate takes joined with Mashup (ANECDOTAL each). A vocalist tag can open the sung line itself (`[male vocals] I was there before the morning`); one heavy-metal duet guide (ANECDOTAL) reports the split followed with high probability, less often with Vocal Gender set, and that text after a mid-line `!` or `?` tends to switch singer, so keep those marks out of a line one singer should finish.
+- **Duets on v6.1** (first-hand, ANECDOTAL each; male and female): swapping singer on every line gave one user 6 clean takes of 6, where a longer block let the other voice join in; another user held 8-bar turns but not 4-bar ones. A short instrumental before a solo part resets the singer (2 users). Two male voices still blend or swap (COMMUNITY); the one route that worked was splicing two versions in Studio and making a Voice from the result.
 - **Chatty lines drift into speech** more often on v6 (ANECDOTAL): on a sung song with conversational lines, put `sung` in the vocal-style tag. The reverse works too: `[Spoken, not sung]` gets speech when the text is plain, unpoetic conversation (COMMUNITY).
 - **With a Voice, drop harmonized or dual vocal-style tags:** v6 doubles on its own (LOCAL-OBSERVED). For a clean lead use `[Vocal Style: clean]`, `clean, sung` in dense or fast sections (it counters spoken or rap drift) and `soft, sung` in quiet ones. Grit words in vocal tags roughen a Voice sample.
 - **When the voice drifts mid-song, try the voice descriptor in every section tag** (COMMUNITY, split). The voice or its gender changing partway through is itself a common v6 report (COMMUNITY). Repeating the descriptor spends characters in every tag, so try it on a song whose takes have drifted, not as a default, and judge it on that song.
@@ -389,7 +390,7 @@ Tags that control energy flow and transitions within the song.
 | `[Crescendo]` | Building volume/intensity |
 | `[Decrescendo]` | Decreasing volume/intensity — prefer `"decrescendo"` over `"falling"`, which is ambiguous for dynamic direction (LOCAL, n=1, v5.5) |
 | `[Silence]` | Brief moment of silence |
-| `[pause]` | Total silence; optionally timed as `[Pause 2s]` (ANECDOTAL — single source, V5-era) |
+| `[Pause]` | A gap before a chorus or drop: the tag with the most reported success (COMMUNITY, 3 users), where `[Break]` and `[Stop]` were ignored. Put it on its own line and end the line before it on a short, hard-stop word, not a held note. It still misses often; cutting the gap in afterwards is the dependable route. Timed form `[Pause 2s]` (ANECDOTAL, V5-era) |
 | `[space]` | Not silence — pads, reverb tails, room tone (ANECDOTAL — single source) |
 | bare empty line | A short instrumental phrase or breath (ANECDOTAL — single source) |
 | `[hard cut]` | Backfires: Suno often sings the words "hard cut", the same failure as negation and `[Stop]` (ANECDOTAL). Leave it out |
@@ -938,6 +939,19 @@ Drums can switch to half-time snare patterns without the actual BPM changing, cr
 
 **Rhythm nouns over tempo adjectives:** "Halftime," "double-time," "shuffle," "breakbeat" lock rhythmic feel better than "slow," "fast," "upbeat." These nouns describe specific drum patterns Suno can interpret; adjectives like "slow" are vague and often ignored.
 
+**A fast rap verse over a slow chorus** (COMMUNITY): "fast" and "double time" in a rap tag tend to speed up the whole song. Keep one BPM in the style field, pack the verse lines and leave the chorus lines short and spaced, and name the flow, not the speed: `[Verse: sixteenth-note triplet flow, clipped consonants, same groove]`. When it won't hold, make the verse on its own at the same BPM and join it.
+
+### Keeping a Spoken Passage Spoken
+
+A bare `[Spoken Word]` or `[Narration]` drifts into singing after a line or two (COMMUNITY). What users report holding better, never always:
+
+- **Write it as speech:** four to six short, uneven sentences with full stops and no end rhyme; a regular meter gives the voice a tune to find. Leave no blank line inside the passage (ANECDOTAL).
+- **Take the beat out from under it:** `[Breakdown - drums drop out, sparse ambient guitar, dry close-mic spoken narration, no melody]`. Repeat `[Spoken]` partway through a long one.
+- **Guard the way back:** end on a flat, finished sentence and put an `[Instrumental Break]` before the next sung section.
+- **Make the narrator someone else** (ANECDOTAL): `[Narrator, older male voice, dry and close-miked, speaking]`, with "singing, melodic vocal" in Exclude Styles.
+
+Users disagree on putting the lines in parentheses (one for, one against).
+
 ### Scream Bleed-Through Prevention
 Once Suno enters aggressive/scream mode, it tends to carry that energy forward into subsequent sections. Prevention strategies:
 
@@ -974,6 +988,7 @@ The `[Whispered]` tag before the single repeated word, followed by `[End]`, prod
 ### Pronunciation / Phonetics
 Suno has no dictionary — it guesses pronunciation from spelling patterns. This creates problems with homographs and unusual words.
 
+- **A respelling made for v6 may need rechecking on v6.1:** one user found the default reading of "live" had flipped (ANECDOTAL).
 - **Homographs are the biggest problem:** `lives` (verb "he lives" vs noun "our lives"), `read`, `lead` — Suno picks one pronunciation and may guess wrong.
 - **Context from surrounding words doesn't reliably help** Suno pick the right pronunciation.
 - **Phonetic spelling fixes:** `through` to `thru`, `lives` (verb) to `livz`, `Breaths` (verb) to `Breethz`.

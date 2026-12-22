@@ -51,7 +51,7 @@ For a true tempo change, use one of these (VENDOR, mostly pre-v6):
 - Extend from the section boundary with a new style (the chain craft is under "Slider Guidelines");
 - generate the sections separately and splice them.
 
-Studio's BPM-aware tools are Premier-only (OFFICIAL).
+Studio's BPM-aware tools are on Premier and Platinum only (OFFICIAL).
 
 ### Voices on v6 (PREVIEW)
 
@@ -65,6 +65,7 @@ Studio's BPM-aware tools are Premier-only (OFFICIAL).
 - **Loudness:** both v6 renders came out about 3 LU quieter than the same band's v5-era catalog (LOCAL-OBSERVED). Check playlist loudness seams when mixing eras.
 - **Official status:** Suno's Voices FAQ still says to select v5.5 and that *"Other models do not support"* Voices, although every pre-v6 model is retired, so official v6 support is undocumented. Voices work on v6 in this module's own testing (above). The Voice profile also has an optional *"Skill level"* field (beginner / intermediate / advanced), which users call "Singer level"; Suno doesn't say what it changes. One user suggests moving it when a Voice misbehaves, and another uploads "as professional level and not beginner", with Audio Influence raised, for a closer likeness (ANECDOTAL each; it matches the v5.5 "Professional, always" finding below).
 - **Voice drift:** a saved voice sample can drift subtly across a song, away from the singer's true voice (LOCAL-OBSERVED, by ear). Other users report stronger drift with some Personas and Voices — lost rasp, identity changing mid-line (COMMUNITY). Regenerate, or accept it if the take works.
+- **On v6.1, hear the Voice before trusting it** (COMMUNITY, split): closer or cleaner for 5 users, less like the singer for 9, usually higher and brighter than the real voice. One untrained singer got a closer match with a fresh recording and Audio Influence cut from 60–70% to about 30%; others hold 85–100%, so profile each Voice on v6.1 separately.
 - **Own Voice against the stock vocal** (COMMUNITY): the stock v6 voices sound alike, a small pool of default voices recurring across users. The user's own Voice mostly avoids that (split), a detailed voice description (age, register, phonation) mostly escapes it, and a Voice made from the user's own singing keeps their timbre.
 - **Persona or vocal description, not both** (COMMUNITY, split): with a Persona or Voice attached, the style field's vocal words fight it (the Voice rules below say the same).
 - **A Persona or Voice made from a full song carries that song's melody** (COMMUNITY, split). For a new song, generate without it, then Cover the take with it (COMMUNITY).
@@ -86,6 +87,7 @@ A shorter, partial version at the end of the style prompt fits a tight character
 - **Narrower genre reach** — metal and high-gain guitar, DnB/EDM, reggae skank, Italo disco, and glam are the most-reported failures; pop, lighter rock, and folk the strongest. High-gain metal users report that any Persona or Voice pulls guitars and drums toward a synthetic timbre. Metal, the metal recipes and the styles outside the mainstream where users reach for v6-wild or v6-mini are in the genre notes of `references/v6-build-core.md`.
 - **Genre and mood words pull stock sounds, odd meters get rounded, solo instruments get filled out, and classical reports split:** the guidelines and genre notes of `references/v6-build-core.md`.
 - **Take-to-take variance can exceed the effect of a prompt edit** (VENDOR). Judge both takes, and change one control per generation.
+- **Wild first, v6.1 second:** three users find the idea on a wild model, then Cover the take on v6.1 to clean up the production (COMMUNITY). For the Cover to move away from its source, picking wild isn't enough: one user needed Audio Influence 20, Style Influence 35 and Weirdness 85, all changed together (ANECDOTAL).
 - **v6-wild on covers — contradiction, not a rule** (ANECDOTAL): one user's cover recipe (v6-wild, Weirdness 50, Variety 25, My Taste off, plain-language style box) says wild "seems to follow instructions better" than v6, and a few others prefer wild for covers or first drafts. Suno describes wild as pushing "further from the prompt." One user who tried the recipe "got it working in one go" (ANECDOTAL); a reasonable thing to try on a cover that v6 keeps ignoring, not a default.
 - **Voices** — reports are split between clones that stay themselves and clones that "sound like another artist." LOCAL-OBSERVED: a Professional clone blended into mixes better on v6 than it had on v5.5, including in a heavier band's lane.
 
@@ -252,7 +254,7 @@ Each was seen on v5 or v5.5 (one band's renders, or community reports) and is a 
 The Create form's Duration control (OFFICIAL; the range as the live form shows it): Auto, or a Custom target from 0:10 to 6:00, set before generating; a generation can run up to 8 minutes. It needs Style set to Custom: if the slider is missing, check that first, then a gradual rollout. Suno documents nothing more, so the rest is reports (COMMUNITY unless marked).
 
 - **Auto:** v6 gravitates toward about 3:20–3:45 and pads short lyric sheets (under about 120 words) with unprompted mid-song breaks and long closing tails (LOCAL). A longer song body or a post-generation cut fixes it; stop wording doesn't (`references/v6-build-core.md`, "State both edges").
-- **A target, not a contract, failing both ways:** a hard cutoff at the target with no resolution or fade; rushed delivery, skipped sections or mid-phrase termination when a short target meets heavy lyrics (the model bends the BPM and crams syllables to hit the number); on a long target, a premature end followed by a restart to fill the time. On v6, users report set durations not held.
+- **A target, not a contract, failing both ways:** a hard cutoff at the target with no resolution or fade; rushed delivery, skipped sections or mid-phrase termination when a short target meets heavy lyrics (the model bends the BPM and crams syllables to hit the number); on a long target, a premature end followed by a restart to fill the time. On v6 and v6.1, users report set durations not held.
 - **Adherence is inconsistent, and the reports split sharply;** nobody has explained the variance.
 - **Worst on Covers, remixes, Extends and Custom Models,** where results come back far longer than set, with garbled audio: treat duration targeting as unavailable for derivative operations.
 - **Weirdness at 100 reportedly breaks it,** every output running to 7:59 (ANECDOTAL).

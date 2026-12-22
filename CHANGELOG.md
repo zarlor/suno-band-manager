@@ -4,6 +4,35 @@ All notable changes to the Suno Band Manager module are documented here.
 
 ---
 
+## [5.4.0] - 2026-12-22
+
+Two new listening tools that check each other, a graphics card that no longer gets swamped, and Suno's last week: Studio 2.1, Spin, and v6.1 after seven days of use.
+
+### Added
+
+- **Vocal range** (`suno-feedback-elicitor`, `scripts/vocal_range.py`): the lowest and highest notes the lead sings, and where it sits most of the time. Two pitch trackers (SwiftF0 and CREPE) read the separated vocal, and only notes both hear count. It rates each reading good, fair or poor.
+- **Key and chord cross-check** (`scripts/harmony_check.py`): the key from three readings (the S-KEY model, a chroma fit and the chord list), plus any outside reading you pass in, with a verdict: `agreed`, `leaning` or `split`. It also lists the chords with a second opinion on each, and says whether the song ends on its home chord. On 47 rendered songs, set against the key Suno reports (itself only a reading), an `agreed` verdict matched 23 of 24, `leaning` 9 of 11 and `split` 6 of 12.
+- **How to set readings against each other** (`references/audio-analysis-scripts.md`): which tools to compare for tempo, key, range and sections, and how far to trust each verdict.
+- **Studio 2.1** (`STUDIO-EDITOR-REFERENCE.md`): Vocal Tune, Actions and Video Tracks, with their starting settings and limits.
+- **Suno, 2026-12-14 to 12-22** (`SUNO-REFERENCE.md`): Spin, v6.1's release note and FAQ, and what 120 Reddit threads say about v6.1 after its first week, with when to offer it.
+- **Fixes and craft from the same research**, each graded by how many users report it:
+  - v6.1 takes that break into static in the last seconds: redo only the ending.
+  - Hi-hats that are too loud or jump between left and right.
+  - Keeping a spoken passage spoken, a fast rap verse over a slow chorus, `[Pause]` before a chorus, and duets on v6.1.
+  - Tracks with no drums, big band brass, and hearing a Voice on v6.1 before trusting it.
+
+### Changed
+
+- **Heavy audio scripts take turns** (`_shared/gpu_turn.py`): `section_map.py`, `vocal_placement.py`, `vocal_range.py` and `harmony_check.py` use the graphics card when there is one, and wait for each other, so starting several at once no longer fills its memory.
+- The Feedback Elicitor's audio analysis without a conversation (headless) also runs the two new scripts when its PyTorch tools are turned on.
+- Studio is listed for Premier and Platinum, as Suno now states.
+
+### Fixed
+
+- The tool-update notice no longer reports a tool that a script pins to a fixed version or address.
+
+---
+
 ## [5.3.7] - 2026-12-16
 
 One Python for every audio script, an update notice that can't send you in circles, and cover-art ids kept where they can be found again.
